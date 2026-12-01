@@ -1,0 +1,413 @@
+import { useEffect, useRef, useState } from 'react';
+import { SKYSCRAPER_FLOORS } from '../data/towerData';
+
+interface SkyscraperClimberProps {
+  activeFloorId: string;
+  onSelectFloor: (floorId: string) => void;
+  disableAnimations?: boolean;
+}
+
+export function SkyscraperClimber({
+  activeFloorId,
+  onSelectFloor,
+  disableAnimations = false,
+}: SkyscraperClimberProps) {
+  const activeIndex = Math.max(
+    0,
+    SKYSCRAPER_FLOORS.findIndex((f) => f.id === activeFloorId)
+  );
+  const activeFloor = SKYSCRAPER_FLOORS[activeIndex] ?? SKYSCRAPER_FLOORS[0];
+
+  const prevIndexRef = useRef(activeIndex);
+  const [isMoving, setIsMoving] = useState(false);
+  const [travelDuration, setTravelDuration] = useState(0.55);
+
+  useEffect(() => {
+    if (disableAnimations) {
+      setIsMoving(false);
+      prevIndexRef.current = activeIndex;
+      return;
+    }
+
+    if (prevIndexRef.current !== activeIndex) {
+      const delta = Math.abs(activeIndex - prevIndexRef.current);
+      const durationSec = Math.min(1.25, Math.max(0.48, delta * 0.17));
+      setTravelDuration(durationSec);
+      setIsMoving(true);
+      prevIndexRef.current = activeIndex;
+
+      const timer = setTimeout(() => setIsMoving(false), durationSec * 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [activeIndex, disableAnimations]);
+
+  return (
+    <div className="relative w-full flex flex-col items-center justify-center select-none">
+      {/* Portrait Iceberg Stage matching /assets/aistudio/image_a025d9bf.png */}
+      <div className="relative h-[370px] sm:h-[420px] md:h-[460px] lg:h-[min(70vh,550px)] aspect-[9/16] rounded-2xl overflow-hidden border border-[#CBD5E1] shadow-md lg:shadow-xl bg-[#04182B]">
+        <img
+          src="/assets/aistudio/image_a025d9bf.png"
+          alt="Iceberg showing snow peak above ocean waterline and massive submerged ice beneath"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover pointer-events-none"
+        />
+
+        {/* Subtle Vertical Depth Guide Line */}
+        <div
+          className="absolute left-[14%] lg:left-[14.5%] top-[10%] bottom-[8%] w-px bg-white/25 pointer-events-none"
+          aria-hidden="true"
+        />
+
+        {/* Waterline Marker */}
+        <div
+          style={{ top: '29.5%' }}
+          className="absolute right-2 sm:right-2.5 -translate-y-1/2 pointer-events-none"
+          aria-hidden="true"
+        >
+          <span className="font-mono text-[8px] sm:text-[9px] tracking-wide text-white/90 bg-[#04243D]/60 px-1.5 py-0.5 rounded-xs backdrop-blur-[2px]">
+            0m SURFACE
+          </span>
+        </div>
+
+        {/* Interactive Clickable Iceberg Levels (F08 .. F01) */}
+        {SKYSCRAPER_FLOORS.map((floor) => {
+          const isActive = floor.id === activeFloorId;
+          return (
+            <button
+              key={floor.id}
+              type="button"
+              onClick={() => onSelectFloor(floor.id)}
+              aria-current={isActive ? 'step' : undefined}
+              aria-label={`Floor ${floor.number}: ${floor.title}`}
+              style={{ top: `${floor.topPercent}%` }}
+              className="group absolute left-2 right-2.5 sm:left-2.5 sm:right-3 -translate-y-1/2 h-[9%] sm:h-[8.5%] flex items-center justify-between focus-visible:outline-2 focus-visible:outline-[#38BDF8] rounded-sm cursor-pointer z-10"
+            >
+              <span
+                className={`px-1.5 sm:px-2 py-0.5 rounded-xs font-mono text-[10px] sm:text-[11px] font-semibold tabular-nums lg:transition-all lg:duration-200 ${
+                  isActive
+                    ? 'bg-[#0284C7] text-white shadow-md ring-1 ring-white/80 lg:scale-105'
+                    : floor.isAboveWater
+                      ? 'bg-white/90 text-[#0F172A] border border-[#CBD5E1] group-hover:bg-[#0284C7] group-hover:text-white'
+                      : 'bg-[#06243D]/80 text-white/90 border border-white/25 group-hover:bg-[#0284C7] group-hover:border-white/70'
+                }`}
+              >
+                F{floor.number}
+              </span>
+
+              <span
+                className={`w-2.5 h-2.5 rounded-full border lg:transition-transform lg:duration-200 ${
+                  isActive
+                    ? 'bg-[#38BDF8] border-white lg:scale-125 shadow-[0_0_8px_rgba(56,189,248,0.85)]'
+                    : floor.isAboveWater
+                      ? 'bg-white/85 border-[#64748B] lg:group-hover:scale-110'
+                      : 'bg-white/30 border-white/60 lg:group-hover:scale-110'
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+          );
+        })}
+
+        {/* 3D Skydiver (Above Water) -> 3D Full-Suited Ocean Diver (Underwater) */}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 pointer-events-none z-20 ${
+            disableAnimations
+              ? ''
+              : 'lg:transition-transform lg:ease-[cubic-bezier(0.22,1,0.36,1)]'
+          }`}
+          style={{
+            transform: `translateY(${activeFloor.topPercent}%)`,
+            transitionDuration: disableAnimations ? '0s' : `${travelDuration}s`,
+          }}
+        >
+          <div className="absolute top-0 left-[34%] lg:left-[31%] -translate-x-1/2 -translate-y-1/2 w-12 h-12 sm:w-14 sm:h-14 lg:w-[70px] lg:h-[70px]">
+            {activeFloor.isAboveWater ? (
+              /* 3D SKYDIVER WITH PARACHUTE CANOPY (F08 & F07) */
+              <div className={`w-full h-full ${disableAnimations ? '' : 'skydiver-glide'}`}>
+                <svg
+                  viewBox="0 0 80 80"
+                  className="w-full h-full drop-shadow-[0_6px_10px_rgba(15,23,42,0.35)]"
+                  fill="none"
+                >
+                  <defs>
+                    <linearGradient id="canopyRed" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#FB7185" />
+                      <stop offset="45%" stopColor="#E11D48" />
+                      <stop offset="100%" stopColor="#881337" />
+                    </linearGradient>
+                    <linearGradient id="canopyWhite" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#FFFFFF" />
+                      <stop offset="100%" stopColor="#CBD5E1" />
+                    </linearGradient>
+                    <linearGradient id="skySuit" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="50%" stopColor="#0284C7" />
+                      <stop offset="100%" stopColor="#0C4A6E" />
+                    </linearGradient>
+                    <radialGradient id="skyHelmet" cx="35%" cy="30%" r="70%">
+                      <stop offset="0%" stopColor="#F8FAFC" />
+                      <stop offset="55%" stopColor="#94A3B8" />
+                      <stop offset="100%" stopColor="#1E293B" />
+                    </radialGradient>
+                  </defs>
+
+                  {/* 3D Parafoil Parachute Canopy */}
+                  <path
+                    d="M14 23 C22 7, 58 7, 66 23 C56 19, 24 19, 14 23 Z"
+                    fill="url(#canopyRed)"
+                    stroke="#881337"
+                    strokeWidth="0.9"
+                  />
+                  {/* Canopy White Rib Sections for 3D Depth */}
+                  <path
+                    d="M28 19.5 C31 11, 36 9.5, 40 9.5 C44 9.5, 49 11, 52 19.5 C45 18.5, 35 18.5, 28 19.5 Z"
+                    fill="url(#canopyWhite)"
+                  />
+                  <path
+                    d="M35 19 C36 12, 38 9.5, 40 9.5 C42 9.5, 44 12, 45 19 Z"
+                    fill="url(#canopyRed)"
+                  />
+
+                  {/* Suspension Riser Lines */}
+                  <line x1="16" y1="22.5" x2="36" y2="41" stroke="#334155" strokeWidth="1" />
+                  <line x1="28" y1="19.5" x2="38" y2="41" stroke="#475569" strokeWidth="0.9" />
+                  <line x1="52" y1="19.5" x2="42" y2="41" stroke="#475569" strokeWidth="0.9" />
+                  <line x1="64" y1="22.5" x2="44" y2="41" stroke="#334155" strokeWidth="1" />
+
+                  {/* 3D Skydiver Harness & Parachute Pack */}
+                  <rect x="35" y="38" width="10" height="11" rx="3" fill="#1E293B" />
+
+                  {/* Outstretched Arms Gripping Risers */}
+                  <path
+                    d="M36 44 L29 37 L33 33 M44 44 L51 37 L47 33"
+                    stroke="url(#skySuit)"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* 3D Skydiver Legs & Boots */}
+                  <path
+                    d="M38 54 L33 65 L35 69 M42 54 L47 64 L49 68"
+                    stroke="#0F172A"
+                    strokeWidth="4.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="35" cy="70" r="2.3" fill="#F59E0B" />
+                  <circle cx="49" cy="69" r="2.3" fill="#F59E0B" />
+
+                  {/* 3D Jumpsuit Torso */}
+                  <path
+                    d="M35 41 C35 39, 45 39, 45 41 L44 55 C44 57, 36 57, 36 55 Z"
+                    fill="url(#skySuit)"
+                    stroke="#0C4A6E"
+                    strokeWidth="0.8"
+                  />
+                  {/* Chest Harness Straps */}
+                  <path d="M36 42 L44 48 M44 42 L36 48" stroke="#F59E0B" strokeWidth="1.5" />
+
+                  {/* 3D Skydiving Helmet & Reflective Goggles */}
+                  <circle cx="40" cy="34.5" r="4.8" fill="url(#skyHelmet)" />
+                  <rect x="36.5" y="32.8" width="7" height="3.2" rx="1.4" fill="#F59E0B" />
+                  <path
+                    d="M37.5 33.6 L42.5 33.6"
+                    stroke="rgba(255,255,255,0.7)"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+            ) : (
+              /* 3D FULL-SUITED OCEAN SCUBA DIVER (F06 DOWN TO F01) */
+              <div className={`w-full h-full ${disableAnimations ? '' : 'diver-float'}`}>
+                <svg
+                  viewBox="0 0 80 80"
+                  className="w-full h-full drop-shadow-[0_6px_12px_rgba(2,132,199,0.45)]"
+                  fill="none"
+                >
+                  <defs>
+                    {/* 3D Scuba Wetsuit Gradient */}
+                    <linearGradient id="wetsuitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#334155" />
+                      <stop offset="45%" stopColor="#0F172A" />
+                      <stop offset="100%" stopColor="#020617" />
+                    </linearGradient>
+
+                    {/* 3D Oxygen Tank Gradient */}
+                    <linearGradient id="tankGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#FDE047" />
+                      <stop offset="50%" stopColor="#EAB308" />
+                      <stop offset="100%" stopColor="#A16207" />
+                    </linearGradient>
+
+                    {/* 3D Aqua Glass Mask Visor */}
+                    <radialGradient id="maskGlass" cx="35%" cy="35%" r="70%">
+                      <stop offset="0%" stopColor="#BAE6FD" />
+                      <stop offset="55%" stopColor="#0284C7" />
+                      <stop offset="100%" stopColor="#082F49" />
+                    </radialGradient>
+
+                    {/* 3D Cyan Diving Fins */}
+                    <linearGradient id="finGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="100%" stopColor="#0369A1" />
+                    </linearGradient>
+                  </defs>
+
+                  {/* Air Bubbles (animated on desktop only) */}
+                  <circle
+                    cx="55"
+                    cy="24"
+                    r="2.4"
+                    fill="rgba(186,230,253,0.75)"
+                    stroke="#FFFFFF"
+                    strokeWidth="0.6"
+                    className={disableAnimations ? '' : 'bubble-1'}
+                  />
+                  <circle
+                    cx="60"
+                    cy="18"
+                    r="1.8"
+                    fill="rgba(186,230,253,0.65)"
+                    stroke="#FFFFFF"
+                    strokeWidth="0.5"
+                    className={disableAnimations ? '' : 'bubble-2'}
+                  />
+                  <circle
+                    cx="52"
+                    cy="14"
+                    r="1.4"
+                    fill="rgba(186,230,253,0.6)"
+                    className={disableAnimations ? '' : 'bubble-3'}
+                  />
+
+                  {/* Back Swimming Leg & Fin */}
+                  <g className={isMoving ? 'diver-fin-bottom' : ''}>
+                    <path
+                      d="M27 43 L16 49"
+                      stroke="#020617"
+                      strokeWidth="5.4"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M17 48 L6 52 L8 56 L19 51 Z"
+                      fill="#0369A1"
+                      stroke="#0C4A6E"
+                      strokeWidth="0.8"
+                    />
+                  </g>
+
+                  {/* Front Swimming Leg & Fin */}
+                  <g className={isMoving ? 'diver-fin-top' : ''}>
+                    <path
+                      d="M26 40 L14 43"
+                      stroke="url(#wetsuitGrad)"
+                      strokeWidth="5.8"
+                      strokeLinecap="round"
+                    />
+                    <path d="M25 39.5 L15 42" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" />
+                    <path
+                      d="M15 42 L4 41 L4 46 L16 45 Z"
+                      fill="url(#finGrad)"
+                      stroke="#E0F2FE"
+                      strokeWidth="0.6"
+                    />
+                  </g>
+
+                  {/* 3D Scuba Oxygen Tank Strapped on Back */}
+                  <rect
+                    x="25"
+                    y="23"
+                    width="18"
+                    height="8.5"
+                    rx="4"
+                    transform="rotate(-18 34 27)"
+                    fill="url(#tankGrad)"
+                    stroke="#713F12"
+                    strokeWidth="0.9"
+                  />
+                  {/* Tank Specular Highlight & Valve */}
+                  <line
+                    x1="28"
+                    y1="26"
+                    x2="40"
+                    y2="22"
+                    stroke="rgba(255,255,255,0.65)"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="44" cy="24" r="2.2" fill="#94A3B8" stroke="#334155" strokeWidth="0.8" />
+                  {/* Regulator Air Hose */}
+                  <path
+                    d="M44 24 Q52 24 53 33"
+                    stroke="#0F172A"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+
+                  {/* 3D Full Wetsuit Torso (Swimming Posture Facing Iceberg) */}
+                  <path
+                    d="M24 39 C24 35, 39 30, 46 33 C49 35, 48 40, 43 42 C36 45, 25 44, 24 39 Z"
+                    fill="url(#wetsuitGrad)"
+                    stroke="#020617"
+                    strokeWidth="1"
+                  />
+                  {/* Bright Cyan Wetsuit Trim & Harness */}
+                  <path d="M28 38 L44 34.5" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" />
+                  <path d="M33 34 L35 42" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+
+                  {/* 3D Diving Hood & Full-Face Aqua Visor Mask */}
+                  <circle cx="51" cy="33" r="6.2" fill="url(#wetsuitGrad)" stroke="#020617" strokeWidth="0.9" />
+                  {/* Full-Face Mask Frame & Aqua Glass */}
+                  <path
+                    d="M50 28.5 C54.5 28.5, 57.5 31, 57.5 34 C57.5 36.5, 54 38, 50.5 37.5 C49 37.2, 48.5 29.5, 50 28.5 Z"
+                    fill="url(#maskGlass)"
+                    stroke="#E2E8F0"
+                    strokeWidth="1.1"
+                  />
+                  {/* Mask Glass Reflection */}
+                  <path
+                    d="M51.5 30.2 C53.5 30.2, 55 31.2, 55.4 32.5"
+                    stroke="rgba(255,255,255,0.8)"
+                    strokeWidth="1.2"
+                    strokeLinecap="round"
+                  />
+                  {/* Regulator Mouthpiece */}
+                  <rect x="52.5" y="35.5" width="4.2" height="2.8" rx="1.2" fill="#F59E0B" />
+
+                  {/* 3D Swimming Arm & Dive Watch */}
+                  <path
+                    d="M41 39 L48 47 L56 44"
+                    stroke="url(#wetsuitGrad)"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M42 39 L47.5 45.5"
+                    stroke="rgba(56,189,248,0.45)"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="56.5" cy="44" r="2.4" fill="#38BDF8" stroke="#0C4A6E" strokeWidth="0.8" />
+                </svg>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Elevation / Depth Readout */}
+      <div className="mt-2 w-full max-w-[270px] sm:max-w-[300px] lg:max-w-[330px] px-1 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono text-[#475569] tabular-nums">
+        <span className="truncate">
+          {activeFloor.isAboveWater ? 'ABOVE SURFACE · SKYDIVER' : 'SUBMERGED · OCEAN DIVER'}
+        </span>
+        <span className="shrink-0">
+          F{activeFloor.number} · {activeFloor.elevation}
+        </span>
+      </div>
+    </div>
+  );
+}
