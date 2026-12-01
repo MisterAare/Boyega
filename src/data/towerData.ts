@@ -35,7 +35,7 @@ export const PROFILE = {
 } as const;
 
 // Ordered Top (F08 Above-Water Iceberg Peak) down to Deepest Tip (F01 Skills)
-// Water surface in /assets/aistudio/image_a025d9bf.png is at ~30% height.
+// Water surface in the SVG iceberg scene sits at 30% height.
 export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-08',

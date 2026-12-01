@@ -43,14 +43,213 @@ export function SkyscraperClimber({
 
   return (
     <div className="relative w-full flex flex-col items-center justify-center select-none">
-      {/* Portrait Iceberg Stage matching /assets/aistudio/image_a025d9bf.png */}
+      {/* Pure Vector/CSS 9:16 Iceberg Stage (Zero external image assets required) */}
       <div className="relative h-[370px] sm:h-[420px] md:h-[460px] lg:h-[min(70vh,550px)] aspect-[9/16] rounded-2xl overflow-hidden border border-[#CBD5E1] shadow-md lg:shadow-xl bg-[#04182B]">
-        <img
-          src="/assets/aistudio/image_a025d9bf.png"
-          alt="Iceberg showing snow peak above ocean waterline and massive submerged ice beneath"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover pointer-events-none"
-        />
+        <svg
+          viewBox="0 0 360 640"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full pointer-events-none block"
+          role="img"
+          aria-label="Illustrated iceberg showing sunlit snow peak above the ocean surface and massive faceted ice submerged beneath"
+        >
+          <defs>
+            {/* Sky Backdrop */}
+            <linearGradient id="iceSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#9CD4F6" />
+              <stop offset="55%" stopColor="#CFEAFB" />
+              <stop offset="100%" stopColor="#EFF8FF" />
+            </linearGradient>
+
+            {/* Ocean Depth Backdrop */}
+            <linearGradient id="iceOceanGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#0D79B2" />
+              <stop offset="16%" stopColor="#085687" />
+              <stop offset="48%" stopColor="#053257" />
+              <stop offset="80%" stopColor="#031A30" />
+              <stop offset="100%" stopColor="#010B16" />
+            </linearGradient>
+
+            {/* Underwater Light Shafts */}
+            <linearGradient id="sunShaft" x1="50%" y1="0%" x2="50%" y2="100%">
+              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.28" />
+              <stop offset="65%" stopColor="#0EA5E9" stopOpacity="0.06" />
+              <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
+            </linearGradient>
+
+            {/* Above-Water Peak Facets */}
+            <linearGradient id="peakLit" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" />
+              <stop offset="100%" stopColor="#D7ECF9" />
+            </linearGradient>
+            <linearGradient id="peakMid" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#E2F1FB" />
+              <stop offset="100%" stopColor="#A9CEE6" />
+            </linearGradient>
+            <linearGradient id="peakShadow" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#94C0DE" />
+              <stop offset="100%" stopColor="#588BB2" />
+            </linearGradient>
+            <linearGradient id="peakDeepShadow" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#72A4C8" />
+              <stop offset="100%" stopColor="#3F6F96" />
+            </linearGradient>
+
+            {/* Submerged Iceberg Facets */}
+            <linearGradient id="subLitTop" x1="0%" y1="0%" x2="80%" y2="100%">
+              <stop offset="0%" stopColor="#67E8F9" />
+              <stop offset="55%" stopColor="#22B8E8" />
+              <stop offset="100%" stopColor="#0284C7" />
+            </linearGradient>
+            <linearGradient id="subLitMid" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#0369A1" />
+            </linearGradient>
+            <linearGradient id="subCyanCore" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#0EA5E9" />
+              <stop offset="50%" stopColor="#0369A1" />
+              <stop offset="100%" stopColor="#083B66" />
+            </linearGradient>
+            <linearGradient id="subShadow" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#075985" />
+              <stop offset="55%" stopColor="#0A3A60" />
+              <stop offset="100%" stopColor="#041F3A" />
+            </linearGradient>
+            <linearGradient id="subDeep" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#0B3B63" />
+              <stop offset="60%" stopColor="#062340" />
+              <stop offset="100%" stopColor="#031224" />
+            </linearGradient>
+
+            {/* Water Surface Band */}
+            <linearGradient id="surfaceGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.45" />
+              <stop offset="50%" stopColor="#E0F7FF" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.45" />
+            </linearGradient>
+          </defs>
+
+          {/* Sky (Top 30%) */}
+          <rect x="0" y="0" width="360" height="192" fill="url(#iceSkyGrad)" />
+          {/* Soft Distant Horizon Mist */}
+          <ellipse cx="90" cy="145" rx="95" ry="18" fill="#FFFFFF" opacity="0.28" />
+          <ellipse cx="285" cy="132" rx="85" ry="15" fill="#FFFFFF" opacity="0.24" />
+
+          {/* Ocean (Bottom 70%) */}
+          <rect x="0" y="192" width="360" height="448" fill="url(#iceOceanGrad)" />
+
+          {/* Underwater Sunbeams */}
+          <polygon points="65,192 145,192 105,520 15,500" fill="url(#sunShaft)" />
+          <polygon points="150,192 255,192 315,540 190,560" fill="url(#sunShaft)" />
+          <polygon points="260,192 335,192 360,420 295,440" fill="url(#sunShaft)" />
+
+          {/* ================= ABOVE-WATER ICEBERG PEAK (y: 48..192) ================= */}
+          {/* Main Left Sunlit Ridge */}
+          <polygon points="184,48 158,92 164,142 182,192 104,192 114,158 136,132 152,90" fill="url(#peakLit)" />
+          {/* Left Secondary Shoulder */}
+          <polygon points="136,132 114,158 104,192 84,192 98,158 118,140" fill="url(#peakMid)" />
+          {/* Center-Left Sharp Chisel Facet */}
+          <polygon points="184,48 164,142 198,162 204,104" fill="url(#peakMid)" />
+          {/* Center-Right Shaded Peak Slope */}
+          <polygon points="184,48 204,104 228,136 220,192 182,192 164,142 198,162" fill="url(#peakShadow)" />
+          {/* Right Secondary Peak (Sunlit Edge + Shadow Face) */}
+          <polygon points="244,108 228,136 242,158 236,192 220,192 228,136" fill="url(#peakLit)" />
+          <polygon points="244,108 266,144 294,174 298,192 236,192 242,158" fill="url(#peakDeepShadow)" />
+          {/* Far Right Snow Shelf */}
+          <polygon points="266,144 274,164 256,192 236,192 242,158" fill="url(#peakShadow)" />
+
+          {/* Crisp Sunlit Ridge Lines Above Water */}
+          <polyline
+            points="84,192 98,158 118,140 136,132 152,90 184,48 204,104 228,136 244,108 266,144 298,192"
+            fill="none"
+            stroke="rgba(255,255,255,0.75)"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points="184,48 164,142 182,192"
+            fill="none"
+            stroke="rgba(255,255,255,0.65)"
+            strokeWidth="1"
+          />
+
+          {/* ================= SUBMERGED ICEBERG MASS (y: 192..588) ================= */}
+          {/* Outer Submerged Silhouette Base */}
+          <polygon
+            points="82,192 78,242 96,315 84,366 122,452 146,528 182,588 216,536 244,444 268,368 292,262 298,192"
+            fill="url(#subDeep)"
+          />
+
+          {/* Upper Left Glowing Ice Shelf (Directly under waterline) */}
+          <polygon points="82,192 158,192 146,262 114,296 78,242" fill="url(#subLitTop)" />
+          <polygon points="158,192 212,192 192,286 146,262" fill="url(#subLitMid)" />
+
+          {/* Upper Right Submerged Facets */}
+          <polygon points="212,192 262,192 246,278 192,286" fill="url(#subCyanCore)" />
+          <polygon points="262,192 298,192 292,262 268,295 246,278" fill="url(#subShadow)" />
+
+          {/* Mid-Upper Left Jagged Overhang */}
+          <polygon points="78,242 114,296 96,315" fill="#0284C7" />
+          <polygon points="114,296 146,262 162,348 120,382 84,366 96,315" fill="url(#subLitMid)" />
+
+          {/* Center Crystalline Core */}
+          <polygon points="146,262 192,286 184,394 162,348" fill="url(#subLitTop)" opacity="0.88" />
+          <polygon points="192,286 246,278 232,374 184,394" fill="url(#subCyanCore)" />
+          <polygon points="246,278 292,262 268,368 232,374" fill="url(#subShadow)" />
+
+          {/* Lower-Mid Taper Facets */}
+          <polygon points="84,366 120,382 144,458 122,452" fill="url(#subCyanCore)" />
+          <polygon points="120,382 162,348 184,394 176,492 144,458" fill="url(#subLitMid)" />
+          <polygon points="184,394 232,374 244,444 214,496 176,492" fill="url(#subShadow)" />
+          <polygon points="232,374 268,368 244,444" fill="url(#subDeep)" />
+
+          {/* Deep Abyssal Tip Facets (y: 452..588) */}
+          <polygon points="122,452 144,458 176,492 182,588 146,528" fill="url(#subCyanCore)" />
+          <polygon points="176,492 214,496 244,444 216,536 182,588" fill="url(#subDeep)" />
+
+          {/* Crisp Submerged Ridge & Fracture Highlights */}
+          <polyline
+            points="158,192 146,262 162,348 184,394 176,492 182,588"
+            fill="none"
+            stroke="rgba(186,230,253,0.42)"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points="146,262 114,296 120,382 144,458"
+            fill="none"
+            stroke="rgba(125,211,252,0.35)"
+            strokeWidth="1"
+          />
+          <polyline
+            points="192,286 232,374 214,496"
+            fill="none"
+            stroke="rgba(56,189,248,0.22)"
+            strokeWidth="1"
+          />
+
+          {/* ================= OCEAN WATERLINE & SURFACE RIPPLES (y ~ 192 / 30%) ================= */}
+          <rect x="0" y="189" width="360" height="5" fill="#0C4A6E" opacity="0.55" />
+          <path
+            d="M0 192 Q45 188 90 192 T180 192 T270 192 T360 192"
+            fill="none"
+            stroke="url(#surfaceGlow)"
+            strokeWidth="2.4"
+          />
+          <path
+            d="M0 196 Q60 194 120 196 T240 196 T360 196"
+            fill="none"
+            stroke="rgba(186,230,253,0.45)"
+            strokeWidth="1"
+          />
+          {/* Subtle Waterline Foam / Reflection Right Along Iceberg Edge */}
+          <path
+            d="M78 193 L142 193 M168 194 L232 194 M254 193 L302 193"
+            stroke="#FFFFFF"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+        </svg>
 
         {/* Subtle Vertical Depth Guide Line */}
         <div
