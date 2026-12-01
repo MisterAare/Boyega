@@ -33,141 +33,121 @@
   }
 }
 
-/* Passing arctic charter plane gliding across the upper sky */
-@keyframes plane-pass {
+/* Starship aerodynamic belly-flop subtle attitude oscillation */
+@keyframes starship-bellyflop {
+  0%, 100% {
+    transform: translateY(-2px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(3px) rotate(1.5deg);
+  }
+}
+
+/* Upward rushing airflow streaks during high-speed belly-flop descent */
+@keyframes airflow-rise {
   0% {
-    transform: translateX(-35%) translateY(3px) rotate(-1.5deg);
+    transform: translateY(18px);
     opacity: 0;
   }
-  8% {
+  35% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(-28px);
+    opacity: 0;
+  }
+}
+
+/* Cold-gas RCS attitude thruster puffs */
+@keyframes rcs-puff {
+  0% {
+    transform: translate(0px, 0px) scale(0.45);
+    opacity: 0.92;
+  }
+  55% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-12px, -11px) scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes rcs-puff-nose {
+  0% {
+    transform: translate(0px, 0px) scale(0.45);
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate(10px, -11px) scale(1.65);
+    opacity: 0;
+  }
+}
+
+/* Raptor engine landing burn plume flicker */
+@keyframes raptor-burn {
+  0%, 100% {
+    transform: scaleX(0.88) scaleY(0.96);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scaleX(1.15) scaleY(1.05);
     opacity: 1;
   }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(106%) translateY(-4px) rotate(-0.5deg);
-    opacity: 0;
-  }
 }
 
-/* Freefall jump-off exit motion right after leaping from the plane (F08) */
-@keyframes skydiver-jump {
+/* Ocean splashdown steam cloud */
+@keyframes splash-steam {
   0%, 100% {
-    transform: translate(-1px, -3px) rotate(-10deg);
+    transform: scale(0.92);
+    opacity: 0.72;
   }
   50% {
-    transform: translate(2px, 4px) rotate(-2deg);
+    transform: scale(1.1);
+    opacity: 0.94;
   }
 }
 
-@keyframes wind-streak {
-  0% {
-    transform: translateY(6px);
-    opacity: 0;
-  }
-  45% {
-    opacity: 0.85;
-  }
-  100% {
-    transform: translateY(-10px);
-    opacity: 0;
-  }
-}
-
-/* Skydiver gentle canopy glide above the waterline (F07) */
-@keyframes skydiver-glide {
+/* Gentle drifting high-altitude clouds */
+@keyframes cloud-drift {
   0%, 100% {
-    transform: translate(0px, 0px) rotate(-2deg);
+    transform: translateX(-6px);
   }
   50% {
-    transform: translate(3px, -4px) rotate(2.5deg);
+    transform: translateX(8px);
   }
 }
 
-/* Scuba ocean diver neutral buoyancy float */
-@keyframes diver-float {
-  0%, 100% {
-    transform: translateY(0px) rotate(-1deg);
-  }
-  50% {
-    transform: translateY(-4px) rotate(1.5deg);
-  }
+.starship-bellyflop {
+  animation: starship-bellyflop 2.2s ease-in-out infinite;
 }
 
-/* Scuba diver alternating fin kick when diving between depths */
-@keyframes diver-fin-top {
-  0%, 100% {
-    transform: rotate(10deg);
-  }
-  50% {
-    transform: rotate(-16deg);
-  }
+.airflow-1 {
+  animation: airflow-rise 0.9s linear infinite;
 }
 
-@keyframes diver-fin-bottom {
-  0%, 100% {
-    transform: rotate(-14deg);
-  }
-  50% {
-    transform: rotate(14deg);
-  }
+.airflow-2 {
+  animation: airflow-rise 0.9s linear 0.45s infinite;
 }
 
-/* Rising scuba bubbles */
-@keyframes bubble-rise {
-  0% {
-    transform: translateY(0px) scale(0.8);
-    opacity: 0.85;
-  }
-  100% {
-    transform: translateY(-20px) scale(1.15);
-    opacity: 0;
-  }
+.rcs-puff-aft {
+  animation: rcs-puff 1.25s ease-out infinite;
 }
 
-.plane-pass {
-  animation: plane-pass 10s linear infinite;
+.rcs-puff-nose {
+  animation: rcs-puff-nose 1.5s ease-out 0.45s infinite;
 }
 
-.skydiver-jump {
-  animation: skydiver-jump 1.1s ease-in-out infinite;
+.raptor-burn {
+  transform-origin: 60px 92px;
+  animation: raptor-burn 0.14s ease-in-out infinite;
 }
 
-.wind-streak-1 {
-  animation: wind-streak 0.65s linear infinite;
+.splash-steam {
+  transform-origin: 60px 100px;
+  animation: splash-steam 1.8s ease-in-out infinite;
 }
 
-.wind-streak-2 {
-  animation: wind-streak 0.65s linear 0.3s infinite;
-}
-
-.skydiver-glide {
-  animation: skydiver-glide 2.6s ease-in-out infinite;
-}
-
-.diver-float {
-  animation: diver-float 2.8s ease-in-out infinite;
-}
-
-.diver-fin-top {
-  transform-origin: 24px 39px;
-  animation: diver-fin-top 0.36s ease-in-out infinite;
-}
-
-.diver-fin-bottom {
-  transform-origin: 24px 43px;
-  animation: diver-fin-bottom 0.36s ease-in-out infinite;
-}
-
-.bubble-1 {
-  animation: bubble-rise 1.6s ease-out infinite;
-}
-
-.bubble-2 {
-  animation: bubble-rise 2.1s ease-out 0.6s infinite;
-}
-
-.bubble-3 {
-  animation: bubble-rise 1.8s ease-out 1.1s infinite;
+.cloud-drift {
+  animation: cloud-drift 10s ease-in-out infinite;
 }

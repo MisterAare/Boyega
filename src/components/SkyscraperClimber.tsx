@@ -17,335 +17,224 @@ export function SkyscraperClimber({
   const activeFloor = SKYSCRAPER_FLOORS[activeIndex] ?? SKYSCRAPER_FLOORS[0];
 
   const prevIndexRef = useRef(activeIndex);
-  const [isMoving, setIsMoving] = useState(false);
-  const [travelDuration, setTravelDuration] = useState(0.45);
+  const [travelDuration, setTravelDuration] = useState(0.55);
 
   useEffect(() => {
     if (prevIndexRef.current !== activeIndex) {
       const delta = Math.abs(activeIndex - prevIndexRef.current);
-      const durationSec = Math.min(0.95, Math.max(0.42, delta * 0.14));
+      const durationSec = Math.min(0.95, Math.max(0.48, delta * 0.14));
       setTravelDuration(durationSec);
-      setIsMoving(true);
       prevIndexRef.current = activeIndex;
-
-      const timer = setTimeout(() => setIsMoving(false), durationSec * 1000);
-      return () => clearTimeout(timer);
     }
   }, [activeIndex]);
 
+  // 10-second Starship Belly-Flop Descent Timeline (F08 .. F01)
+  const isFlip = activeFloor.id === 'floor-03';
+  const isBurn = activeFloor.id === 'floor-02';
+  const isSplash = activeFloor.id === 'floor-01';
+  const isBellyFlop = !isFlip && !isBurn && !isSplash;
+  const showRcsPuffs =
+    activeFloor.id === 'floor-06' ||
+    activeFloor.id === 'floor-05' ||
+    activeFloor.id === 'floor-04' ||
+    isFlip;
+
+  // Dynamic 3D pitch & roll across the 8 timeline stages
+  const vehiclePoseTransform = (() => {
+    switch (activeFloor.id) {
+      case 'floor-08':
+        return 'perspective(420px) rotateX(14deg) rotateY(-12deg) rotate(-34deg)';
+      case 'floor-07':
+        return 'perspective(420px) rotateX(12deg) rotateY(-10deg) rotate(-31deg)';
+      case 'floor-06':
+        return 'perspective(420px) rotateX(10deg) rotateY(-8deg) rotate(-29deg)';
+      case 'floor-05':
+        return 'perspective(420px) rotateX(8deg) rotateY(-6deg) rotate(-26deg)';
+      case 'floor-04':
+        return 'perspective(420px) rotateX(6deg) rotateY(-4deg) rotate(-22deg)';
+      case 'floor-03':
+        return 'perspective(420px) rotateX(4deg) rotateY(-6deg) rotate(-64deg)';
+      case 'floor-02':
+      case 'floor-01':
+      default:
+        return 'perspective(420px) rotateX(0deg) rotateY(-6deg) rotate(-90deg)';
+    }
+  })();
+
+  const phaseLabel = isSplash
+    ? 'TOUCHDOWN · LANDING PAD'
+    : isBurn
+      ? 'RAPTOR BURN · PAD APPROACH'
+      : isFlip
+        ? 'FLIP MANEUVER · ATTITUDE'
+        : showRcsPuffs
+          ? 'BELLY-FLOP · RCS ACTIVE'
+          : 'BELLY-FLOP · ENTRY GLIDE';
+
   return (
     <div className="relative w-full flex flex-col items-center justify-center select-none">
-      {/* Pure Vector/CSS 9:16 Iceberg Stage (Zero external image assets required) */}
-      <div className="relative h-[370px] sm:h-[420px] md:h-[460px] lg:h-[min(70vh,550px)] aspect-[9/16] rounded-2xl overflow-hidden border border-[#CBD5E1] shadow-md lg:shadow-xl bg-[#04182B]">
+      {/* Pure-Code 3D 9:16 SpaceX Starship Belly-Flop & Landing Pad Stage (Zero External Assets) */}
+      <div className="relative h-[370px] sm:h-[420px] md:h-[460px] lg:h-[min(70vh,550px)] aspect-[9/16] rounded-2xl overflow-hidden border border-[#CBD5E1] shadow-md lg:shadow-xl bg-[#1A4D78]">
+        {/* Atmospheric Sky -> Cloud Deck -> SpaceX Concrete Landing Pad Backdrop */}
         <svg
           viewBox="0 0 360 640"
           preserveAspectRatio="xMidYMid slice"
-          className="w-full h-full pointer-events-none block"
+          className="absolute inset-0 w-full h-full pointer-events-none block"
           role="img"
-          aria-label="Illustrated iceberg showing sunlit snow peak above the ocean surface and massive faceted ice submerged beneath"
+          aria-label="3D SpaceX Starship belly-flop descent through clouds onto a concrete landing pad"
         >
           <defs>
-            {/* Sky Backdrop */}
-            <linearGradient id="iceSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#9CD4F6" />
-              <stop offset="55%" stopColor="#CFEAFB" />
-              <stop offset="100%" stopColor="#EFF8FF" />
+            {/* High-Altitude Stratosphere to Coastal Sky */}
+            <linearGradient id="flightSky" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#1D4E7A" />
+              <stop offset="24%" stopColor="#3D78A6" />
+              <stop offset="54%" stopColor="#69A5CC" />
+              <stop offset="76%" stopColor="#A6D2EB" />
+              <stop offset="86%" stopColor="#D7ECF8" />
             </linearGradient>
 
-            {/* Ocean Depth Backdrop */}
-            <linearGradient id="iceOceanGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#0D79B2" />
-              <stop offset="16%" stopColor="#085687" />
-              <stop offset="48%" stopColor="#053257" />
-              <stop offset="80%" stopColor="#031A30" />
-              <stop offset="100%" stopColor="#010B16" />
+            {/* Distant Coastal Scrub & Concrete Pad Apron */}
+            <linearGradient id="padApron" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#475569" />
+              <stop offset="30%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#0F172A" />
             </linearGradient>
 
-            {/* Underwater Light Shafts */}
-            <linearGradient id="sunShaft" x1="50%" y1="0%" x2="50%" y2="100%">
-              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0.28" />
-              <stop offset="65%" stopColor="#0EA5E9" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
+            {/* Concrete Landing Zone Disc */}
+            <linearGradient id="padCircle" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#64748B" />
+              <stop offset="60%" stopColor="#475569" />
+              <stop offset="100%" stopColor="#1E293B" />
             </linearGradient>
 
-            {/* Above-Water Peak Facets */}
-            <linearGradient id="peakLit" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#D7ECF9" />
-            </linearGradient>
-            <linearGradient id="peakMid" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#E2F1FB" />
-              <stop offset="100%" stopColor="#A9CEE6" />
-            </linearGradient>
-            <linearGradient id="peakShadow" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#94C0DE" />
-              <stop offset="100%" stopColor="#588BB2" />
-            </linearGradient>
-            <linearGradient id="peakDeepShadow" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#72A4C8" />
-              <stop offset="100%" stopColor="#3F6F96" />
-            </linearGradient>
+            {/* Raptor Burn Pad Reflection Glow */}
+            <radialGradient id="padBurnGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FDE047" stopOpacity="0.65" />
+              <stop offset="45%" stopColor="#F59E0B" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+            </radialGradient>
 
-            {/* Submerged Iceberg Facets */}
-            <linearGradient id="subLitTop" x1="0%" y1="0%" x2="80%" y2="100%">
-              <stop offset="0%" stopColor="#67E8F9" />
-              <stop offset="55%" stopColor="#22B8E8" />
-              <stop offset="100%" stopColor="#0284C7" />
-            </linearGradient>
-            <linearGradient id="subLitMid" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#38BDF8" />
-              <stop offset="100%" stopColor="#0369A1" />
-            </linearGradient>
-            <linearGradient id="subCyanCore" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#0EA5E9" />
-              <stop offset="50%" stopColor="#0369A1" />
-              <stop offset="100%" stopColor="#083B66" />
-            </linearGradient>
-            <linearGradient id="subShadow" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#075985" />
-              <stop offset="55%" stopColor="#0A3A60" />
-              <stop offset="100%" stopColor="#041F3A" />
-            </linearGradient>
-            <linearGradient id="subDeep" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#0B3B63" />
-              <stop offset="60%" stopColor="#062340" />
-              <stop offset="100%" stopColor="#031224" />
-            </linearGradient>
+            {/* Soft Atmospheric Sun Glow */}
+            <radialGradient id="sunGlare" cx="78%" cy="14%" r="48%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
+              <stop offset="55%" stopColor="#BAE6FD" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </radialGradient>
 
-            {/* Water Surface Band */}
-            <linearGradient id="surfaceGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.45" />
-              <stop offset="50%" stopColor="#E0F7FF" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.45" />
+            {/* Cloud Layer Soft Shading */}
+            <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#B8D8EC" stopOpacity="0.35" />
             </linearGradient>
           </defs>
 
-          {/* Sky (Top 30%) */}
-          <rect x="0" y="0" width="360" height="192" fill="url(#iceSkyGrad)" />
-          {/* Soft Distant Horizon Mist */}
-          <ellipse cx="90" cy="145" rx="95" ry="18" fill="#FFFFFF" opacity="0.28" />
-          <ellipse cx="285" cy="132" rx="85" ry="15" fill="#FFFFFF" opacity="0.24" />
+          {/* Sky Canvas */}
+          <rect x="0" y="0" width="360" height="538" fill="url(#flightSky)" />
+          <rect x="0" y="0" width="360" height="538" fill="url(#sunGlare)" />
 
-          {/* Ocean (Bottom 70%) */}
-          <rect x="0" y="192" width="360" height="448" fill="url(#iceOceanGrad)" />
+          {/* Faint High-Altitude Cirrus Wisps */}
+          <ellipse cx="235" cy="175" rx="115" ry="12" fill="#FFFFFF" opacity="0.12" />
+          <ellipse cx="145" cy="285" rx="130" ry="14" fill="#FFFFFF" opacity="0.14" />
 
-          {/* Underwater Sunbeams */}
-          <polygon points="65,192 145,192 105,520 15,500" fill="url(#sunShaft)" />
-          <polygon points="150,192 255,192 315,540 190,560" fill="url(#sunShaft)" />
-          <polygon points="260,192 335,192 360,420 295,440" fill="url(#sunShaft)" />
+          {/* Lower Atmosphere Cloud Deck (around F04: 4.0km Deck) */}
+          <g className="cloud-drift">
+            <ellipse cx="120" cy="382" rx="110" ry="20" fill="url(#cloudGrad)" opacity="0.55" />
+            <ellipse cx="255" cy="390" rx="125" ry="24" fill="url(#cloudGrad)" opacity="0.62" />
+            <ellipse cx="195" cy="376" rx="95" ry="16" fill="#FFFFFF" opacity="0.45" />
+            <ellipse cx="70" cy="435" rx="95" ry="16" fill="url(#cloudGrad)" opacity="0.35" />
+            <ellipse cx="290" cy="442" rx="105" ry="18" fill="url(#cloudGrad)" opacity="0.4" />
+          </g>
 
-          {/* ================= ABOVE-WATER ICEBERG PEAK (y: 48..192) ================= */}
-          {/* Main Left Sunlit Ridge */}
-          <polygon points="184,48 158,92 164,142 182,192 104,192 114,158 136,132 152,90" fill="url(#peakLit)" />
-          {/* Left Secondary Shoulder */}
-          <polygon points="136,132 114,158 104,192 84,192 98,158 118,140" fill="url(#peakMid)" />
-          {/* Center-Left Sharp Chisel Facet */}
-          <polygon points="184,48 164,142 198,162 204,104" fill="url(#peakMid)" />
-          {/* Center-Right Shaded Peak Slope */}
-          <polygon points="184,48 204,104 228,136 220,192 182,192 164,142 198,162" fill="url(#peakShadow)" />
-          {/* Right Secondary Peak (Sunlit Edge + Shadow Face) */}
-          <polygon points="244,108 228,136 242,158 236,192 220,192 228,136" fill="url(#peakLit)" />
-          <polygon points="244,108 266,144 294,174 298,192 236,192 242,158" fill="url(#peakDeepShadow)" />
-          {/* Far Right Snow Shelf */}
-          <polygon points="266,144 274,164 256,192 236,192 242,158" fill="url(#peakShadow)" />
-
-          {/* Crisp Sunlit Ridge Lines Above Water */}
-          <polyline
-            points="84,192 98,158 118,140 136,132 152,90 184,48 204,104 228,136 244,108 266,144 298,192"
-            fill="none"
-            stroke="rgba(255,255,255,0.75)"
-            strokeWidth="1.1"
-            strokeLinejoin="round"
-          />
-          <polyline
-            points="184,48 164,142 182,192"
-            fill="none"
-            stroke="rgba(255,255,255,0.65)"
-            strokeWidth="1"
+          {/* Distant Coastal Terrain Strip */}
+          <path
+            d="M0 538 L0 524 Q90 518 180 524 T360 522 L360 538 Z"
+            fill="#1E3A4C"
+            opacity="0.72"
           />
 
-          {/* ================= SUBMERGED ICEBERG MASS (y: 192..588) ================= */}
-          {/* Outer Submerged Silhouette Base */}
-          <polygon
-            points="82,192 78,242 96,315 84,366 122,452 146,528 182,588 216,536 244,444 268,368 292,262 298,192"
-            fill="url(#subDeep)"
+          {/* SpaceX Concrete Landing Complex Apron (y = 538..640) */}
+          <rect x="0" y="538" width="360" height="102" fill="url(#padApron)" />
+          {/* Concrete Perimeter Blast Curb */}
+          <line x1="0" y1="538" x2="360" y2="538" stroke="#94A3B8" strokeWidth="1.5" opacity="0.7" />
+          <line x1="0" y1="543" x2="360" y2="543" stroke="#F59E0B" strokeWidth="1.2" strokeDasharray="8 6" opacity="0.65" />
+
+          {/* Flanking Pad Floodlight Towers / Water Deluge Masts */}
+          <g opacity="0.85">
+            <line x1="88" y1="544" x2="88" y2="496" stroke="#334155" strokeWidth="2.4" />
+            <rect x="82" y="492" width="12" height="5" rx="1" fill="#1E293B" />
+            <circle cx="85" cy="494.5" r="1.3" fill="#FEF08A" />
+            <circle cx="91" cy="494.5" r="1.3" fill="#FEF08A" />
+
+            <line x1="308" y1="544" x2="308" y2="496" stroke="#334155" strokeWidth="2.4" />
+            <rect x="302" y="492" width="12" height="5" rx="1" fill="#1E293B" />
+            <circle cx="305" cy="494.5" r="1.3" fill="#FEF08A" />
+            <circle cx="311" cy="494.5" r="1.3" fill="#FEF08A" />
+          </g>
+
+          {/* Raised Perspective Landing Pad Deck Centered Under Starship (cx=198, cy=596) */}
+          <ellipse cx="198" cy="599" rx="96" ry="26" fill="#0F172A" opacity="0.75" />
+          <ellipse
+            cx="198"
+            cy="595"
+            rx="92"
+            ry="23"
+            fill="url(#padCircle)"
+            stroke="#94A3B8"
+            strokeWidth="1.4"
           />
-
-          {/* Upper Left Glowing Ice Shelf (Directly under waterline) */}
-          <polygon points="82,192 158,192 146,262 114,296 78,242" fill="url(#subLitTop)" />
-          <polygon points="158,192 212,192 192,286 146,262" fill="url(#subLitMid)" />
-
-          {/* Upper Right Submerged Facets */}
-          <polygon points="212,192 262,192 246,278 192,286" fill="url(#subCyanCore)" />
-          <polygon points="262,192 298,192 292,262 268,295 246,278" fill="url(#subShadow)" />
-
-          {/* Mid-Upper Left Jagged Overhang */}
-          <polygon points="78,242 114,296 96,315" fill="#0284C7" />
-          <polygon points="114,296 146,262 162,348 120,382 84,366 96,315" fill="url(#subLitMid)" />
-
-          {/* Center Crystalline Core */}
-          <polygon points="146,262 192,286 184,394 162,348" fill="url(#subLitTop)" opacity="0.88" />
-          <polygon points="192,286 246,278 232,374 184,394" fill="url(#subCyanCore)" />
-          <polygon points="246,278 292,262 268,368 232,374" fill="url(#subShadow)" />
-
-          {/* Lower-Mid Taper Facets */}
-          <polygon points="84,366 120,382 144,458 122,452" fill="url(#subCyanCore)" />
-          <polygon points="120,382 162,348 184,394 176,492 144,458" fill="url(#subLitMid)" />
-          <polygon points="184,394 232,374 244,444 214,496 176,492" fill="url(#subShadow)" />
-          <polygon points="232,374 268,368 244,444" fill="url(#subDeep)" />
-
-          {/* Deep Abyssal Tip Facets (y: 452..588) */}
-          <polygon points="122,452 144,458 176,492 182,588 146,528" fill="url(#subCyanCore)" />
-          <polygon points="176,492 214,496 244,444 216,536 182,588" fill="url(#subDeep)" />
-
-          {/* Crisp Submerged Ridge & Fracture Highlights */}
-          <polyline
-            points="158,192 146,262 162,348 184,394 176,492 182,588"
+          {/* Target Outer Ring */}
+          <ellipse
+            cx="198"
+            cy="595"
+            rx="72"
+            ry="17"
             fill="none"
-            stroke="rgba(186,230,253,0.42)"
+            stroke="rgba(255,255,255,0.72)"
+            strokeWidth="2"
+          />
+          {/* Target Inner Circle */}
+          <ellipse
+            cx="198"
+            cy="595"
+            rx="34"
+            ry="8"
+            fill="none"
+            stroke="rgba(255,255,255,0.45)"
             strokeWidth="1.2"
-            strokeLinejoin="round"
           />
-          <polyline
-            points="146,262 114,296 120,382 144,458"
-            fill="none"
-            stroke="rgba(125,211,252,0.35)"
-            strokeWidth="1"
-          />
-          <polyline
-            points="192,286 232,374 214,496"
-            fill="none"
-            stroke="rgba(56,189,248,0.22)"
-            strokeWidth="1"
+          {/* Iconic SpaceX Pad "X" Marking in Perspective */}
+          <path
+            d="M168 587 L228 603 M228 587 L168 603"
+            stroke="rgba(255,255,255,0.85)"
+            strokeWidth="2.8"
+            strokeLinecap="round"
           />
 
-          {/* ================= OCEAN WATERLINE & SURFACE RIPPLES (y ~ 192 / 30%) ================= */}
-          <rect x="0" y="189" width="360" height="5" fill="#0C4A6E" opacity="0.55" />
-          <path
-            d="M0 192 Q45 188 90 192 T180 192 T270 192 T360 192"
-            fill="none"
-            stroke="url(#surfaceGlow)"
-            strokeWidth="2.4"
-          />
-          <path
-            d="M0 196 Q60 194 120 196 T240 196 T360 196"
-            fill="none"
-            stroke="rgba(186,230,253,0.45)"
-            strokeWidth="1"
-          />
-          {/* Subtle Waterline Foam / Reflection Right Along Iceberg Edge */}
-          <path
-            d="M78 193 L142 193 M168 194 L232 194 M254 193 L302 193"
-            stroke="#FFFFFF"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            opacity="0.7"
-          />
+          {/* Raptor Plume Illumination on Concrete Pad During Burn & Touchdown */}
+          {(isBurn || isSplash) && (
+            <ellipse
+              cx="198"
+              cy="595"
+              rx={isBurn ? 76 : 52}
+              ry={isBurn ? 20 : 14}
+              fill="url(#padBurnGlow)"
+            />
+          )}
         </svg>
 
-        {/* Subtle Vertical Depth Guide Line */}
+        {/* Subtle Left Edge Contrast Band */}
         <div
-          className="absolute left-[14%] lg:left-[14.5%] top-[10%] bottom-[8%] w-px bg-white/25 pointer-events-none"
+          className="absolute inset-y-0 left-0 w-[28%] bg-gradient-to-r from-[#041526]/45 to-transparent pointer-events-none"
           aria-hidden="true"
         />
 
-        {/* Waterline Marker */}
+        {/* Vertical Trajectory Line */}
         <div
-          style={{ top: '29.5%' }}
-          className="absolute right-2 sm:right-2.5 -translate-y-1/2 pointer-events-none"
+          className="absolute left-[14%] lg:left-[14.5%] top-[10%] bottom-[8%] w-px bg-white/30 pointer-events-none"
           aria-hidden="true"
-        >
-          <span className="font-mono text-[8px] sm:text-[9px] tracking-wide text-white/90 bg-[#04243D]/60 px-1.5 py-0.5 rounded-xs backdrop-blur-[2px]">
-            0m SURFACE
-          </span>
-        </div>
+        />
 
-        {/* Passing Airplane in Upper Sky (10s fly-by loop) */}
-        <div
-          aria-hidden="true"
-          className="absolute top-[2%] inset-x-0 h-[12%] overflow-hidden pointer-events-none z-[15]"
-        >
-          <div className="w-full h-full flex items-center plane-pass">
-            <svg
-              viewBox="0 0 140 44"
-              className="w-24 sm:w-28 lg:w-32 h-auto drop-shadow-[0_4px_6px_rgba(15,23,42,0.22)]"
-              fill="none"
-            >
-              <defs>
-                <linearGradient id="planeBody" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#FFFFFF" />
-                  <stop offset="55%" stopColor="#E2E8F0" />
-                  <stop offset="100%" stopColor="#94A3B8" />
-                </linearGradient>
-                <linearGradient id="planeWing" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#F8FAFC" />
-                  <stop offset="100%" stopColor="#64748B" />
-                </linearGradient>
-                <linearGradient id="contrailGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.65" />
-                </linearGradient>
-              </defs>
-
-              {/* Subtle Jet Contrail */}
-              <path
-                d="M2 24 L56 22.5 L56 25.5 L2 25.5 Z"
-                fill="url(#contrailGrad)"
-              />
-
-              {/* Far Wing */}
-              <path d="M84 19 L74 10 L82 10 L96 19 Z" fill="#94A3B8" />
-
-              {/* Tail Fin */}
-              <path
-                d="M54 21 L47 8 L56 8 L66 20 Z"
-                fill="#0284C7"
-                stroke="#0C4A6E"
-                strokeWidth="0.7"
-              />
-              <path d="M51 11 L57 11 L61 17 L55 17 Z" fill="#38BDF8" opacity="0.6" />
-
-              {/* 3D Fuselage */}
-              <path
-                d="M52 22 C52 19, 64 17.5, 96 18 C114 18.2, 124 20.5, 126 23 C124 25.5, 114 26.5, 94 26.5 C66 26.5, 52 24.5, 52 22 Z"
-                fill="url(#planeBody)"
-                stroke="#475569"
-                strokeWidth="0.7"
-              />
-              {/* Airline Blue Stripe */}
-              <path
-                d="M55 22.5 L117 22.8"
-                stroke="#0284C7"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-              {/* Cabin Windows + Open Jump Door */}
-              <rect x="74" y="19.8" width="4" height="4.2" rx="0.6" fill="#0F172A" />
-              <circle cx="83" cy="20.6" r="0.9" fill="#0F172A" />
-              <circle cx="88" cy="20.6" r="0.9" fill="#0F172A" />
-              <circle cx="93" cy="20.6" r="0.9" fill="#0F172A" />
-              <circle cx="98" cy="20.6" r="0.9" fill="#0F172A" />
-              <circle cx="103" cy="20.6" r="0.9" fill="#0F172A" />
-              {/* Cockpit Windshield */}
-              <path
-                d="M113 19.3 L121 21.4 L114 22 Z"
-                fill="#0C4A6E"
-              />
-
-              {/* Near Swept Wing & Engine Pod */}
-              <path
-                d="M80 24 L66 36 L77 36 L96 24.5 Z"
-                fill="url(#planeWing)"
-                stroke="#475569"
-                strokeWidth="0.7"
-              />
-              <rect x="78" y="28.5" width="11" height="4" rx="2" fill="#334155" />
-              <circle cx="89" cy="30.5" r="1.5" fill="#E2E8F0" />
-            </svg>
-          </div>
-        </div>
-
-        {/* Interactive Clickable Iceberg Levels (F08 .. F01) */}
+        {/* Clickable Flight Descent Stages (F08 .. F01) */}
         {SKYSCRAPER_FLOORS.map((floor) => {
           const isActive = floor.id === activeFloorId;
           return (
@@ -354,17 +243,15 @@ export function SkyscraperClimber({
               type="button"
               onClick={() => onSelectFloor(floor.id)}
               aria-current={isActive ? 'step' : undefined}
-              aria-label={`Floor ${floor.number}: ${floor.title}`}
+              aria-label={`Stage ${floor.number}: ${floor.title}`}
               style={{ top: `${floor.topPercent}%` }}
               className="group absolute left-2 right-2.5 sm:left-2.5 sm:right-3 -translate-y-1/2 h-[9%] sm:h-[8.5%] flex items-center justify-between focus-visible:outline-2 focus-visible:outline-[#38BDF8] rounded-sm cursor-pointer z-10"
             >
               <span
                 className={`px-1.5 sm:px-2 py-0.5 rounded-xs font-mono text-[10px] sm:text-[11px] font-semibold tabular-nums transition-all duration-200 ${
                   isActive
-                    ? 'bg-[#0284C7] text-white shadow-md ring-1 ring-white/80 scale-105'
-                    : floor.isAboveWater
-                      ? 'bg-white/90 text-[#0F172A] border border-[#CBD5E1] group-hover:bg-[#0284C7] group-hover:text-white'
-                      : 'bg-[#06243D]/80 text-white/90 border border-white/25 group-hover:bg-[#0284C7] group-hover:border-white/70'
+                    ? 'bg-[#0284C7] text-white shadow-md ring-1 ring-white/85 scale-105'
+                    : 'bg-[#062038]/75 text-white/90 border border-white/25 group-hover:bg-[#0284C7] group-hover:border-white/75'
                 }`}
               >
                 F{floor.number}
@@ -373,10 +260,8 @@ export function SkyscraperClimber({
               <span
                 className={`w-2.5 h-2.5 rounded-full border transition-transform duration-200 ${
                   isActive
-                    ? 'bg-[#38BDF8] border-white scale-125 shadow-[0_0_8px_rgba(56,189,248,0.85)]'
-                    : floor.isAboveWater
-                      ? 'bg-white/85 border-[#64748B] group-hover:scale-110'
-                      : 'bg-white/30 border-white/60 group-hover:scale-110'
+                    ? 'bg-[#38BDF8] border-white scale-125 shadow-[0_0_8px_rgba(56,189,248,0.9)]'
+                    : 'bg-white/30 border-white/65 group-hover:scale-110'
                 }`}
                 aria-hidden="true"
               />
@@ -384,423 +269,263 @@ export function SkyscraperClimber({
           );
         })}
 
-        {/* Animated 3D Skydiver (Above Water) -> 3D Full-Suited Ocean Diver (Underwater) */}
+        {/* Hero 3D SpaceX Starship Following the 10-Second Belly-Flop to Landing Pad Timeline */}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none z-20 transition-transform ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
-            transform: `translateY(${activeFloor.topPercent}%)`,
+            transform: `translateY(${isSplash ? activeFloor.topPercent - 4.5 : activeFloor.topPercent}%)`,
             transitionDuration: `${travelDuration}s`,
           }}
         >
-          <div className="absolute top-0 left-[34%] lg:left-[31%] -translate-x-1/2 -translate-y-1/2 w-12 h-12 sm:w-14 sm:h-14 lg:w-[70px] lg:h-[70px]">
-            {activeFloor.id === 'floor-08' ? (
-              /* 3D FREEFALL SKYDIVER JUMPING OFF THE PLANE (F08) */
-              <div className="w-full h-full skydiver-jump">
+          <div className="absolute top-0 left-[55%] -translate-x-1/2 -translate-y-1/2 w-28 h-28 sm:w-32 sm:h-32 lg:w-[138px] lg:h-[138px]">
+            {/* Continuous Belly-Flop Oscillation (disabled once upright in F03-F01) */}
+            <div className={`w-full h-full ${isBellyFlop ? 'starship-bellyflop' : ''}`}>
+              {/* Smooth 3D Pitch / Flip Transition Wrapper */}
+              <div
+                className="w-full h-full transition-transform ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform: vehiclePoseTransform,
+                  transitionDuration: '0.68s',
+                }}
+              >
                 <svg
-                  viewBox="0 0 80 80"
-                  className="w-full h-full drop-shadow-[0_6px_10px_rgba(15,23,42,0.35)]"
+                  viewBox="0 0 120 120"
+                  className="w-full h-full drop-shadow-[0_12px_18px_rgba(3,18,36,0.48)]"
                   fill="none"
                 >
                   <defs>
-                    <linearGradient id="jumpSuit" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#38BDF8" />
-                      <stop offset="50%" stopColor="#0284C7" />
-                      <stop offset="100%" stopColor="#0C4A6E" />
+                    {/* 3D Cylindrical Stainless-Steel Dorsal Hull */}
+                    <linearGradient id="hull3D" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#94A3B8" />
+                      <stop offset="22%" stopColor="#FFFFFF" />
+                      <stop offset="48%" stopColor="#CBD5E1" />
+                      <stop offset="62%" stopColor="#475569" />
+                      <stop offset="100%" stopColor="#0F172A" />
                     </linearGradient>
-                    <radialGradient id="jumpHelmet" cx="35%" cy="30%" r="70%">
-                      <stop offset="0%" stopColor="#F8FAFC" />
-                      <stop offset="55%" stopColor="#94A3B8" />
-                      <stop offset="100%" stopColor="#1E293B" />
-                    </radialGradient>
-                  </defs>
 
-                  {/* Fast Wind Rush Streaks Above Jumper */}
-                  <line
-                    x1="24"
-                    y1="26"
-                    x2="21"
-                    y2="12"
-                    stroke="rgba(255,255,255,0.85)"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    className="wind-streak-1"
-                  />
-                  <line
-                    x1="54"
-                    y1="22"
-                    x2="51"
-                    y2="9"
-                    stroke="rgba(255,255,255,0.75)"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                    className="wind-streak-2"
-                  />
-
-                  {/* Trailing Pilot Chute Starting to Deploy */}
-                  <path
-                    d="M36 28 Q31 20 26 15"
-                    stroke="#475569"
-                    strokeWidth="1"
-                    strokeDasharray="2 2"
-                  />
-                  <path
-                    d="M19 15 C21 9, 30 9, 31 15 Z"
-                    fill="#E11D48"
-                    stroke="#881337"
-                    strokeWidth="0.8"
-                  />
-
-                  {/* Packed Chute Rig on Back */}
-                  <rect
-                    x="32"
-                    y="29"
-                    width="13"
-                    height="9"
-                    rx="3.5"
-                    transform="rotate(-14 38 33)"
-                    fill="#1E293B"
-                    stroke="#0F172A"
-                    strokeWidth="0.9"
-                  />
-
-                  {/* Arched Freefall Legs (Exit Leap Posture) */}
-                  <path
-                    d="M32 42 L20 38 L14 31 M34 45 L22 48 L15 44"
-                    stroke="#0F172A"
-                    strokeWidth="4.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="13.5" cy="30.5" r="2.2" fill="#F59E0B" />
-                  <circle cx="14.5" cy="43.5" r="2.2" fill="#F59E0B" />
-
-                  {/* 3D Jumpsuit Torso (Arched Belly-to-Earth) */}
-                  <path
-                    d="M31 40 C34 34, 46 33, 52 38 C54 41, 51 45, 44 46 C37 47, 30 44, 31 40 Z"
-                    fill="url(#jumpSuit)"
-                    stroke="#0C4A6E"
-                    strokeWidth="0.9"
-                  />
-                  <path d="M36 37 L46 43" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
-
-                  {/* Outstretched Arms in Freefall Balance */}
-                  <path
-                    d="M46 37 L53 28 L59 29 M45 43 L52 50 L58 48"
-                    stroke="url(#jumpSuit)"
-                    strokeWidth="4.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* 3D Skydiving Helmet & Reflective Amber Goggles */}
-                  <circle cx="56" cy="39" r="5" fill="url(#jumpHelmet)" />
-                  <rect
-                    x="55"
-                    y="36.8"
-                    width="5.5"
-                    height="3.4"
-                    rx="1.3"
-                    transform="rotate(8 57 38)"
-                    fill="#F59E0B"
-                  />
-                  <line
-                    x1="56.5"
-                    y1="37.8"
-                    x2="59.5"
-                    y2="38.2"
-                    stroke="rgba(255,255,255,0.75)"
-                    strokeWidth="0.9"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
-            ) : activeFloor.isAboveWater ? (
-              /* 3D SKYDIVER WITH DEPLOYED PARACHUTE CANOPY (F07) */
-              <div className="w-full h-full skydiver-glide">
-                <svg
-                  viewBox="0 0 80 80"
-                  className="w-full h-full drop-shadow-[0_6px_10px_rgba(15,23,42,0.35)]"
-                  fill="none"
-                >
-                  <defs>
-                    <linearGradient id="canopyRed" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FB7185" />
-                      <stop offset="45%" stopColor="#E11D48" />
-                      <stop offset="100%" stopColor="#881337" />
-                    </linearGradient>
-                    <linearGradient id="canopyWhite" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#FFFFFF" />
-                      <stop offset="100%" stopColor="#CBD5E1" />
-                    </linearGradient>
-                    <linearGradient id="skySuit" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#38BDF8" />
-                      <stop offset="50%" stopColor="#0284C7" />
-                      <stop offset="100%" stopColor="#0C4A6E" />
-                    </linearGradient>
-                    <radialGradient id="skyHelmet" cx="35%" cy="30%" r="70%">
-                      <stop offset="0%" stopColor="#F8FAFC" />
-                      <stop offset="55%" stopColor="#94A3B8" />
-                      <stop offset="100%" stopColor="#1E293B" />
-                    </radialGradient>
-                  </defs>
-
-                  {/* 3D Parafoil Parachute Canopy */}
-                  <path
-                    d="M14 23 C22 7, 58 7, 66 23 C56 19, 24 19, 14 23 Z"
-                    fill="url(#canopyRed)"
-                    stroke="#881337"
-                    strokeWidth="0.9"
-                  />
-                  {/* Canopy White Rib Sections for 3D Depth */}
-                  <path
-                    d="M28 19.5 C31 11, 36 9.5, 40 9.5 C44 9.5, 49 11, 52 19.5 C45 18.5, 35 18.5, 28 19.5 Z"
-                    fill="url(#canopyWhite)"
-                  />
-                  <path
-                    d="M35 19 C36 12, 38 9.5, 40 9.5 C42 9.5, 44 12, 45 19 Z"
-                    fill="url(#canopyRed)"
-                  />
-
-                  {/* Suspension Riser Lines */}
-                  <line x1="16" y1="22.5" x2="36" y2="41" stroke="#334155" strokeWidth="1" />
-                  <line x1="28" y1="19.5" x2="38" y2="41" stroke="#475569" strokeWidth="0.9" />
-                  <line x1="52" y1="19.5" x2="42" y2="41" stroke="#475569" strokeWidth="0.9" />
-                  <line x1="64" y1="22.5" x2="44" y2="41" stroke="#334155" strokeWidth="1" />
-
-                  {/* 3D Skydiver Harness & Parachute Pack */}
-                  <rect x="35" y="38" width="10" height="11" rx="3" fill="#1E293B" />
-
-                  {/* Outstretched Arms Gripping Risers */}
-                  <path
-                    d="M36 44 L29 37 L33 33 M44 44 L51 37 L47 33"
-                    stroke="url(#skySuit)"
-                    strokeWidth="4.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-
-                  {/* 3D Skydiver Legs & Boots */}
-                  <path
-                    d="M38 54 L33 65 L35 69 M42 54 L47 64 L49 68"
-                    stroke="#0F172A"
-                    strokeWidth="4.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="35" cy="70" r="2.3" fill="#F59E0B" />
-                  <circle cx="49" cy="69" r="2.3" fill="#F59E0B" />
-
-                  {/* 3D Jumpsuit Torso */}
-                  <path
-                    d="M35 41 C35 39, 45 39, 45 41 L44 55 C44 57, 36 57, 36 55 Z"
-                    fill="url(#skySuit)"
-                    stroke="#0C4A6E"
-                    strokeWidth="0.8"
-                  />
-                  {/* Chest Harness Straps */}
-                  <path d="M36 42 L44 48 M44 42 L36 48" stroke="#F59E0B" strokeWidth="1.5" />
-
-                  {/* 3D Skydiving Helmet & Reflective Goggles */}
-                  <circle cx="40" cy="34.5" r="4.8" fill="url(#skyHelmet)" />
-                  <rect x="36.5" y="32.8" width="7" height="3.2" rx="1.4" fill="#F59E0B" />
-                  <path
-                    d="M37.5 33.6 L42.5 33.6"
-                    stroke="rgba(255,255,255,0.7)"
-                    strokeWidth="0.9"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
-            ) : (
-              /* 3D FULL-SUITED OCEAN SCUBA DIVER (F06 DOWN TO F01) */
-              <div className="w-full h-full diver-float">
-                <svg
-                  viewBox="0 0 80 80"
-                  className="w-full h-full drop-shadow-[0_6px_12px_rgba(2,132,199,0.45)]"
-                  fill="none"
-                >
-                  <defs>
-                    {/* 3D Scuba Wetsuit Gradient */}
-                    <linearGradient id="wetsuitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    {/* 3D Black Carbon TPS Heat-Shield Belly */}
+                    <linearGradient id="tiles3D" x1="0%" y1="0%" x2="0%" y2="100%">
                       <stop offset="0%" stopColor="#334155" />
-                      <stop offset="45%" stopColor="#0F172A" />
+                      <stop offset="45%" stopColor="#111827" />
                       <stop offset="100%" stopColor="#020617" />
                     </linearGradient>
 
-                    {/* 3D Oxygen Tank Gradient */}
-                    <linearGradient id="tankGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#FDE047" />
-                      <stop offset="50%" stopColor="#EAB308" />
-                      <stop offset="100%" stopColor="#A16207" />
+                    {/* 3D Nosecone Specular Shading */}
+                    <linearGradient id="nose3D" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#F8FAFC" />
+                      <stop offset="50%" stopColor="#94A3B8" />
+                      <stop offset="100%" stopColor="#0F172A" />
                     </linearGradient>
 
-                    {/* 3D Aqua Glass Mask Visor */}
-                    <radialGradient id="maskGlass" cx="35%" cy="35%" r="70%">
-                      <stop offset="0%" stopColor="#BAE6FD" />
-                      <stop offset="55%" stopColor="#0284C7" />
-                      <stop offset="100%" stopColor="#082F49" />
-                    </radialGradient>
+                    {/* 3D Illuminated Flap Bevel */}
+                    <linearGradient id="flap3D" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#475569" />
+                      <stop offset="55%" stopColor="#1E293B" />
+                      <stop offset="100%" stopColor="#020617" />
+                    </linearGradient>
 
-                    {/* 3D Cyan Diving Fins */}
-                    <linearGradient id="finGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#38BDF8" />
-                      <stop offset="100%" stopColor="#0369A1" />
+                    {/* Raptor Engine Mach-Diamond Exhaust Plume */}
+                    <linearGradient id="raptorPlume3D" x1="100%" y1="50%" x2="0%" y2="50%">
+                      <stop offset="0%" stopColor="#FFFFFF" />
+                      <stop offset="28%" stopColor="#7DD3FC" />
+                      <stop offset="65%" stopColor="#F59E0B" />
+                      <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
                     </linearGradient>
                   </defs>
 
-                  {/* Animated Rising Air Bubbles */}
-                  <circle
-                    cx="55"
-                    cy="24"
-                    r="2.4"
-                    fill="rgba(186,230,253,0.75)"
-                    stroke="#FFFFFF"
+                  {/* Upward Aerodynamic Airflow Streaks (during belly-flop stages F08..F04) */}
+                  {isBellyFlop && (
+                    <g transform="rotate(30 60 60)">
+                      <line
+                        x1="28"
+                        y1="82"
+                        x2="28"
+                        y2="52"
+                        stroke="rgba(255,255,255,0.42)"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                        className="airflow-1"
+                      />
+                      <line
+                        x1="92"
+                        y1="78"
+                        x2="92"
+                        y2="46"
+                        stroke="rgba(255,255,255,0.38)"
+                        strokeWidth="1.1"
+                        strokeLinecap="round"
+                        className="airflow-2"
+                      />
+                    </g>
+                  )}
+
+                  {/* Cold-Gas RCS Thruster Plumes (F06..F03, matching Flight 11 video) */}
+                  {showRcsPuffs && (
+                    <>
+                      <path
+                        d="M21 50 L10 38 L18 42 Z"
+                        fill="rgba(255,255,255,0.82)"
+                        className="rcs-puff-aft"
+                      />
+                      <circle
+                        cx="16"
+                        cy="44"
+                        r="3.2"
+                        fill="rgba(255,255,255,0.7)"
+                        className="rcs-puff-aft"
+                      />
+                      <circle
+                        cx="88"
+                        cy="48"
+                        r="2.6"
+                        fill="rgba(255,255,255,0.75)"
+                        className="rcs-puff-nose"
+                      />
+                    </>
+                  )}
+
+                  {/* Raptor Landing Burn Plume (F02 & residual flare on F01) */}
+                  {(isBurn || isSplash) && (
+                    <g
+                      style={{ transformOrigin: '20px 60px' }}
+                      className="raptor-burn"
+                    >
+                      <path
+                        d={
+                          isBurn
+                            ? 'M20 53 L-18 60 L20 67 Z'
+                            : 'M20 54 L2 60 L20 66 Z'
+                        }
+                        fill="url(#raptorPlume3D)"
+                      />
+                      <ellipse
+                        cx={isBurn ? 11 : 15}
+                        cy="60"
+                        rx={isBurn ? 6 : 3}
+                        ry="2.6"
+                        fill="rgba(255,255,255,0.9)"
+                      />
+                    </g>
+                  )}
+
+                  {/* Concrete Pad Exhaust Dust / Steam Billow (F01 Touchdown) */}
+                  {isSplash && (
+                    <g
+                      style={{ transformOrigin: '14px 60px' }}
+                      className="splash-steam"
+                    >
+                      <ellipse cx="14" cy="60" rx="9" ry="32" fill="rgba(241,245,249,0.78)" />
+                      <ellipse cx="17" cy="36" rx="6" ry="15" fill="rgba(226,232,240,0.72)" />
+                      <ellipse cx="17" cy="84" rx="6" ry="15" fill="rgba(226,232,240,0.72)" />
+                    </g>
+                  )}
+
+                  {/* Deployed SpaceX Landing Legs on Pad Approach & Touchdown (F02 & F01) */}
+                  {(isBurn || isSplash) && (
+                    <g>
+                      <path
+                        d="M28 50 L14 42 L20 51 Z"
+                        fill="#0F172A"
+                        stroke="#94A3B8"
+                        strokeWidth="0.7"
+                      />
+                      <path
+                        d="M28 70 L14 78 L20 69 Z"
+                        fill="#0F172A"
+                        stroke="#94A3B8"
+                        strokeWidth="0.7"
+                      />
+                      {/* Pad Contact Footpads */}
+                      <circle cx="14" cy="42" r="1.6" fill="#CBD5E1" />
+                      <circle cx="14" cy="78" r="1.6" fill="#CBD5E1" />
+                    </g>
+                  )}
+
+                  {/* Far Dorsal Forward & Aft Flaps (3D depth layer behind fuselage) */}
+                  <path
+                    d="M74 51 L68 38 L83 45 Z"
+                    fill="#334155"
+                    stroke="#64748B"
                     strokeWidth="0.6"
-                    className="bubble-1"
                   />
-                  <circle
-                    cx="60"
-                    cy="18"
-                    r="1.8"
-                    fill="rgba(186,230,253,0.65)"
-                    stroke="#FFFFFF"
-                    strokeWidth="0.5"
-                    className="bubble-2"
-                  />
-                  <circle
-                    cx="52"
-                    cy="14"
-                    r="1.4"
-                    fill="rgba(186,230,253,0.6)"
-                    className="bubble-3"
-                  />
-
-                  {/* Back Swimming Leg & Fin */}
-                  <g className={isMoving ? 'diver-fin-bottom' : ''}>
-                    <path
-                      d="M27 43 L16 49"
-                      stroke="#020617"
-                      strokeWidth="5.4"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M17 48 L6 52 L8 56 L19 51 Z"
-                      fill="#0369A1"
-                      stroke="#0C4A6E"
-                      strokeWidth="0.8"
-                    />
-                  </g>
-
-                  {/* Front Swimming Leg & Fin */}
-                  <g className={isMoving ? 'diver-fin-top' : ''}>
-                    <path
-                      d="M26 40 L14 43"
-                      stroke="url(#wetsuitGrad)"
-                      strokeWidth="5.8"
-                      strokeLinecap="round"
-                    />
-                    <path d="M25 39.5 L15 42" stroke="#38BDF8" strokeWidth="1.2" strokeLinecap="round" />
-                    <path
-                      d="M15 42 L4 41 L4 46 L16 45 Z"
-                      fill="url(#finGrad)"
-                      stroke="#E0F2FE"
-                      strokeWidth="0.6"
-                    />
-                  </g>
-
-                  {/* 3D Scuba Oxygen Tank Strapped on Back */}
-                  <rect
-                    x="25"
-                    y="23"
-                    width="18"
-                    height="8.5"
-                    rx="4"
-                    transform="rotate(-18 34 27)"
-                    fill="url(#tankGrad)"
-                    stroke="#713F12"
-                    strokeWidth="0.9"
-                  />
-                  {/* Tank Specular Highlight & Valve */}
-                  <line
-                    x1="28"
-                    y1="26"
-                    x2="40"
-                    y2="22"
-                    stroke="rgba(255,255,255,0.65)"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="44" cy="24" r="2.2" fill="#94A3B8" stroke="#334155" strokeWidth="0.8" />
-                  {/* Regulator Air Hose */}
                   <path
-                    d="M44 24 Q52 24 53 33"
-                    stroke="#0F172A"
-                    strokeWidth="1.8"
+                    d="M25 51 L15 36 L38 48 Z"
+                    fill="#334155"
+                    stroke="#64748B"
+                    strokeWidth="0.7"
+                  />
+
+                  {/* Main 3D Starship Cylinder + Ogive Nosecone */}
+                  <path
+                    d="M20 49 L76 49 C90 49, 101 54, 104 60 C101 66, 90 71, 76 71 L20 71 Z"
+                    fill="url(#hull3D)"
+                    stroke="#1E293B"
+                    strokeWidth="0.8"
+                  />
+
+                  {/* Black Heat-Shield Tile Belly Band (curved 3D underside) */}
+                  <path
+                    d="M20 59.5 L103.8 59.5 C101 65.5, 90 71, 76 71 L20 71 Z"
+                    fill="url(#tiles3D)"
+                  />
+
+                  {/* Nosecone 3D Rim & Specular Sheen */}
+                  <path
+                    d="M76 49 C90 49, 101 54, 104 60 C101 62.5, 90 61.5, 76 60 Z"
+                    fill="url(#nose3D)"
+                    opacity="0.55"
+                  />
+                  <path
+                    d="M24 53.2 L86 53.6"
+                    stroke="rgba(255,255,255,0.88)"
+                    strokeWidth="1.6"
                     strokeLinecap="round"
                   />
 
-                  {/* 3D Full Wetsuit Torso (Swimming Posture Facing Iceberg) */}
-                  <path
-                    d="M24 39 C24 35, 39 30, 46 33 C49 35, 48 40, 43 42 C36 45, 25 44, 24 39 Z"
-                    fill="url(#wetsuitGrad)"
-                    stroke="#020617"
-                    strokeWidth="1"
-                  />
-                  {/* Bright Cyan Wetsuit Trim & Harness */}
-                  <path d="M28 38 L44 34.5" stroke="#38BDF8" strokeWidth="1.8" strokeLinecap="round" />
-                  <path d="M33 34 L35 42" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+                  {/* Stainless Ring Weld Seams + Tile Scorch Speckles */}
+                  <line x1="34" y1="49" x2="34" y2="71" stroke="rgba(15,23,42,0.32)" strokeWidth="0.7" />
+                  <line x1="48" y1="49" x2="48" y2="71" stroke="rgba(15,23,42,0.32)" strokeWidth="0.7" />
+                  <line x1="62" y1="49" x2="62" y2="71" stroke="rgba(15,23,42,0.32)" strokeWidth="0.7" />
+                  <line x1="76" y1="49" x2="76" y2="71" stroke="rgba(15,23,42,0.35)" strokeWidth="0.8" />
+                  {/* Realistic Flight 11 White Frost / Tile Patches */}
+                  <circle cx="42" cy="63" r="0.9" fill="rgba(255,255,255,0.55)" />
+                  <circle cx="55" cy="65" r="1.1" fill="rgba(255,255,255,0.45)" />
+                  <circle cx="67" cy="62" r="0.8" fill="rgba(255,255,255,0.5)" />
+                  <circle cx="83" cy="63" r="0.9" fill="rgba(255,255,255,0.45)" />
 
-                  {/* 3D Diving Hood & Full-Face Aqua Visor Mask */}
-                  <circle cx="51" cy="33" r="6.2" fill="url(#wetsuitGrad)" stroke="#020617" strokeWidth="0.9" />
-                  {/* Full-Face Mask Frame & Aqua Glass */}
+                  {/* Near Belly Forward & Aft Flaps (3D foreground layer) */}
                   <path
-                    d="M50 28.5 C54.5 28.5, 57.5 31, 57.5 34 C57.5 36.5, 54 38, 50.5 37.5 C49 37.2, 48.5 29.5, 50 28.5 Z"
-                    fill="url(#maskGlass)"
-                    stroke="#E2E8F0"
-                    strokeWidth="1.1"
+                    d="M76 68 L70 81 L86 73 Z"
+                    fill="url(#flap3D)"
+                    stroke="#64748B"
+                    strokeWidth="0.7"
                   />
-                  {/* Mask Glass Reflection */}
                   <path
-                    d="M51.5 30.2 C53.5 30.2, 55 31.2, 55.4 32.5"
-                    stroke="rgba(255,255,255,0.8)"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
+                    d="M23 68 L11 84 L40 71 Z"
+                    fill="url(#flap3D)"
+                    stroke="#64748B"
+                    strokeWidth="0.8"
                   />
-                  {/* Regulator Mouthpiece */}
-                  <rect x="52.5" y="35.5" width="4.2" height="2.8" rx="1.2" fill="#F59E0B" />
+                  {/* Flap Hinge Actuators */}
+                  <line x1="74" y1="70" x2="84" y2="72" stroke="#94A3B8" strokeWidth="1" />
+                  <line x1="22" y1="70" x2="38" y2="70.5" stroke="#94A3B8" strokeWidth="1.1" />
 
-                  {/* 3D Swimming Arm & Dive Watch */}
-                  <path
-                    d="M41 39 L48 47 L56 44"
-                    stroke="url(#wetsuitGrad)"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M42 39 L47.5 45.5"
-                    stroke="rgba(56,189,248,0.45)"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="56.5" cy="44" r="2.4" fill="#38BDF8" stroke="#0C4A6E" strokeWidth="0.8" />
+                  {/* Aft Skirt Cavity & Three Raptor Engine Bells */}
+                  <ellipse cx="20" cy="60" rx="2.6" ry="11" fill="#020617" stroke="#475569" strokeWidth="0.7" />
+                  <circle cx="19.5" cy="55.5" r="2.1" fill={isBurn || isFlip ? '#38BDF8' : '#334155'} />
+                  <circle cx="19.5" cy="60" r="2.2" fill={isBurn || isFlip ? '#BAE6FD' : '#475569'} />
+                  <circle cx="19.5" cy="64.5" r="2.1" fill={isBurn || isFlip ? '#38BDF8' : '#334155'} />
                 </svg>
               </div>
-            )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Compact Elevation / Depth Readout */}
+      {/* Compact Flight Phase & Altitude Readout */}
       <div className="mt-2 w-full max-w-[270px] sm:max-w-[300px] lg:max-w-[330px] px-1 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono text-[#475569] tabular-nums">
-        <span className="truncate">
-          {activeFloor.id === 'floor-08'
-            ? 'AIRBORNE · JUMPING FROM PLANE'
-            : activeFloor.isAboveWater
-              ? 'ABOVE SURFACE · PARACHUTE GLIDE'
-              : 'SUBMERGED · OCEAN DIVER'}
-        </span>
+        <span className="truncate">{phaseLabel}</span>
         <span className="shrink-0">
           F{activeFloor.number} · {activeFloor.elevation}
         </span>

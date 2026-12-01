@@ -174,7 +174,7 @@ export default function App() {
               className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              Dive Down
+              Descend
             </button>
           </div>
         </div>
@@ -208,9 +208,9 @@ export default function App() {
           <span>
             © {new Date().getFullYear()} {PROFILE.name}
           </span>
-          <span className="lg:hidden">Tap any level on the iceberg or cards below to explore</span>
+          <span className="lg:hidden">Tap any flight stage or cards below to explore</span>
           <span className="hidden lg:inline">
-            Click any level on the iceberg or use ↑ / ↓ keys to dive
+            Click any flight stage or use ↑ / ↓ keys to track descent
           </span>
         </div>
       </footer>

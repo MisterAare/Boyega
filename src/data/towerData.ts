@@ -34,13 +34,12 @@ export const PROFILE = {
   linkedin: 'https://www.linkedin.com/in/aare/',
 } as const;
 
-// Ordered Top (F08 Above-Water Iceberg Peak) down to Deepest Tip (F01 Skills)
-// Water surface in the SVG iceberg scene sits at 30% height.
+// Ordered Top (F08 Belly-Flop Atmospheric Entry) down to Splashdown (F01)
 export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-08',
     number: '08',
-    elevation: '+120m Air',
+    elevation: '65km Apogee',
     topPercent: 14,
     isAboveWater: true,
     title: 'Professional Summary',
@@ -57,7 +56,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-07',
     number: '07',
-    elevation: '+35m Peak',
+    elevation: '40km Glide',
     topPercent: 24,
     isAboveWater: true,
     title: 'Technical Core',
@@ -83,7 +82,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-06',
     number: '06',
-    elevation: '-30m Depth',
+    elevation: '25km RCS',
     topPercent: 37,
     isAboveWater: false,
     title: 'Data Analyst Experience',
@@ -113,7 +112,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-05',
     number: '05',
-    elevation: '-75m Depth',
+    elevation: '12km Mach 1',
     topPercent: 48,
     isAboveWater: false,
     title: 'Business Intelligence Experience',
@@ -137,7 +136,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-04',
     number: '04',
-    elevation: '-120m Depth',
+    elevation: '4.0km Deck',
     topPercent: 59,
     isAboveWater: false,
     title: 'Market Intelligence Experience',
@@ -161,7 +160,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-03',
     number: '03',
-    elevation: '-165m Depth',
+    elevation: '1.2km Flip',
     topPercent: 70,
     isAboveWater: false,
     title: 'Education',
@@ -184,7 +183,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-02',
     number: '02',
-    elevation: '-210m Depth',
+    elevation: '300m Burn',
     topPercent: 80,
     isAboveWater: false,
     title: 'Certifications',
@@ -219,7 +218,7 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
   {
     id: 'floor-01',
     number: '01',
-    elevation: '-250m Base',
+    elevation: '0m Pad LZ',
     topPercent: 90,
     isAboveWater: false,
     title: 'Skills',
