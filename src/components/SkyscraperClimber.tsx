@@ -4,13 +4,11 @@ import { SKYSCRAPER_FLOORS } from '../data/towerData';
 interface SkyscraperClimberProps {
   activeFloorId: string;
   onSelectFloor: (floorId: string) => void;
-  disableAnimations?: boolean;
 }
 
 export function SkyscraperClimber({
   activeFloorId,
   onSelectFloor,
-  disableAnimations = false,
 }: SkyscraperClimberProps) {
   const activeIndex = Math.max(
     0,
@@ -20,18 +18,12 @@ export function SkyscraperClimber({
 
   const prevIndexRef = useRef(activeIndex);
   const [isMoving, setIsMoving] = useState(false);
-  const [travelDuration, setTravelDuration] = useState(0.55);
+  const [travelDuration, setTravelDuration] = useState(0.45);
 
   useEffect(() => {
-    if (disableAnimations) {
-      setIsMoving(false);
-      prevIndexRef.current = activeIndex;
-      return;
-    }
-
     if (prevIndexRef.current !== activeIndex) {
       const delta = Math.abs(activeIndex - prevIndexRef.current);
-      const durationSec = Math.min(1.25, Math.max(0.48, delta * 0.17));
+      const durationSec = Math.min(0.95, Math.max(0.42, delta * 0.14));
       setTravelDuration(durationSec);
       setIsMoving(true);
       prevIndexRef.current = activeIndex;
@@ -39,7 +31,7 @@ export function SkyscraperClimber({
       const timer = setTimeout(() => setIsMoving(false), durationSec * 1000);
       return () => clearTimeout(timer);
     }
-  }, [activeIndex, disableAnimations]);
+  }, [activeIndex]);
 
   return (
     <div className="relative w-full flex flex-col items-center justify-center select-none">
@@ -268,6 +260,91 @@ export function SkyscraperClimber({
           </span>
         </div>
 
+        {/* Passing Airplane in Upper Sky (10s fly-by loop) */}
+        <div
+          aria-hidden="true"
+          className="absolute top-[2%] inset-x-0 h-[12%] overflow-hidden pointer-events-none z-[15]"
+        >
+          <div className="w-full h-full flex items-center plane-pass">
+            <svg
+              viewBox="0 0 140 44"
+              className="w-24 sm:w-28 lg:w-32 h-auto drop-shadow-[0_4px_6px_rgba(15,23,42,0.22)]"
+              fill="none"
+            >
+              <defs>
+                <linearGradient id="planeBody" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" />
+                  <stop offset="55%" stopColor="#E2E8F0" />
+                  <stop offset="100%" stopColor="#94A3B8" />
+                </linearGradient>
+                <linearGradient id="planeWing" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#F8FAFC" />
+                  <stop offset="100%" stopColor="#64748B" />
+                </linearGradient>
+                <linearGradient id="contrailGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+                  <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.65" />
+                </linearGradient>
+              </defs>
+
+              {/* Subtle Jet Contrail */}
+              <path
+                d="M2 24 L56 22.5 L56 25.5 L2 25.5 Z"
+                fill="url(#contrailGrad)"
+              />
+
+              {/* Far Wing */}
+              <path d="M84 19 L74 10 L82 10 L96 19 Z" fill="#94A3B8" />
+
+              {/* Tail Fin */}
+              <path
+                d="M54 21 L47 8 L56 8 L66 20 Z"
+                fill="#0284C7"
+                stroke="#0C4A6E"
+                strokeWidth="0.7"
+              />
+              <path d="M51 11 L57 11 L61 17 L55 17 Z" fill="#38BDF8" opacity="0.6" />
+
+              {/* 3D Fuselage */}
+              <path
+                d="M52 22 C52 19, 64 17.5, 96 18 C114 18.2, 124 20.5, 126 23 C124 25.5, 114 26.5, 94 26.5 C66 26.5, 52 24.5, 52 22 Z"
+                fill="url(#planeBody)"
+                stroke="#475569"
+                strokeWidth="0.7"
+              />
+              {/* Airline Blue Stripe */}
+              <path
+                d="M55 22.5 L117 22.8"
+                stroke="#0284C7"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              {/* Cabin Windows + Open Jump Door */}
+              <rect x="74" y="19.8" width="4" height="4.2" rx="0.6" fill="#0F172A" />
+              <circle cx="83" cy="20.6" r="0.9" fill="#0F172A" />
+              <circle cx="88" cy="20.6" r="0.9" fill="#0F172A" />
+              <circle cx="93" cy="20.6" r="0.9" fill="#0F172A" />
+              <circle cx="98" cy="20.6" r="0.9" fill="#0F172A" />
+              <circle cx="103" cy="20.6" r="0.9" fill="#0F172A" />
+              {/* Cockpit Windshield */}
+              <path
+                d="M113 19.3 L121 21.4 L114 22 Z"
+                fill="#0C4A6E"
+              />
+
+              {/* Near Swept Wing & Engine Pod */}
+              <path
+                d="M80 24 L66 36 L77 36 L96 24.5 Z"
+                fill="url(#planeWing)"
+                stroke="#475569"
+                strokeWidth="0.7"
+              />
+              <rect x="78" y="28.5" width="11" height="4" rx="2" fill="#334155" />
+              <circle cx="89" cy="30.5" r="1.5" fill="#E2E8F0" />
+            </svg>
+          </div>
+        </div>
+
         {/* Interactive Clickable Iceberg Levels (F08 .. F01) */}
         {SKYSCRAPER_FLOORS.map((floor) => {
           const isActive = floor.id === activeFloorId;
@@ -282,9 +359,9 @@ export function SkyscraperClimber({
               className="group absolute left-2 right-2.5 sm:left-2.5 sm:right-3 -translate-y-1/2 h-[9%] sm:h-[8.5%] flex items-center justify-between focus-visible:outline-2 focus-visible:outline-[#38BDF8] rounded-sm cursor-pointer z-10"
             >
               <span
-                className={`px-1.5 sm:px-2 py-0.5 rounded-xs font-mono text-[10px] sm:text-[11px] font-semibold tabular-nums lg:transition-all lg:duration-200 ${
+                className={`px-1.5 sm:px-2 py-0.5 rounded-xs font-mono text-[10px] sm:text-[11px] font-semibold tabular-nums transition-all duration-200 ${
                   isActive
-                    ? 'bg-[#0284C7] text-white shadow-md ring-1 ring-white/80 lg:scale-105'
+                    ? 'bg-[#0284C7] text-white shadow-md ring-1 ring-white/80 scale-105'
                     : floor.isAboveWater
                       ? 'bg-white/90 text-[#0F172A] border border-[#CBD5E1] group-hover:bg-[#0284C7] group-hover:text-white'
                       : 'bg-[#06243D]/80 text-white/90 border border-white/25 group-hover:bg-[#0284C7] group-hover:border-white/70'
@@ -294,12 +371,12 @@ export function SkyscraperClimber({
               </span>
 
               <span
-                className={`w-2.5 h-2.5 rounded-full border lg:transition-transform lg:duration-200 ${
+                className={`w-2.5 h-2.5 rounded-full border transition-transform duration-200 ${
                   isActive
-                    ? 'bg-[#38BDF8] border-white lg:scale-125 shadow-[0_0_8px_rgba(56,189,248,0.85)]'
+                    ? 'bg-[#38BDF8] border-white scale-125 shadow-[0_0_8px_rgba(56,189,248,0.85)]'
                     : floor.isAboveWater
-                      ? 'bg-white/85 border-[#64748B] lg:group-hover:scale-110'
-                      : 'bg-white/30 border-white/60 lg:group-hover:scale-110'
+                      ? 'bg-white/85 border-[#64748B] group-hover:scale-110'
+                      : 'bg-white/30 border-white/60 group-hover:scale-110'
                 }`}
                 aria-hidden="true"
               />
@@ -307,23 +384,140 @@ export function SkyscraperClimber({
           );
         })}
 
-        {/* 3D Skydiver (Above Water) -> 3D Full-Suited Ocean Diver (Underwater) */}
+        {/* Animated 3D Skydiver (Above Water) -> 3D Full-Suited Ocean Diver (Underwater) */}
         <div
           aria-hidden="true"
-          className={`absolute inset-0 pointer-events-none z-20 ${
-            disableAnimations
-              ? ''
-              : 'lg:transition-transform lg:ease-[cubic-bezier(0.22,1,0.36,1)]'
-          }`}
+          className="absolute inset-0 pointer-events-none z-20 transition-transform ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{
             transform: `translateY(${activeFloor.topPercent}%)`,
-            transitionDuration: disableAnimations ? '0s' : `${travelDuration}s`,
+            transitionDuration: `${travelDuration}s`,
           }}
         >
           <div className="absolute top-0 left-[34%] lg:left-[31%] -translate-x-1/2 -translate-y-1/2 w-12 h-12 sm:w-14 sm:h-14 lg:w-[70px] lg:h-[70px]">
-            {activeFloor.isAboveWater ? (
-              /* 3D SKYDIVER WITH PARACHUTE CANOPY (F08 & F07) */
-              <div className={`w-full h-full ${disableAnimations ? '' : 'skydiver-glide'}`}>
+            {activeFloor.id === 'floor-08' ? (
+              /* 3D FREEFALL SKYDIVER JUMPING OFF THE PLANE (F08) */
+              <div className="w-full h-full skydiver-jump">
+                <svg
+                  viewBox="0 0 80 80"
+                  className="w-full h-full drop-shadow-[0_6px_10px_rgba(15,23,42,0.35)]"
+                  fill="none"
+                >
+                  <defs>
+                    <linearGradient id="jumpSuit" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#38BDF8" />
+                      <stop offset="50%" stopColor="#0284C7" />
+                      <stop offset="100%" stopColor="#0C4A6E" />
+                    </linearGradient>
+                    <radialGradient id="jumpHelmet" cx="35%" cy="30%" r="70%">
+                      <stop offset="0%" stopColor="#F8FAFC" />
+                      <stop offset="55%" stopColor="#94A3B8" />
+                      <stop offset="100%" stopColor="#1E293B" />
+                    </radialGradient>
+                  </defs>
+
+                  {/* Fast Wind Rush Streaks Above Jumper */}
+                  <line
+                    x1="24"
+                    y1="26"
+                    x2="21"
+                    y2="12"
+                    stroke="rgba(255,255,255,0.85)"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    className="wind-streak-1"
+                  />
+                  <line
+                    x1="54"
+                    y1="22"
+                    x2="51"
+                    y2="9"
+                    stroke="rgba(255,255,255,0.75)"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    className="wind-streak-2"
+                  />
+
+                  {/* Trailing Pilot Chute Starting to Deploy */}
+                  <path
+                    d="M36 28 Q31 20 26 15"
+                    stroke="#475569"
+                    strokeWidth="1"
+                    strokeDasharray="2 2"
+                  />
+                  <path
+                    d="M19 15 C21 9, 30 9, 31 15 Z"
+                    fill="#E11D48"
+                    stroke="#881337"
+                    strokeWidth="0.8"
+                  />
+
+                  {/* Packed Chute Rig on Back */}
+                  <rect
+                    x="32"
+                    y="29"
+                    width="13"
+                    height="9"
+                    rx="3.5"
+                    transform="rotate(-14 38 33)"
+                    fill="#1E293B"
+                    stroke="#0F172A"
+                    strokeWidth="0.9"
+                  />
+
+                  {/* Arched Freefall Legs (Exit Leap Posture) */}
+                  <path
+                    d="M32 42 L20 38 L14 31 M34 45 L22 48 L15 44"
+                    stroke="#0F172A"
+                    strokeWidth="4.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <circle cx="13.5" cy="30.5" r="2.2" fill="#F59E0B" />
+                  <circle cx="14.5" cy="43.5" r="2.2" fill="#F59E0B" />
+
+                  {/* 3D Jumpsuit Torso (Arched Belly-to-Earth) */}
+                  <path
+                    d="M31 40 C34 34, 46 33, 52 38 C54 41, 51 45, 44 46 C37 47, 30 44, 31 40 Z"
+                    fill="url(#jumpSuit)"
+                    stroke="#0C4A6E"
+                    strokeWidth="0.9"
+                  />
+                  <path d="M36 37 L46 43" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
+
+                  {/* Outstretched Arms in Freefall Balance */}
+                  <path
+                    d="M46 37 L53 28 L59 29 M45 43 L52 50 L58 48"
+                    stroke="url(#jumpSuit)"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+
+                  {/* 3D Skydiving Helmet & Reflective Amber Goggles */}
+                  <circle cx="56" cy="39" r="5" fill="url(#jumpHelmet)" />
+                  <rect
+                    x="55"
+                    y="36.8"
+                    width="5.5"
+                    height="3.4"
+                    rx="1.3"
+                    transform="rotate(8 57 38)"
+                    fill="#F59E0B"
+                  />
+                  <line
+                    x1="56.5"
+                    y1="37.8"
+                    x2="59.5"
+                    y2="38.2"
+                    stroke="rgba(255,255,255,0.75)"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+            ) : activeFloor.isAboveWater ? (
+              /* 3D SKYDIVER WITH DEPLOYED PARACHUTE CANOPY (F07) */
+              <div className="w-full h-full skydiver-glide">
                 <svg
                   viewBox="0 0 80 80"
                   className="w-full h-full drop-shadow-[0_6px_10px_rgba(15,23,42,0.35)]"
@@ -420,7 +614,7 @@ export function SkyscraperClimber({
               </div>
             ) : (
               /* 3D FULL-SUITED OCEAN SCUBA DIVER (F06 DOWN TO F01) */
-              <div className={`w-full h-full ${disableAnimations ? '' : 'diver-float'}`}>
+              <div className="w-full h-full diver-float">
                 <svg
                   viewBox="0 0 80 80"
                   className="w-full h-full drop-shadow-[0_6px_12px_rgba(2,132,199,0.45)]"
@@ -455,7 +649,7 @@ export function SkyscraperClimber({
                     </linearGradient>
                   </defs>
 
-                  {/* Air Bubbles (animated on desktop only) */}
+                  {/* Animated Rising Air Bubbles */}
                   <circle
                     cx="55"
                     cy="24"
@@ -463,7 +657,7 @@ export function SkyscraperClimber({
                     fill="rgba(186,230,253,0.75)"
                     stroke="#FFFFFF"
                     strokeWidth="0.6"
-                    className={disableAnimations ? '' : 'bubble-1'}
+                    className="bubble-1"
                   />
                   <circle
                     cx="60"
@@ -472,14 +666,14 @@ export function SkyscraperClimber({
                     fill="rgba(186,230,253,0.65)"
                     stroke="#FFFFFF"
                     strokeWidth="0.5"
-                    className={disableAnimations ? '' : 'bubble-2'}
+                    className="bubble-2"
                   />
                   <circle
                     cx="52"
                     cy="14"
                     r="1.4"
                     fill="rgba(186,230,253,0.6)"
-                    className={disableAnimations ? '' : 'bubble-3'}
+                    className="bubble-3"
                   />
 
                   {/* Back Swimming Leg & Fin */}
@@ -601,7 +795,11 @@ export function SkyscraperClimber({
       {/* Compact Elevation / Depth Readout */}
       <div className="mt-2 w-full max-w-[270px] sm:max-w-[300px] lg:max-w-[330px] px-1 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono text-[#475569] tabular-nums">
         <span className="truncate">
-          {activeFloor.isAboveWater ? 'ABOVE SURFACE · SKYDIVER' : 'SUBMERGED · OCEAN DIVER'}
+          {activeFloor.id === 'floor-08'
+            ? 'AIRBORNE · JUMPING FROM PLANE'
+            : activeFloor.isAboveWater
+              ? 'ABOVE SURFACE · PARACHUTE GLIDE'
+              : 'SUBMERGED · OCEAN DIVER'}
         </span>
         <span className="shrink-0">
           F{activeFloor.number} · {activeFloor.elevation}

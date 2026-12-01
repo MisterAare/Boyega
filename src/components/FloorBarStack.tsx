@@ -65,7 +65,7 @@ export function FloorBarStack({
                 }
               }
             }}
-            className={`rounded-lg border lg:transition-all lg:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7] ${
+            className={`rounded-lg border transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7] ${
               isOpen
                 ? 'bg-white border-[#0284C7] shadow-md px-3.5 py-3 sm:px-5 sm:py-3.5'
                 : isSelected
@@ -173,7 +173,7 @@ export function FloorBarStack({
                         </div>
                         <div className="h-1.5 w-full bg-[#E2E8F0] rounded-xs overflow-hidden">
                           <div
-                            className="h-full bg-gradient-to-r from-[#0F172A] to-[#0284C7] lg:transition-all lg:duration-500 lg:ease-[cubic-bezier(0.16,1,0.3,1)]"
+                            className="h-full bg-gradient-to-r from-[#0F172A] to-[#0284C7] transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                             style={{ width: `${bar.percent}%` }}
                           />
                         </div>
@@ -196,7 +196,7 @@ export function FloorBarStack({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#0284C7] lg:transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#0284C7] transition-colors whitespace-nowrap shrink-0"
                       >
                         View Full Experience
                         <ArrowUpRight className="w-3.5 h-3.5" />
@@ -211,7 +211,7 @@ export function FloorBarStack({
                             e.stopPropagation();
                             onOpenContact();
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#0284C7] lg:transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white bg-[#0F172A] rounded-md hover:bg-[#0284C7] transition-colors whitespace-nowrap shrink-0"
                         >
                           <Mail className="w-3.5 h-3.5" />
                           Send Message
@@ -223,7 +223,7 @@ export function FloorBarStack({
                             e.stopPropagation();
                             handleCopyEmail();
                           }}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] lg:transition-colors whitespace-nowrap shrink-0 max-w-full"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0 max-w-full"
                         >
                           {copiedEmail ? (
                             <>
@@ -241,7 +241,7 @@ export function FloorBarStack({
                         <a
                           href={`tel:${PROFILE.phone}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] lg:transition-colors whitespace-nowrap shrink-0 font-mono tabular-nums"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#0F172A] border border-[#CBD5E1] rounded-md hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0 font-mono tabular-nums"
                         >
                           <Phone className="w-3.5 h-3.5" />
                           {PROFILE.phone}

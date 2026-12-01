@@ -5,24 +5,16 @@ import { FloorBarStack } from './components/FloorBarStack';
 import { SkyscraperClimber } from './components/SkyscraperClimber';
 import { PROFILE, SKYSCRAPER_FLOORS } from './data/towerData';
 
-const AUTO_STEP_MS = 1875; // 8 levels x 1.875s = 15 seconds full descent cycle
+const AUTO_STEP_MS = 1250; // 8 levels x 1.25s = 10 seconds full descent cycle
 
 export default function App() {
   const [activeFloorId, setActiveFloorId] = useState<string>('floor-08');
   const [isFloorExpanded, setIsFloorExpanded] = useState<boolean>(true);
-  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      return window.matchMedia('(min-width: 1024px)').matches;
-    }
-    return true;
-  });
   const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.matchMedia) {
-      const desktop = window.matchMedia('(min-width: 1024px)').matches;
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      return desktop && !reducedMotion;
+      return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
-    return false;
+    return true;
   });
   const [isContactOpen, setIsContactOpen] = useState(false);
 
@@ -32,27 +24,9 @@ export default function App() {
   );
   const activeFloor = SKYSCRAPER_FLOORS[activeIndex] ?? SKYSCRAPER_FLOORS[0];
 
-  // Keep desktop detection synced; stop auto-play on mobile & tablet
+  // Auto-animate downward from F08 to F01 (10s cycle) across all viewports until user interacts
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const handleViewportChange = (e: MediaQueryListEvent) => {
-      setIsDesktop(e.matches);
-      if (!e.matches) {
-        setIsAutoPlaying(false);
-      }
-    };
-    setIsDesktop(mq.matches);
-    if (!mq.matches) {
-      setIsAutoPlaying(false);
-    }
-    mq.addEventListener('change', handleViewportChange);
-    return () => mq.removeEventListener('change', handleViewportChange);
-  }, []);
-
-  // Auto-animate downward from F08 to F01 (~15s cycle) on desktop only until user interacts
-  useEffect(() => {
-    if (!isAutoPlaying || !isDesktop || isContactOpen) return;
+    if (!isAutoPlaying || isContactOpen) return;
 
     const timer = window.setInterval(() => {
       setActiveFloorId((prev) => {
@@ -64,7 +38,7 @@ export default function App() {
     }, AUTO_STEP_MS);
 
     return () => window.clearInterval(timer);
-  }, [isAutoPlaying, isDesktop, isContactOpen]);
+  }, [isAutoPlaying, isContactOpen]);
 
   const stopAutoAndSelectFloor = (floorId: string) => {
     setIsAutoPlaying(false);
@@ -137,7 +111,7 @@ export default function App() {
                 setIsAutoPlaying(false);
                 setIsContactOpen(true);
               }}
-              className="px-4 py-2 sm:py-1.5 text-sm font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#0284C7] lg:transition-colors whitespace-nowrap shrink-0"
+              className="px-4 py-2 sm:py-1.5 text-sm font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#0284C7] transition-colors whitespace-nowrap shrink-0"
             >
               Contact
             </button>
@@ -168,7 +142,7 @@ export default function App() {
               type="button"
               onClick={handleToggleCollapse}
               aria-pressed={!isFloorExpanded}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] lg:transition-colors whitespace-nowrap shrink-0"
+              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
             >
               {isFloorExpanded ? (
                 <>
@@ -187,7 +161,7 @@ export default function App() {
               type="button"
               onClick={() => climbStep('up')}
               disabled={activeIndex === 0}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#0284C7] disabled:opacity-40 disabled:cursor-not-allowed lg:transition-colors whitespace-nowrap shrink-0"
+              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#0284C7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               Ascend
@@ -197,7 +171,7 @@ export default function App() {
               type="button"
               onClick={() => climbStep('down')}
               disabled={activeIndex === SKYSCRAPER_FLOORS.length - 1}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] disabled:opacity-40 disabled:cursor-not-allowed lg:transition-colors whitespace-nowrap shrink-0"
+              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               Dive Down
@@ -211,7 +185,6 @@ export default function App() {
             <SkyscraperClimber
               activeFloorId={activeFloorId}
               onSelectFloor={stopAutoAndSelectFloor}
-              disableAnimations={!isDesktop}
             />
           </div>
 

@@ -68,7 +68,7 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close contact form"
-            className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-[#E2E4E0] flex items-center justify-center text-[#111315] hover:bg-[#F7F7F5] lg:transition-colors"
+            className="w-10 h-10 sm:w-9 sm:h-9 rounded-lg border border-[#E2E4E0] flex items-center justify-center text-[#111315] hover:bg-[#F7F7F5] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -77,14 +77,14 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#5A6068]">
           <a
             href={`mailto:${PROFILE.email}`}
-            className="inline-flex items-center gap-1.5 hover:text-[#111315] lg:transition-colors"
+            className="inline-flex items-center gap-1.5 hover:text-[#111315] transition-colors"
           >
             <Mail className="w-3.5 h-3.5" />
             {PROFILE.email}
           </a>
           <a
             href={`tel:${PROFILE.phone}`}
-            className="inline-flex items-center gap-1.5 font-mono tabular-nums hover:text-[#111315] lg:transition-colors"
+            className="inline-flex items-center gap-1.5 font-mono tabular-nums hover:text-[#111315] transition-colors"
           >
             <Phone className="w-3.5 h-3.5" />
             {PROFILE.phone}
@@ -118,7 +118,7 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
                 setMessage('');
                 onClose();
               }}
-              className="mt-2 px-4 py-2 text-sm font-medium text-white bg-[#111315] rounded-lg hover:bg-[#0284C7] lg:transition-colors"
+              className="mt-2 px-4 py-2 text-sm font-medium text-white bg-[#111315] rounded-lg hover:bg-[#0284C7] transition-colors"
             >
               Done
             </button>
@@ -196,7 +196,7 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#111315] rounded-lg hover:bg-[#0284C7] lg:transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#111315] rounded-lg hover:bg-[#0284C7] transition-colors"
             >
               <Send className="w-4 h-4" />
               Send Message
