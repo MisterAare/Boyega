@@ -7,13 +7,26 @@
 }
 
 @layer base {
-  html {
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
     font-family: var(--font-sans);
-    background-color: #F2F6FA;
-    color: #0F172A;
+    background-color: #6f9e2e;
+    color: #172114;
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
   }
 
@@ -22,10 +35,9 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
@@ -33,121 +45,15 @@
   }
 }
 
-/* Starship aerodynamic belly-flop subtle attitude oscillation */
-@keyframes starship-bellyflop {
-  0%, 100% {
-    transform: translateY(-2px) rotate(-1.5deg);
-  }
-  50% {
-    transform: translateY(3px) rotate(1.5deg);
-  }
+.drawer-scroll::-webkit-scrollbar {
+  width: 6px;
 }
 
-/* Upward rushing airflow streaks during high-speed belly-flop descent */
-@keyframes airflow-rise {
-  0% {
-    transform: translateY(18px);
-    opacity: 0;
-  }
-  35% {
-    opacity: 0.65;
-  }
-  100% {
-    transform: translateY(-28px);
-    opacity: 0;
-  }
+.drawer-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-/* Cold-gas RCS attitude thruster puffs */
-@keyframes rcs-puff {
-  0% {
-    transform: translate(0px, 0px) scale(0.45);
-    opacity: 0.92;
-  }
-  55% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate(-12px, -11px) scale(1.85);
-    opacity: 0;
-  }
-}
-
-@keyframes rcs-puff-nose {
-  0% {
-    transform: translate(0px, 0px) scale(0.45);
-    opacity: 0.88;
-  }
-  100% {
-    transform: translate(10px, -11px) scale(1.65);
-    opacity: 0;
-  }
-}
-
-/* Raptor engine landing burn plume flicker */
-@keyframes raptor-burn {
-  0%, 100% {
-    transform: scaleX(0.88) scaleY(0.96);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scaleX(1.15) scaleY(1.05);
-    opacity: 1;
-  }
-}
-
-/* Ocean splashdown steam cloud */
-@keyframes splash-steam {
-  0%, 100% {
-    transform: scale(0.92);
-    opacity: 0.72;
-  }
-  50% {
-    transform: scale(1.1);
-    opacity: 0.94;
-  }
-}
-
-/* Gentle drifting high-altitude clouds */
-@keyframes cloud-drift {
-  0%, 100% {
-    transform: translateX(-6px);
-  }
-  50% {
-    transform: translateX(8px);
-  }
-}
-
-.starship-bellyflop {
-  animation: starship-bellyflop 2.2s ease-in-out infinite;
-}
-
-.airflow-1 {
-  animation: airflow-rise 0.9s linear infinite;
-}
-
-.airflow-2 {
-  animation: airflow-rise 0.9s linear 0.45s infinite;
-}
-
-.rcs-puff-aft {
-  animation: rcs-puff 1.25s ease-out infinite;
-}
-
-.rcs-puff-nose {
-  animation: rcs-puff-nose 1.5s ease-out 0.45s infinite;
-}
-
-.raptor-burn {
-  transform-origin: 60px 92px;
-  animation: raptor-burn 0.14s ease-in-out infinite;
-}
-
-.splash-steam {
-  transform-origin: 60px 100px;
-  animation: splash-steam 1.8s ease-in-out infinite;
-}
-
-.cloud-drift {
-  animation: cloud-drift 10s ease-in-out infinite;
+.drawer-scroll::-webkit-scrollbar-thumb {
+  background: rgba(23, 33, 20, 0.16);
+  border-radius: 9999px;
 }

@@ -1,0 +1,1603 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HutArchitecture, VILLAGE_STOPS, VillageStop } from '../data/villageData';
+import { VillageMaterials } from './materials';
+
+export interface HorseRiderRig {
+  root: THREE.Group;
+  horseBody: THREE.Group;
+  frontLeftLeg: THREE.Group;
+  frontRightLeg: THREE.Group;
+  backLeftLeg: THREE.Group;
+  backRightLeg: THREE.Group;
+  neckPivot: THREE.Group;
+  tailPivot: THREE.Group;
+  riderBody: THREE.Group;
+}
+
+export interface RoamingAnimal {
+  root: THREE.Group;
+  body: THREE.Group;
+  headPivot: THREE.Group;
+  legs: THREE.Group[];
+  homeX: number;
+  homeZ: number;
+  roamRadius: number;
+  targetX: number;
+  targetZ: number;
+  speed: number;
+  pauseTimer: number;
+  phase: number;
+}
+
+export interface StreamFish {
+  root: THREE.Group;
+  tailPivot: THREE.Group;
+  t: number;
+  speed: number;
+  direction: 1 | -1;
+  lateralOffset: number;
+  phase: number;
+}
+
+export interface BuiltVillage {
+  hutGroups: Map<string, THREE.Group>;
+  interactiveMeshes: THREE.Object3D[];
+  rider: HorseRiderRig;
+  animals: RoamingAnimal[];
+  fish: StreamFish[];
+  streamCurve: THREE.CatmullRomCurve3;
+  windmillBlades: THREE.Group | null;
+  waterwheel: THREE.Group | null;
+  selectionRing: THREE.Mesh;
+  disposables: THREE.BufferGeometry[];
+}
+
+function trackGeo<T extends THREE.BufferGeometry>(geo: T, disposables: THREE.BufferGeometry[]): T {
+  disposables.push(geo);
+  return geo;
+}
+
+function setShadow(obj: THREE.Object3D, cast: boolean, receive: boolean) {
+  obj.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      child.castShadow = cast;
+      child.receiveShadow = receive;
+    }
+  });
+}
+
+function tagStop(obj: THREE.Object3D, stopId: string) {
+  obj.traverse((child) => {
+    child.userData.stopId = stopId;
+  });
+}
+
+function addPart(
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  pos: [number, number, number],
+  rot: [number, number, number] = [0, 0, 0],
+  scale: [number, number, number] = [1, 1, 1],
+): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(pos[0], pos[1], pos[2]);
+  m.rotation.set(rot[0], rot[1], rot[2]);
+  m.scale.set(scale[0], scale[1], scale[2]);
+  parent.add(m);
+  return m;
+}
+
+function getStreamZ(x: number): number {
+  return 11.1 - Math.max(0, x + 2) * 0.36;
+}
+
+// Gentle rolling terrain outside the flat village clearing and stream corridor
+export function getTerrainHeight(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  if (r <= 11.4) return 0;
+
+  const streamDist = Math.abs(z - getStreamZ(x));
+  const streamFade = THREE.MathUtils.smoothstep(streamDist, 2.0, 4.8);
+  const radialFade = THREE.MathUtils.smoothstep(r, 11.4, 24.0);
+
+  const undulation =
+    Math.sin(x * 0.22 + 0.6) * Math.cos(z * 0.24 - 0.4) * 0.65 +
+    Math.sin(x * 0.43 - z * 0.31) * 0.28 +
+    0.45;
+
+  return Math.max(0, undulation * radialFade * streamFade);
+}
+
+// ---------- HERO ARCHITECTURE BUILDERS ----------
+
+function buildWell(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const baseRing = trackGeo(new THREE.CylinderGeometry(0.86, 0.94, 0.62, 14), d);
+  addPart(g, baseRing, mats.cobbleStone, [0, 0.31, 0]);
+
+  const lip = trackGeo(new THREE.TorusGeometry(0.82, 0.11, 8, 16), d);
+  addPart(g, lip, mats.darkStone, [0, 0.64, 0], [Math.PI / 2, 0, 0]);
+
+  const wellWater = trackGeo(new THREE.CircleGeometry(0.7, 14), d);
+  addPart(g, wellWater, mats.water, [0, 0.56, 0], [-Math.PI / 2, 0, 0]);
+
+  const postGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.075, 1.35, 8), d);
+  addPart(g, postGeo, mats.timberDark, [-0.68, 1.18, 0]);
+  addPart(g, postGeo, mats.timberDark, [0.68, 1.18, 0]);
+
+  const crossBeam = trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 1.48, 8), d);
+  addPart(g, crossBeam, mats.timberWarm, [0, 1.45, 0], [0, 0, Math.PI / 2]);
+
+  const roofLeft = trackGeo(new THREE.BoxGeometry(1.75, 0.08, 0.95), d);
+  addPart(g, roofLeft, mats.terracottaRoof, [0, 1.98, 0.36], [0.58, 0, 0]);
+  addPart(g, roofLeft, mats.terracottaRoof, [0, 1.98, -0.36], [-0.58, 0, 0]);
+
+  const ridge = trackGeo(new THREE.BoxGeometry(1.82, 0.1, 0.14), d);
+  addPart(g, ridge, mats.timberDark, [0, 2.24, 0]);
+
+  const rope = trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.58, 6), d);
+  addPart(g, rope, mats.thatchRoof, [0, 1.16, 0]);
+
+  const bucket = trackGeo(new THREE.CylinderGeometry(0.14, 0.11, 0.22, 8), d);
+  addPart(g, bucket, mats.timberWarm, [0, 0.85, 0]);
+
+  const lantern = trackGeo(new THREE.OctahedronGeometry(0.11, 0), d);
+  addPart(g, lantern, mats.windowGlow, [0.55, 1.56, 0.14]);
+
+  return g;
+}
+
+function buildCottage(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const stonePlinth = trackGeo(new THREE.CylinderGeometry(1.38, 1.48, 0.35, 14), d);
+  addPart(g, stonePlinth, mats.darkStone, [0, 0.175, 0]);
+
+  const wall = trackGeo(new THREE.CylinderGeometry(1.26, 1.32, 1.25, 14), d);
+  addPart(g, wall, mats.plasterWall, [0, 0.92, 0]);
+
+  const roof = trackGeo(new THREE.ConeGeometry(1.72, 1.45, 14), d);
+  addPart(g, roof, mats.thatchRoof, [0, 2.15, 0]);
+
+  const roofCap = trackGeo(new THREE.ConeGeometry(0.35, 0.3, 10), d);
+  addPart(g, roofCap, mats.timberDark, [0, 2.86, 0]);
+
+  const doorFrame = trackGeo(new THREE.BoxGeometry(0.62, 0.96, 0.22), d);
+  addPart(g, doorFrame, mats.timberDark, [0, 0.65, 1.22]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.46, 0.84, 0.24), d);
+  addPart(g, door, mats.timberWarm, [0, 0.62, 1.24]);
+
+  const winGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.36, 0.18), d);
+  addPart(g, winGeo, mats.windowGlow, [0.98, 1.0, 0.78], [0, 0.88, 0]);
+  addPart(g, winGeo, mats.windowGlow, [-0.98, 1.0, 0.78], [0, -0.88, 0]);
+
+  const chimney = trackGeo(new THREE.BoxGeometry(0.34, 0.85, 0.34), d);
+  addPart(g, chimney, mats.cobbleStone, [-0.65, 2.35, -0.45]);
+
+  return g;
+}
+
+function buildWatchtower(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const base = trackGeo(new THREE.CylinderGeometry(1.15, 1.32, 1.45, 8), d);
+  addPart(g, base, mats.cobbleStone, [0, 0.725, 0]);
+
+  const midBand = trackGeo(new THREE.CylinderGeometry(1.22, 1.22, 0.16, 8), d);
+  addPart(g, midBand, mats.timberDark, [0, 1.5, 0]);
+
+  const upperWall = trackGeo(new THREE.CylinderGeometry(1.06, 1.12, 1.15, 8), d);
+  addPart(g, upperWall, mats.warmOchreWall, [0, 2.15, 0]);
+
+  const gallery = trackGeo(new THREE.CylinderGeometry(1.32, 1.2, 0.22, 8), d);
+  addPart(g, gallery, mats.timberWarm, [0, 2.75, 0]);
+
+  const roof = trackGeo(new THREE.ConeGeometry(1.48, 1.45, 8), d);
+  addPart(g, roof, mats.slateRoof, [0, 3.55, 0]);
+
+  const spire = trackGeo(new THREE.CylinderGeometry(0.03, 0.05, 0.45, 6), d);
+  addPart(g, spire, mats.brass, [0, 4.35, 0]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.54, 0.92, 0.25), d);
+  addPart(g, door, mats.timberDark, [0, 0.48, 1.14]);
+
+  const winGeo = trackGeo(new THREE.BoxGeometry(0.34, 0.46, 0.22), d);
+  addPart(g, winGeo, mats.windowGlow, [0, 2.18, 1.05]);
+  addPart(g, winGeo, mats.windowGlow, [0.94, 2.18, 0.45], [0, 1.1, 0]);
+  addPart(g, winGeo, mats.windowGlow, [-0.94, 2.18, 0.45], [0, -1.1, 0]);
+
+  return g;
+}
+
+function buildWorkshop(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const plinth = trackGeo(new THREE.BoxGeometry(2.5, 0.28, 1.95), d);
+  addPart(g, plinth, mats.darkStone, [0, 0.14, 0]);
+
+  const body = trackGeo(new THREE.BoxGeometry(2.3, 1.32, 1.75), d);
+  addPart(g, body, mats.plasterWall, [0, 0.92, 0]);
+
+  const beamV = trackGeo(new THREE.BoxGeometry(0.12, 1.34, 1.82), d);
+  addPart(g, beamV, mats.timberDark, [-1.1, 0.92, 0]);
+  addPart(g, beamV, mats.timberDark, [1.1, 0.92, 0]);
+
+  const roofHalf = trackGeo(new THREE.BoxGeometry(2.65, 0.14, 1.36), d);
+  addPart(g, roofHalf, mats.terracottaRoof, [0, 2.02, 0.5], [0.64, 0, 0]);
+  addPart(g, roofHalf, mats.terracottaRoof, [0, 2.02, -0.5], [-0.64, 0, 0]);
+
+  const gable = trackGeo(new THREE.ConeGeometry(0.95, 0.9, 4), d);
+  addPart(g, gable, mats.warmOchreWall, [0, 1.95, 0], [0, Math.PI / 4, 0], [1.65, 1, 1.25]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.58, 0.95, 0.14), d);
+  addPart(g, door, mats.timberWarm, [-0.35, 0.65, 0.88]);
+
+  const win = trackGeo(new THREE.BoxGeometry(0.42, 0.42, 0.14), d);
+  addPart(g, win, mats.windowGlow, [0.58, 0.95, 0.88]);
+  addPart(g, win, mats.windowGlow, [1.15, 0.95, 0], [0, Math.PI / 2, 0]);
+
+  const chimney = trackGeo(new THREE.BoxGeometry(0.36, 0.9, 0.36), d);
+  addPart(g, chimney, mats.cobbleStone, [0.72, 2.42, -0.3]);
+
+  const awning = trackGeo(new THREE.BoxGeometry(1.1, 0.08, 0.72), d);
+  addPart(g, awning, mats.timberWarm, [-0.35, 1.26, 1.18], [0.28, 0, 0]);
+
+  const crate = trackGeo(new THREE.BoxGeometry(0.36, 0.34, 0.36), d);
+  addPart(g, crate, mats.timberWarm, [0.75, 0.3, 1.08], [0, 0.3, 0]);
+
+  return g;
+}
+
+function buildWindmill(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): { group: THREE.Group; blades: THREE.Group } {
+  const g = new THREE.Group();
+  const base = trackGeo(new THREE.CylinderGeometry(1.12, 1.42, 1.25, 10), d);
+  addPart(g, base, mats.cobbleStone, [0, 0.625, 0]);
+
+  const tower = trackGeo(new THREE.CylinderGeometry(0.86, 1.12, 1.75, 10), d);
+  addPart(g, tower, mats.plasterWall, [0, 2.1, 0]);
+
+  const dome = trackGeo(new THREE.ConeGeometry(1.12, 1.1, 10), d);
+  addPart(g, dome, mats.terracottaRoof, [0, 3.45, 0]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.55, 0.92, 0.25), d);
+  addPart(g, door, mats.timberDark, [0, 0.48, 1.28]);
+
+  const win = trackGeo(new THREE.BoxGeometry(0.34, 0.42, 0.2), d);
+  addPart(g, win, mats.windowGlow, [0, 1.85, 0.98]);
+
+  const hub = trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.55, 8), d);
+  addPart(g, hub, mats.timberDark, [0, 2.65, 0.96], [Math.PI / 2, 0, 0]);
+
+  const blades = new THREE.Group();
+  blades.position.set(0, 2.65, 1.18);
+
+  const sparGeo = trackGeo(new THREE.BoxGeometry(0.11, 1.75, 0.08), d);
+  const canvasGeo = trackGeo(new THREE.BoxGeometry(0.46, 1.28, 0.03), d);
+
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2 + 0.35;
+    addPart(arm, sparGeo, mats.timberDark, [0, 0.88, 0]);
+    addPart(arm, canvasGeo, mats.sailCanvas, [0.24, 1.05, 0.02]);
+    blades.add(arm);
+  }
+
+  g.add(blades);
+  return { group: g, blades };
+}
+
+function buildLodge(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const base = trackGeo(new THREE.BoxGeometry(2.4, 0.95, 1.9), d);
+  addPart(g, base, mats.cobbleStone, [0, 0.475, 0]);
+
+  const upper = trackGeo(new THREE.BoxGeometry(2.62, 1.05, 2.1), d);
+  addPart(g, upper, mats.timberWarm, [0, 1.45, 0]);
+
+  const trim = trackGeo(new THREE.BoxGeometry(2.7, 0.14, 2.16), d);
+  addPart(g, trim, mats.timberDark, [0, 0.96, 0]);
+
+  const roofHalf = trackGeo(new THREE.BoxGeometry(2.92, 0.14, 1.54), d);
+  addPart(g, roofHalf, mats.slateRoof, [0, 2.48, 0.56], [0.66, 0, 0]);
+  addPart(g, roofHalf, mats.slateRoof, [0, 2.48, -0.56], [-0.66, 0, 0]);
+
+  const ridge = trackGeo(new THREE.BoxGeometry(2.96, 0.14, 0.16), d);
+  addPart(g, ridge, mats.timberDark, [0, 2.95, 0]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.58, 0.88, 0.15), d);
+  addPart(g, door, mats.timberDark, [0, 0.44, 0.96]);
+
+  const win = trackGeo(new THREE.BoxGeometry(0.42, 0.44, 0.14), d);
+  addPart(g, win, mats.windowGlow, [-0.66, 1.48, 1.05]);
+  addPart(g, win, mats.windowGlow, [0.66, 1.48, 1.05]);
+  addPart(g, win, mats.windowGlow, [0, 1.48, 1.05]);
+
+  const chimney = trackGeo(new THREE.BoxGeometry(0.4, 1.15, 0.4), d);
+  addPart(g, chimney, mats.darkStone, [-0.88, 2.7, -0.45]);
+
+  return g;
+}
+
+function buildStudyHall(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const steps = trackGeo(new THREE.BoxGeometry(1.15, 0.22, 0.55), d);
+  addPart(g, steps, mats.cobbleStone, [0, 0.11, 1.12]);
+
+  const base = trackGeo(new THREE.BoxGeometry(2.55, 0.35, 1.9), d);
+  addPart(g, base, mats.darkStone, [0, 0.175, 0]);
+
+  const body = trackGeo(new THREE.BoxGeometry(2.38, 1.38, 1.72), d);
+  addPart(g, body, mats.warmOchreWall, [0, 1.02, 0]);
+
+  const roofHalf = trackGeo(new THREE.BoxGeometry(2.7, 0.13, 1.34), d);
+  addPart(g, roofHalf, mats.slateRoof, [0, 2.15, 0.48], [0.62, 0, 0]);
+  addPart(g, roofHalf, mats.slateRoof, [0, 2.15, -0.48], [-0.62, 0, 0]);
+
+  const cupolaBase = trackGeo(new THREE.CylinderGeometry(0.32, 0.36, 0.48, 8), d);
+  addPart(g, cupolaBase, mats.plasterWall, [0, 2.65, 0]);
+  const cupolaRoof = trackGeo(new THREE.ConeGeometry(0.44, 0.45, 8), d);
+  addPart(g, cupolaRoof, mats.terracottaRoof, [0, 3.05, 0]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.62, 0.96, 0.14), d);
+  addPart(g, door, mats.timberDark, [0, 0.65, 0.87]);
+
+  const tallWin = trackGeo(new THREE.BoxGeometry(0.32, 0.66, 0.14), d);
+  addPart(g, tallWin, mats.windowGlow, [-0.72, 1.05, 0.87]);
+  addPart(g, tallWin, mats.windowGlow, [0.72, 1.05, 0.87]);
+
+  return g;
+}
+
+function buildShireMound(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  const mound = trackGeo(
+    new THREE.SphereGeometry(1.55, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    d,
+  );
+  addPart(g, mound, mats.mossRoof, [0, -0.05, 0], [0, 0, 0], [1.1, 0.92, 1.0]);
+
+  const frontWall = trackGeo(
+    new THREE.CylinderGeometry(1.22, 1.32, 1.05, 14, 1, false, -0.9, 1.8),
+    d,
+  );
+  addPart(g, frontWall, mats.plasterWall, [0, 0.5, 0.16]);
+
+  const archFrame = trackGeo(new THREE.TorusGeometry(0.48, 0.11, 8, 16), d);
+  addPart(g, archFrame, mats.timberDark, [0, 0.58, 1.3]);
+
+  const roundDoor = trackGeo(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 16), d);
+  addPart(g, roundDoor, mats.timberWarm, [0, 0.58, 1.28], [Math.PI / 2, 0, 0]);
+
+  const knob = trackGeo(new THREE.SphereGeometry(0.06, 8, 8), d);
+  addPart(g, knob, mats.brass, [0.22, 0.58, 1.35]);
+
+  const porthole = trackGeo(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 12), d);
+  addPart(g, porthole, mats.windowGlow, [0.75, 0.72, 1.1], [Math.PI / 2, 0, 0.45]);
+  addPart(g, porthole, mats.windowGlow, [-0.75, 0.72, 1.1], [Math.PI / 2, 0, -0.45]);
+
+  const chimney = trackGeo(new THREE.CylinderGeometry(0.16, 0.22, 0.72, 8), d);
+  addPart(g, chimney, mats.cobbleStone, [0.35, 1.55, -0.2], [0, 0, -0.08]);
+
+  return g;
+}
+
+function buildWatermill(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): { group: THREE.Group; wheel: THREE.Group } {
+  const g = new THREE.Group();
+  const base = trackGeo(new THREE.BoxGeometry(2.3, 0.4, 1.8), d);
+  addPart(g, base, mats.darkStone, [0, 0.2, 0]);
+
+  const body = trackGeo(new THREE.BoxGeometry(2.15, 1.35, 1.68), d);
+  addPart(g, body, mats.timberWarm, [0, 1.05, 0]);
+
+  const roofHalf = trackGeo(new THREE.BoxGeometry(2.45, 0.13, 1.32), d);
+  addPart(g, roofHalf, mats.thatchRoof, [0, 2.15, 0.46], [0.64, 0, 0]);
+  addPart(g, roofHalf, mats.thatchRoof, [0, 2.15, -0.46], [-0.64, 0, 0]);
+
+  const door = trackGeo(new THREE.BoxGeometry(0.55, 0.92, 0.15), d);
+  addPart(g, door, mats.timberDark, [-0.32, 0.72, 0.85]);
+
+  const win = trackGeo(new THREE.BoxGeometry(0.4, 0.4, 0.14), d);
+  addPart(g, win, mats.windowGlow, [0.55, 1.12, 0.85]);
+
+  const chimney = trackGeo(new THREE.BoxGeometry(0.32, 0.85, 0.32), d);
+  addPart(g, chimney, mats.cobbleStone, [-0.68, 2.45, -0.25]);
+
+  const wheel = new THREE.Group();
+  wheel.position.set(1.25, 0.88, 0);
+
+  const rimGeo = trackGeo(new THREE.TorusGeometry(0.7, 0.08, 8, 16), d);
+  addPart(wheel, rimGeo, mats.timberDark, [0, 0, 0], [0, Math.PI / 2, 0]);
+  addPart(wheel, rimGeo, mats.timberDark, [0.22, 0, 0], [0, Math.PI / 2, 0]);
+
+  const axleGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.65, 8), d);
+  addPart(wheel, axleGeo, mats.timberDark, [0.05, 0, 0], [0, 0, Math.PI / 2]);
+
+  const paddleGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.06, 0.24), d);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI * 2) / 8;
+    addPart(
+      wheel,
+      paddleGeo,
+      mats.timberWarm,
+      [0.11, Math.sin(angle) * 0.68, Math.cos(angle) * 0.68],
+      [-angle, 0, 0],
+    );
+  }
+
+  g.add(wheel);
+  return { group: g, wheel };
+}
+
+function buildHutByArchitecture(
+  arch: HutArchitecture,
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): { group: THREE.Group; windmillBlades?: THREE.Group; waterwheel?: THREE.Group } {
+  switch (arch) {
+    case 'well':
+      return { group: buildWell(mats, d) };
+    case 'cottage':
+      return { group: buildCottage(mats, d) };
+    case 'watchtower':
+      return { group: buildWatchtower(mats, d) };
+    case 'workshop':
+      return { group: buildWorkshop(mats, d) };
+    case 'windmill': {
+      const { group, blades } = buildWindmill(mats, d);
+      return { group, windmillBlades: blades };
+    }
+    case 'lodge':
+      return { group: buildLodge(mats, d) };
+    case 'studyhall':
+      return { group: buildStudyHall(mats, d) };
+    case 'shiremound':
+      return { group: buildShireMound(mats, d) };
+    case 'watermill': {
+      const { group, wheel } = buildWatermill(mats, d);
+      return { group, waterwheel: wheel };
+    }
+  }
+}
+
+// ---------- MAN ON HORSE BUILDER ----------
+
+function buildHorseRider(mats: VillageMaterials, d: THREE.BufferGeometry[]): HorseRiderRig {
+  const root = new THREE.Group();
+  const horseBody = new THREE.Group();
+  root.add(horseBody);
+
+  // Horse torso & hindquarters (centered around y = 0.78)
+  const barrelGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.44, 1.08), d);
+  addPart(horseBody, barrelGeo, mats.horseCoat, [0, 0.78, 0]);
+
+  const chestGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.4, 0.34), d);
+  addPart(horseBody, chestGeo, mats.horseCoat, [0, 0.8, 0.42]);
+
+  // Saddle & blanket on horse back
+  const blanketGeo = trackGeo(new THREE.BoxGeometry(0.52, 0.06, 0.48), d);
+  addPart(horseBody, blanketGeo, mats.sailCanvas, [0, 1.0, -0.02]);
+
+  const saddleGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.1, 0.42), d);
+  addPart(horseBody, saddleGeo, mats.horseSaddle, [0, 1.04, -0.02]);
+
+  // 4 articulated horse legs pivoted at y = 0.60 down to hooves at y = 0
+  const upperLegGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.52, 0.12), d);
+  const hoofGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.09, 0.14), d);
+
+  const makeLeg = (x: number, z: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.6, z);
+    addPart(leg, upperLegGeo, mats.horseCoat, [0, -0.26, 0]);
+    addPart(leg, hoofGeo, mats.horseMane, [0, -0.555, 0.01]);
+    horseBody.add(leg);
+    return leg;
+  };
+
+  const frontLeftLeg = makeLeg(-0.16, 0.4);
+  const frontRightLeg = makeLeg(0.16, 0.4);
+  const backLeftLeg = makeLeg(-0.16, -0.4);
+  const backRightLeg = makeLeg(0.16, -0.4);
+
+  // Horse neck, head, muzzle, ears, mane & bridle
+  const neckPivot = new THREE.Group();
+  neckPivot.position.set(0, 0.88, 0.44);
+  horseBody.add(neckPivot);
+
+  const neckGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.52, 0.28), d);
+  addPart(neckPivot, neckGeo, mats.horseCoat, [0, 0.22, 0.12], [0.46, 0, 0]);
+
+  const maneGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.5, 0.12), d);
+  addPart(neckPivot, maneGeo, mats.horseMane, [0, 0.28, -0.02], [0.46, 0, 0]);
+
+  const headGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.22, 0.42), d);
+  addPart(neckPivot, headGeo, mats.horseCoat, [0, 0.44, 0.32], [0.32, 0, 0]);
+
+  const muzzleGeo = trackGeo(new THREE.BoxGeometry(0.17, 0.16, 0.18), d);
+  addPart(neckPivot, muzzleGeo, mats.horseMane, [0, 0.36, 0.5], [0.32, 0, 0]);
+
+  const earGeo = trackGeo(new THREE.ConeGeometry(0.045, 0.12, 5), d);
+  addPart(neckPivot, earGeo, mats.horseCoat, [-0.08, 0.58, 0.24]);
+  addPart(neckPivot, earGeo, mats.horseCoat, [0.08, 0.58, 0.24]);
+
+  // Flowing tail pivoted at rump
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.92, -0.54);
+  const tailGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.46, 0.12), d);
+  addPart(tailPivot, tailGeo, mats.horseMane, [0, -0.2, -0.08], [0.42, 0, 0]);
+  horseBody.add(tailPivot);
+
+  // Explorer Rider seated astride the saddle
+  const riderBody = new THREE.Group();
+  riderBody.position.set(0, 1.06, -0.03);
+  horseBody.add(riderBody);
+
+  // Straddling rider legs + boots
+  const rLegGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.13), d);
+  const rBootGeo = trackGeo(new THREE.BoxGeometry(0.13, 0.11, 0.2), d);
+  addPart(riderBody, rLegGeo, mats.walkerPants, [-0.25, -0.08, 0.04], [0.15, 0, 0.28]);
+  addPart(riderBody, rBootGeo, mats.walkerBoots, [-0.31, -0.24, 0.1]);
+  addPart(riderBody, rLegGeo, mats.walkerPants, [0.25, -0.08, 0.04], [0.15, 0, -0.28]);
+  addPart(riderBody, rBootGeo, mats.walkerBoots, [0.31, -0.24, 0.1]);
+
+  // Rider torso + belt + backpack
+  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.35, 0.42, 0.22), d);
+  addPart(riderBody, torsoGeo, mats.walkerJacket, [0, 0.24, 0]);
+
+  const packGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.3, 0.13), d);
+  addPart(riderBody, packGeo, mats.timberWarm, [0, 0.26, -0.16]);
+
+  // Rider arms reaching forward to hold reins
+  const rArmGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.32, 0.1), d);
+  const rHandGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8), d);
+  addPart(riderBody, rArmGeo, mats.walkerJacket, [-0.21, 0.28, 0.15], [-0.92, 0, 0.14]);
+  addPart(riderBody, rArmGeo, mats.walkerJacket, [0.21, 0.28, 0.15], [-0.92, 0, -0.14]);
+  addPart(riderBody, rHandGeo, mats.skin, [-0.14, 0.17, 0.3], [0, 0, 0]);
+  addPart(riderBody, rHandGeo, mats.skin, [0.14, 0.17, 0.3], [0, 0, 0]);
+
+  // Rider head + explorer cap
+  const rHeadGeo = trackGeo(new THREE.SphereGeometry(0.155, 12, 12), d);
+  addPart(riderBody, rHeadGeo, mats.skin, [0, 0.58, 0.02]);
+
+  const hairGeo = trackGeo(
+    new THREE.SphereGeometry(0.166, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    d,
+  );
+  addPart(riderBody, hairGeo, mats.walkerHair, [0, 0.6, 0.01]);
+
+  const capBrim = trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.15), d);
+  addPart(riderBody, capBrim, mats.timberDark, [0, 0.65, 0.14]);
+
+  return {
+    root,
+    horseBody,
+    frontLeftLeg,
+    frontRightLeg,
+    backLeftLeg,
+    backRightLeg,
+    neckPivot,
+    tailPivot,
+    riderBody,
+  };
+}
+
+// ---------- ROAMING ANIMALS & STREAM FISH BUILDERS ----------
+
+function buildSheepMesh(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): { root: THREE.Group; body: THREE.Group; headPivot: THREE.Group; legs: THREE.Group[] } {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const woolGeo = trackGeo(new THREE.DodecahedronGeometry(0.25, 1), d);
+  addPart(body, woolGeo, mats.sheepWool, [0, 0.34, 0], [0, 0, 0], [0.95, 0.88, 1.32]);
+
+  const legGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.22, 0.06), d);
+  const legs: THREE.Group[] = [];
+  for (const [lx, lz] of [
+    [-0.11, 0.15],
+    [0.11, 0.15],
+    [-0.11, -0.15],
+    [0.11, -0.15],
+  ]) {
+    const leg = new THREE.Group();
+    leg.position.set(lx, 0.22, lz);
+    addPart(leg, legGeo, mats.horseMane, [0, -0.11, 0]);
+    body.add(leg);
+    legs.push(leg);
+  }
+
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.4, 0.26);
+  const faceGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.16, 0.22), d);
+  addPart(headPivot, faceGeo, mats.horseMane, [0, 0.0, 0.08], [0.22, 0, 0]);
+  const earGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.04, 0.05), d);
+  addPart(headPivot, earGeo, mats.horseMane, [-0.1, 0.04, 0.02], [0, 0, -0.25]);
+  addPart(headPivot, earGeo, mats.horseMane, [0.1, 0.04, 0.02], [0, 0, 0.25]);
+  body.add(headPivot);
+
+  return { root, body, headPivot, legs };
+}
+
+function buildDeerMesh(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+  hasAntlers: boolean,
+): { root: THREE.Group; body: THREE.Group; headPivot: THREE.Group; legs: THREE.Group[] } {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.28, 0.68), d);
+  addPart(body, torsoGeo, mats.deerCoat, [0, 0.56, 0]);
+
+  const tailGeo = trackGeo(new THREE.SphereGeometry(0.07, 6, 6), d);
+  addPart(body, tailGeo, mats.sheepWool, [0, 0.64, -0.35]);
+
+  const legGeo = trackGeo(new THREE.BoxGeometry(0.065, 0.42, 0.065), d);
+  const legs: THREE.Group[] = [];
+  for (const [lx, lz] of [
+    [-0.09, 0.24],
+    [0.09, 0.24],
+    [-0.09, -0.24],
+    [0.09, -0.24],
+  ]) {
+    const leg = new THREE.Group();
+    leg.position.set(lx, 0.42, lz);
+    addPart(leg, legGeo, mats.deerCoat, [0, -0.21, 0]);
+    body.add(leg);
+    legs.push(leg);
+  }
+
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.64, 0.3);
+  const neckGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.14), d);
+  addPart(headPivot, neckGeo, mats.deerCoat, [0, 0.16, 0.06], [0.35, 0, 0]);
+
+  const headGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.13, 0.26), d);
+  addPart(headPivot, headGeo, mats.deerCoat, [0, 0.32, 0.18], [0.15, 0, 0]);
+
+  const earGeo = trackGeo(new THREE.ConeGeometry(0.035, 0.1, 4), d);
+  addPart(headPivot, earGeo, mats.deerCoat, [-0.07, 0.4, 0.1], [0, 0, 0.4]);
+  addPart(headPivot, earGeo, mats.deerCoat, [0.07, 0.4, 0.1], [0, 0, -0.4]);
+
+  if (hasAntlers) {
+    const antlerGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.018, 0.24, 5), d);
+    addPart(headPivot, antlerGeo, mats.timberDark, [-0.06, 0.48, 0.12], [-0.15, 0, 0.35]);
+    addPart(headPivot, antlerGeo, mats.timberDark, [0.06, 0.48, 0.12], [-0.15, 0, -0.35]);
+  }
+
+  body.add(headPivot);
+  return { root, body, headPivot, legs };
+}
+
+function buildFishMesh(
+  mat: THREE.Material,
+  d: THREE.BufferGeometry[],
+): { root: THREE.Group; tailPivot: THREE.Group } {
+  const root = new THREE.Group();
+
+  const bodyGeo = trackGeo(new THREE.SphereGeometry(0.11, 10, 8), d);
+  addPart(root, bodyGeo, mat, [0, 0, 0], [0, 0, 0], [0.75, 0.85, 2.05]);
+
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0, -0.2);
+  const tailGeo = trackGeo(new THREE.ConeGeometry(0.1, 0.18, 4), d);
+  addPart(tailPivot, tailGeo, mat, [0, 0, -0.07], [Math.PI / 2, 0, 0], [0.22, 1.0, 1.15]);
+  root.add(tailPivot);
+
+  return { root, tailPivot };
+}
+
+// ---------- STREAM & BRIDGE ----------
+
+function buildStreamAndBridge(
+  scene: THREE.Scene,
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+  useShadows: boolean,
+): THREE.CatmullRomCurve3 {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-19, 0.02, 13.0),
+    new THREE.Vector3(-9.5, 0.02, 11.4),
+    new THREE.Vector3(-2.0, 0.02, 10.6),
+    new THREE.Vector3(6.2, 0.02, 9.5),
+    new THREE.Vector3(12.2, 0.02, 6.4),
+    new THREE.Vector3(18.5, 0.02, 2.2),
+  ]);
+
+  const makeRibbon = (halfWidth: number, yOffset: number, segments = 64) => {
+    const pts = curve.getSpacedPoints(segments);
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const next = pts[Math.min(i + 1, pts.length - 1)];
+      const prev = pts[Math.max(i - 1, 0)];
+      const tx = next.x - prev.x;
+      const tz = next.z - prev.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = -tz / len;
+      const nz = tx / len;
+
+      positions.push(p.x - nx * halfWidth, yOffset, p.z - nz * halfWidth);
+      positions.push(p.x + nx * halfWidth, yOffset, p.z + nz * halfWidth);
+      uvs.push(i / segments, 0, i / segments, 1);
+
+      if (i < pts.length - 1) {
+        const b = i * 2;
+        indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+      }
+    }
+
+    const geo = trackGeo(new THREE.BufferGeometry(), d);
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  };
+
+  const bankMesh = new THREE.Mesh(makeRibbon(1.26, 0.012), mats.streamBank);
+  bankMesh.receiveShadow = useShadows;
+  scene.add(bankMesh);
+
+  const waterMesh = new THREE.Mesh(makeRibbon(0.92, 0.055), mats.water);
+  waterMesh.receiveShadow = useShadows;
+  scene.add(waterMesh);
+
+  const bridge = new THREE.Group();
+  bridge.position.set(-2.0, 0.0, 10.6);
+  bridge.rotation.y = 0.14;
+
+  const plankGeo = trackGeo(new THREE.BoxGeometry(1.48, 0.08, 0.24), d);
+  for (let i = -5; i <= 5; i++) {
+    const t = i / 5;
+    const archY = 0.22 + (1 - t * t) * 0.28;
+    addPart(bridge, plankGeo, mats.timberWarm, [0, archY, i * 0.27], [-t * 0.22, 0, 0]);
+  }
+
+  const postGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.72, 0.11), d);
+  const railGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.08, 2.8), d);
+  for (const sx of [-0.72, 0.72]) {
+    addPart(bridge, postGeo, mats.timberDark, [sx, 0.45, -1.2]);
+    addPart(bridge, postGeo, mats.timberDark, [sx, 0.65, 0]);
+    addPart(bridge, postGeo, mats.timberDark, [sx, 0.45, 1.2]);
+    addPart(bridge, railGeo, mats.timberDark, [sx, 0.82, 0]);
+  }
+
+  setShadow(bridge, useShadows, useShadows);
+  scene.add(bridge);
+
+  return curve;
+}
+
+// ---------- PATHS & REALISTIC BOTANICAL GEOMETRIES ----------
+
+function distToSegmentSq(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const wx = px - ax;
+  const wz = pz - az;
+  const c1 = vx * wx + vz * wz;
+  if (c1 <= 0) return wx * wx + wz * wz;
+  const c2 = vx * vx + vz * vz;
+  if (c2 <= c1) {
+    const dx = px - bx;
+    const dz = pz - bz;
+    return dx * dx + dz * dz;
+  }
+  const b = c1 / c2;
+  const projX = ax + b * vx;
+  const projZ = az + b * vz;
+  const dx = px - projX;
+  const dz = pz - projZ;
+  return dx * dx + dz * dz;
+}
+
+function buildPaths(
+  scene: THREE.Scene,
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+  useShadows: boolean,
+): [number, number, number, number][] {
+  const pathSegments: [number, number, number, number][] = [];
+
+  for (const stop of VILLAGE_STOPS) {
+    if (stop.isContactHub) continue;
+    pathSegments.push([0, 0, stop.doorPosition[0], stop.doorPosition[1]]);
+  }
+  pathSegments.push([-2.0, 5.05, -2.0, 9.5]);
+
+  for (const [ax, az, bx, bz] of pathSegments) {
+    const len = Math.hypot(bx - ax, bz - az);
+    const angle = Math.atan2(bx - ax, bz - az);
+    const stripGeo = trackGeo(new THREE.PlaneGeometry(0.85, len), d);
+    const strip = new THREE.Mesh(stripGeo, mats.dirtPath);
+    strip.position.set((ax + bx) * 0.5, 0.012, (az + bz) * 0.5);
+    strip.rotation.order = 'YXZ';
+    strip.rotation.y = angle;
+    strip.rotation.x = -Math.PI / 2;
+    strip.receiveShadow = useShadows;
+    scene.add(strip);
+  }
+
+  const hubDirt = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(1.75, 20), d), mats.dirtPath);
+  hubDirt.position.set(0, 0.013, 0);
+  hubDirt.rotation.x = -Math.PI / 2;
+  hubDirt.receiveShadow = useShadows;
+  scene.add(hubDirt);
+
+  const stonePositions: { x: number; z: number; scale: number; rot: number }[] = [];
+  let seed = 10937;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (const [ax, az, bx, bz] of pathSegments) {
+    const len = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(4, Math.floor(len * 2.6));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const px = ax + (bx - ax) * t + (rand() - 0.5) * 0.42;
+      const pz = az + (bz - az) * t + (rand() - 0.5) * 0.42;
+      if (Math.hypot(px, pz) < 1.15) continue;
+      stonePositions.push({
+        x: px,
+        z: pz,
+        scale: 0.68 + rand() * 0.52,
+        rot: rand() * Math.PI,
+      });
+    }
+  }
+
+  const cobbleGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.21, 0.045, 7), d);
+  const cobbleInst = new THREE.InstancedMesh(cobbleGeo, mats.cobbleStone, stonePositions.length);
+  const dummy = new THREE.Object3D();
+  const cColor = new THREE.Color();
+
+  stonePositions.forEach((s, i) => {
+    dummy.position.set(s.x, 0.02, s.z);
+    dummy.rotation.set(0, s.rot, 0);
+    dummy.scale.set(s.scale, 1, s.scale * 0.82);
+    dummy.updateMatrix();
+    cobbleInst.setMatrixAt(i, dummy.matrix);
+    const v = 0.85 + (i % 5) * 0.04;
+    cColor.setRGB(v, v * 0.98, v * 0.93);
+    cobbleInst.setColorAt(i, cColor);
+  });
+
+  cobbleInst.instanceMatrix.needsUpdate = true;
+  if (cobbleInst.instanceColor) cobbleInst.instanceColor.needsUpdate = true;
+  cobbleInst.receiveShadow = useShadows;
+  cobbleInst.computeBoundingSphere();
+  scene.add(cobbleInst);
+
+  return pathSegments;
+}
+
+function addVertexAoColors(
+  geo: THREE.BufferGeometry,
+  bottomColor: THREE.Color,
+  topColor: THREE.Color,
+  minY: number,
+  maxY: number,
+  radialWeight = 0.18,
+) {
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  const span = Math.max(0.001, maxY - minY);
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const hT = THREE.MathUtils.clamp((y - minY) / span, 0, 1);
+    const rFactor = THREE.MathUtils.clamp(Math.hypot(x, z) * radialWeight, 0, 0.22);
+    const blend = THREE.MathUtils.clamp(hT * 0.85 + rFactor, 0, 1);
+    c.copy(bottomColor).lerp(topColor, blend);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+// Organic 5-tier drooping pine bough canopy (merged into 1 geometry)
+function buildRealisticPineCanopyGeo(): THREE.BufferGeometry {
+  const tiers = [
+    { y: 1.38, r: 1.18, h: 1.48, phase: 0.2, lobes: 7 },
+    { y: 2.04, r: 0.98, h: 1.32, phase: 1.1, lobes: 7 },
+    { y: 2.66, r: 0.78, h: 1.14, phase: 2.0, lobes: 6 },
+    { y: 3.22, r: 0.56, h: 0.95, phase: 2.9, lobes: 6 },
+    { y: 3.72, r: 0.34, h: 0.74, phase: 3.8, lobes: 5 },
+  ];
+
+  const parts: THREE.BufferGeometry[] = [];
+  const darkInner = new THREE.Color(0x5b6b52);
+  const brightOuter = new THREE.Color(0xffffff);
+
+  for (const t of tiers) {
+    const raw = new THREE.ConeGeometry(t.r, t.h, 16, 3, false).toNonIndexed();
+    const pos = raw.attributes.position;
+
+    for (let i = 0; i < pos.count; i++) {
+      let vx = pos.getX(i);
+      let vy = pos.getY(i);
+      let vz = pos.getZ(i);
+
+      const radial = Math.hypot(vx, vz);
+      if (radial > 0.02) {
+        const ang = Math.atan2(vz, vx);
+        const scallop =
+          1 +
+          0.22 * Math.sin(ang * t.lobes + t.phase) +
+          0.11 * Math.cos(ang * (t.lobes * 2 - 1) - t.phase);
+        vx *= scallop;
+        vz *= scallop;
+        // Branch bough droop toward outer tips
+        const radialNorm = THREE.MathUtils.clamp(radial / t.r, 0, 1);
+        vy -= radialNorm * radialNorm * 0.22;
+      }
+      pos.setXYZ(i, vx, vy, vz);
+    }
+
+    raw.computeVertexNormals();
+    addVertexAoColors(raw, darkInner, brightOuter, -t.h * 0.55, t.h * 0.5, 0.28);
+    raw.translate(0, t.y, 0);
+    parts.push(raw);
+  }
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+// Flared root pine trunk
+function buildRealisticPineTrunkGeo(): THREE.BufferGeometry {
+  const lower = new THREE.CylinderGeometry(0.14, 0.27, 1.05, 8).toNonIndexed();
+  lower.translate(0, 0.52, 0);
+  const upper = new THREE.CylinderGeometry(0.035, 0.14, 2.35, 7).toNonIndexed();
+  upper.translate(0, 2.15, 0);
+
+  const merged = mergeGeometries([lower, upper], false);
+  lower.dispose();
+  upper.dispose();
+  return merged;
+}
+
+// Gnarled forked oak/broadleaf trunk with angled main limbs
+function buildRealisticOakTrunkGeo(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+
+  const main = new THREE.CylinderGeometry(0.14, 0.28, 1.45, 8).toNonIndexed();
+  main.translate(0, 0.72, 0);
+  parts.push(main);
+
+  const limb1 = new THREE.CylinderGeometry(0.065, 0.115, 0.95, 6).toNonIndexed();
+  limb1.rotateZ(-0.56);
+  limb1.rotateY(0.4);
+  limb1.translate(0.24, 1.48, 0.1);
+  parts.push(limb1);
+
+  const limb2 = new THREE.CylinderGeometry(0.06, 0.11, 0.9, 6).toNonIndexed();
+  limb2.rotateZ(0.52);
+  limb2.rotateY(-0.65);
+  limb2.translate(-0.22, 1.44, -0.12);
+  parts.push(limb2);
+
+  const limb3 = new THREE.CylinderGeometry(0.055, 0.095, 0.78, 6).toNonIndexed();
+  limb3.rotateX(0.48);
+  limb3.translate(0.02, 1.5, 0.2);
+  parts.push(limb3);
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+// Organic 7-lobe irregular broadleaf crown with vertex AO shading
+function buildRealisticOakCanopyGeo(): THREE.BufferGeometry {
+  const lobes = [
+    { x: 0.0, y: 2.38, z: 0.0, r: 0.86, sx: 1.1, sy: 0.86, sz: 1.05, seed: 1.1 },
+    { x: 0.62, y: 1.98, z: 0.22, r: 0.64, sx: 1.05, sy: 0.88, sz: 1.0, seed: 2.3 },
+    { x: -0.58, y: 1.94, z: -0.24, r: 0.62, sx: 1.0, sy: 0.9, sz: 1.06, seed: 3.7 },
+    { x: 0.12, y: 1.96, z: 0.56, r: 0.58, sx: 1.04, sy: 0.86, sz: 0.98, seed: 4.5 },
+    { x: -0.18, y: 2.02, z: -0.54, r: 0.56, sx: 1.0, sy: 0.88, sz: 1.02, seed: 5.2 },
+    { x: 0.34, y: 2.66, z: -0.14, r: 0.5, sx: 1.05, sy: 0.82, sz: 1.0, seed: 6.1 },
+    { x: -0.28, y: 2.62, z: 0.18, r: 0.48, sx: 1.02, sy: 0.84, sz: 1.0, seed: 7.4 },
+  ];
+
+  const parts: THREE.BufferGeometry[] = [];
+  const darkUnder = new THREE.Color(0x52644a);
+  const brightCrown = new THREE.Color(0xffffff);
+
+  for (const l of lobes) {
+    const raw = new THREE.IcosahedronGeometry(l.r, 1); // already non-indexed
+    const pos = raw.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const n =
+        1 +
+        0.15 * Math.sin(vx * 5.2 + l.seed) * Math.cos(vz * 4.7 - l.seed) +
+        0.08 * Math.sin(vy * 6.1 + l.seed * 1.4);
+      pos.setXYZ(i, vx * l.sx * n, vy * l.sy * n, vz * l.sz * n);
+    }
+    raw.computeVertexNormals();
+    raw.translate(l.x, l.y, l.z);
+    addVertexAoColors(raw, darkUnder, brightCrown, 1.4, 3.05, 0.14);
+    parts.push(raw);
+  }
+
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+// 5-blade curved tapered grass tuft with root-to-tip vertex color gradient
+function buildGrassTuftGeo(): THREE.BufferGeometry {
+  const blades = [
+    { angle: 0.1, offsetR: 0.04, h: 0.36, w: 0.045, lean: 0.11 },
+    { angle: 1.35, offsetR: 0.06, h: 0.42, w: 0.048, lean: 0.14 },
+    { angle: 2.55, offsetR: 0.05, h: 0.32, w: 0.042, lean: 0.1 },
+    { angle: 3.85, offsetR: 0.06, h: 0.39, w: 0.046, lean: 0.13 },
+    { angle: 5.1, offsetR: 0.04, h: 0.3, w: 0.04, lean: 0.09 },
+  ];
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const rootCol = new THREE.Color(0x3a611c);
+  const midCol = new THREE.Color(0x6fa12f);
+  const tipCol = new THREE.Color(0xaed84e);
+
+  let vOffset = 0;
+
+  for (const b of blades) {
+    const cx = Math.cos(b.angle) * b.offsetR;
+    const cz = Math.sin(b.angle) * b.offsetR;
+    const dirX = Math.cos(b.angle);
+    const dirZ = Math.sin(b.angle);
+    // Tangent perpendicular to outward direction
+    const perpX = -dirZ;
+    const perpZ = dirX;
+
+    // 5 vertices per blade: 2 base, 2 mid, 1 tip
+    const w0 = b.w * 0.5;
+    const w1 = b.w * 0.28;
+    const h1 = b.h * 0.52;
+    const lean1 = b.lean * 0.36;
+
+    // 0: base left
+    positions.push(cx - perpX * w0, 0, cz - perpZ * w0);
+    // 1: base right
+    positions.push(cx + perpX * w0, 0, cz + perpZ * w0);
+    // 2: mid left
+    positions.push(cx + dirX * lean1 - perpX * w1, h1, cz + dirZ * lean1 - perpZ * w1);
+    // 3: mid right
+    positions.push(cx + dirX * lean1 + perpX * w1, h1, cz + dirZ * lean1 + perpZ * w1);
+    // 4: tip
+    positions.push(cx + dirX * b.lean, b.h, cz + dirZ * b.lean);
+
+    // Slightly upward normals for lush sunlit turf shading
+    for (let k = 0; k < 5; k++) {
+      normals.push(dirX * 0.25, 0.94, dirZ * 0.25);
+    }
+
+    colors.push(rootCol.r, rootCol.g, rootCol.b);
+    colors.push(rootCol.r, rootCol.g, rootCol.b);
+    colors.push(midCol.r, midCol.g, midCol.b);
+    colors.push(midCol.r, midCol.g, midCol.b);
+    colors.push(tipCol.r, tipCol.g, tipCol.b);
+
+    indices.push(
+      vOffset + 0,
+      vOffset + 1,
+      vOffset + 2,
+      vOffset + 1,
+      vOffset + 3,
+      vOffset + 2,
+      vOffset + 2,
+      vOffset + 3,
+      vOffset + 4,
+    );
+
+    vOffset += 5;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  return geo;
+}
+
+// Multi-lobe leafy wild shrub geometry
+function buildRealisticShrubGeo(): THREE.BufferGeometry {
+  const puffs = [
+    { x: 0, y: 0.24, z: 0, r: 0.32, s: 1.0 },
+    { x: 0.24, y: 0.18, z: 0.14, r: 0.24, s: 1.1 },
+    { x: -0.22, y: 0.19, z: 0.1, r: 0.23, s: 1.0 },
+    { x: 0.04, y: 0.17, z: -0.24, r: 0.24, s: 1.05 },
+  ];
+  const parts: THREE.BufferGeometry[] = [];
+  for (const p of puffs) {
+    const g = new THREE.IcosahedronGeometry(p.r, 1);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const n = 1 + 0.16 * Math.sin(vx * 7 + p.x * 5) * Math.cos(vz * 7);
+      pos.setXYZ(i, vx * n, vy * 0.78 * n, vz * n);
+    }
+    g.computeVertexNormals();
+    g.translate(p.x, p.y, p.z);
+    parts.push(g);
+  }
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return merged;
+}
+
+function isClearOfVillage(
+  x: number,
+  z: number,
+  pathSegments: [number, number, number, number][],
+  hutPad = 2.85,
+  pathPadSq = 1.45,
+): boolean {
+  if (Math.hypot(x, z) < 3.0) return false;
+  if (x > -20 && x < 20 && Math.abs(z - getStreamZ(x)) < 1.85) return false;
+
+  for (const stop of VILLAGE_STOPS) {
+    const dHut = Math.hypot(x - stop.position[0], z - stop.position[1]);
+    if (dHut < hutPad) return false;
+    const dDoor = Math.hypot(x - stop.doorPosition[0], z - stop.doorPosition[1]);
+    if (dDoor < 1.55) return false;
+  }
+
+  for (const [ax, az, bx, bz] of pathSegments) {
+    if (distToSegmentSq(x, z, ax, az, bx, bz) < pathPadSq) return false;
+  }
+
+  return true;
+}
+
+function buildForestAndProps(
+  scene: THREE.Scene,
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+  pathSegments: [number, number, number, number][],
+  useShadows: boolean,
+) {
+  let seed = 77319;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  interface ScatterTransform {
+    x: number;
+    y: number;
+    z: number;
+    scale: number;
+    rot: number;
+    shade: number;
+  }
+
+  const pines: ScatterTransform[] = [];
+  const oaks: ScatterTransform[] = [];
+  const bushes: ScatterTransform[] = [];
+  const rocks: ScatterTransform[] = [];
+  const grassTufts: ScatterTransform[] = [];
+
+  // 1. Dense perimeter forest + natural clearing tree clusters
+  for (let i = 0; i < 480; i++) {
+    const angle = rand() * Math.PI * 2;
+    const r = 8.4 + Math.pow(rand(), 0.72) * 19.5;
+    const x = Math.cos(angle) * r * 1.15;
+    const z = Math.sin(angle) * r * 0.96;
+
+    if (!isClearOfVillage(x, z, pathSegments, 2.95, 1.55)) continue;
+
+    let tooClose = false;
+    for (let j = 0; j < pines.length; j++) {
+      if (Math.hypot(x - pines[j].x, z - pines[j].z) < 1.75) {
+        tooClose = true;
+        break;
+      }
+    }
+    if (!tooClose) {
+      for (let j = 0; j < oaks.length; j++) {
+        if (Math.hypot(x - oaks[j].x, z - oaks[j].z) < 1.85) {
+          tooClose = true;
+          break;
+        }
+      }
+    }
+    if (tooClose) continue;
+
+    const item: ScatterTransform = {
+      x,
+      y: getTerrainHeight(x, z),
+      z,
+      scale: 0.8 + rand() * 0.65,
+      rot: rand() * Math.PI * 2,
+      shade: rand(),
+    };
+
+    if (rand() < 0.6) {
+      pines.push(item);
+    } else {
+      oaks.push(item);
+    }
+  }
+
+  // 2. Leafy bushes & boulders
+  for (let i = 0; i < 210; i++) {
+    const x = (rand() - 0.5) * 28;
+    const z = (rand() - 0.5) * 24;
+    if (!isClearOfVillage(x, z, pathSegments, 2.2, 0.95)) continue;
+    const target = rand() < 0.74 ? bushes : rocks;
+    target.push({
+      x,
+      y: getTerrainHeight(x, z),
+      z,
+      scale: 0.65 + rand() * 0.7,
+      rot: rand() * Math.PI * 2,
+      shade: rand(),
+    });
+  }
+
+  // 3. Dense 3D grass tufts across the sunlit meadow, stream banks & under trees
+  for (let i = 0; i < 3600; i++) {
+    const angle = rand() * Math.PI * 2;
+    const r = 1.6 + Math.pow(rand(), 0.78) * 19.5;
+    const x = Math.cos(angle) * r * 1.1;
+    const z = Math.sin(angle) * r * 0.92;
+    if (!isClearOfVillage(x, z, pathSegments, 1.85, 0.58)) continue;
+    if (grassTufts.length >= 2600) break;
+    grassTufts.push({
+      x,
+      y: getTerrainHeight(x, z),
+      z,
+      scale: 0.75 + rand() * 0.75,
+      rot: rand() * Math.PI * 2,
+      shade: rand(),
+    });
+  }
+
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+
+  // Build Pine Conifers (2 instanced draw calls: trunks + 5-tier drooping boughs)
+  if (pines.length > 0) {
+    const trunkGeo = trackGeo(buildRealisticPineTrunkGeo(), d);
+    const canopyGeo = trackGeo(buildRealisticPineCanopyGeo(), d);
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, mats.trunk, pines.length);
+    const canopies = new THREE.InstancedMesh(canopyGeo, mats.pineFoliage, pines.length);
+
+    pines.forEach((p, i) => {
+      dummy.position.set(p.x, p.y - 0.04, p.z);
+      dummy.rotation.set((p.shade - 0.5) * 0.04, p.rot, (0.5 - p.shade) * 0.04);
+      dummy.scale.set(p.scale, p.scale * (0.94 + p.shade * 0.14), p.scale);
+      dummy.updateMatrix();
+      trunks.setMatrixAt(i, dummy.matrix);
+      canopies.setMatrixAt(i, dummy.matrix);
+
+      // Rich natural conifer palette (deep spruce to sunlit cedar-pine)
+      color.setHSL(0.265 + p.shade * 0.06, 0.44 + p.shade * 0.18, 0.25 + p.shade * 0.11);
+      canopies.setColorAt(i, color);
+    });
+
+    for (const m of [trunks, canopies]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.castShadow = useShadows;
+      m.receiveShadow = useShadows;
+      m.computeBoundingSphere();
+      scene.add(m);
+    }
+  }
+
+  // Build Broadleaf / Oak Trees (2 instanced draw calls: forked trunks + 7-lobe crowns)
+  if (oaks.length > 0) {
+    const trunkGeo = trackGeo(buildRealisticOakTrunkGeo(), d);
+    const crownGeo = trackGeo(buildRealisticOakCanopyGeo(), d);
+
+    const oakTrunks = new THREE.InstancedMesh(trunkGeo, mats.trunk, oaks.length);
+    const oakCrowns = new THREE.InstancedMesh(crownGeo, mats.broadleafFoliage, oaks.length);
+
+    oaks.forEach((b, i) => {
+      dummy.position.set(b.x, b.y - 0.04, b.z);
+      dummy.rotation.set((b.shade - 0.5) * 0.05, b.rot, (0.5 - b.shade) * 0.05);
+      dummy.scale.set(b.scale * (0.96 + b.shade * 0.12), b.scale, b.scale * (0.96 + (1 - b.shade) * 0.12));
+      dummy.updateMatrix();
+      oakTrunks.setMatrixAt(i, dummy.matrix);
+      oakCrowns.setMatrixAt(i, dummy.matrix);
+
+      // Sunlit oak, birch, and warm olive tones
+      if (b.shade > 0.88) {
+        color.setHSL(0.14 + b.shade * 0.04, 0.62, 0.42); // occasional warm golden-olive oak
+      } else {
+        color.setHSL(0.22 + b.shade * 0.06, 0.54 + b.shade * 0.12, 0.31 + b.shade * 0.13);
+      }
+      oakCrowns.setColorAt(i, color);
+    });
+
+    for (const m of [oakTrunks, oakCrowns]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.castShadow = useShadows;
+      m.receiveShadow = useShadows;
+      m.computeBoundingSphere();
+      scene.add(m);
+    }
+  }
+
+  // Build 3D Swaying Grass Tufts across the meadow
+  if (grassTufts.length > 0) {
+    const grassGeo = trackGeo(buildGrassTuftGeo(), d);
+    const grassInst = new THREE.InstancedMesh(grassGeo, mats.grassBlades, grassTufts.length);
+
+    grassTufts.forEach((g, i) => {
+      dummy.position.set(g.x, g.y, g.z);
+      dummy.rotation.set(0, g.rot, 0);
+      dummy.scale.set(g.scale, g.scale * (0.82 + g.shade * 0.45), g.scale);
+      dummy.updateMatrix();
+      grassInst.setMatrixAt(i, dummy.matrix);
+
+      // Subtle meadow turf hue variation multiplied against root-to-tip vertex colors
+      color.setHSL(0.23 + g.shade * 0.04, 0.2 + g.shade * 0.12, 0.88 + g.shade * 0.18);
+      grassInst.setColorAt(i, color);
+    });
+
+    grassInst.instanceMatrix.needsUpdate = true;
+    if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+    grassInst.castShadow = false;
+    grassInst.receiveShadow = useShadows;
+    grassInst.computeBoundingSphere();
+    scene.add(grassInst);
+  }
+
+  // Build Organic Leafy Shrubs & Wildflowers
+  if (bushes.length > 0) {
+    const shrubGeo = trackGeo(buildRealisticShrubGeo(), d);
+    const flowerGeo = trackGeo(new THREE.SphereGeometry(0.065, 6, 6), d);
+    const bushInst = new THREE.InstancedMesh(shrubGeo, mats.bushFoliage, bushes.length);
+    const flowerInst = new THREE.InstancedMesh(flowerGeo, mats.flowerPetal, bushes.length * 3);
+
+    const flowerPalette = [0xfde047, 0xffffff, 0xf472b6, 0xfb923c, 0xc084fc];
+
+    bushes.forEach((b, i) => {
+      dummy.position.set(b.x, b.y - 0.02, b.z);
+      dummy.rotation.set(0, b.rot, 0);
+      dummy.scale.set(b.scale * 1.15, b.scale * 0.9, b.scale * 1.15);
+      dummy.updateMatrix();
+      bushInst.setMatrixAt(i, dummy.matrix);
+
+      color.setHSL(0.24 + b.shade * 0.05, 0.56, 0.3 + b.shade * 0.12);
+      bushInst.setColorAt(i, color);
+
+      const fCol = flowerPalette[i % flowerPalette.length];
+      color.setHex(fCol);
+
+      for (let f = 0; f < 3; f++) {
+        const ang = b.rot + f * 2.05;
+        const rad = (0.18 + (f % 2) * 0.1) * b.scale;
+        dummy.position.set(
+          b.x + Math.cos(ang) * rad,
+          b.y + (0.28 + (f === 0 ? 0.08 : 0)) * b.scale,
+          b.z + Math.sin(ang) * rad,
+        );
+        dummy.scale.setScalar(b.scale);
+        dummy.updateMatrix();
+        flowerInst.setMatrixAt(i * 3 + f, dummy.matrix);
+        flowerInst.setColorAt(i * 3 + f, color);
+      }
+    });
+
+    for (const m of [bushInst, flowerInst]) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.castShadow = useShadows;
+      m.receiveShadow = useShadows;
+      m.computeBoundingSphere();
+      scene.add(m);
+    }
+  }
+
+  // Meadow Boulders
+  if (rocks.length > 0) {
+    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.45, 0), d);
+    const rockInst = new THREE.InstancedMesh(rockGeo, mats.darkStone, rocks.length);
+    rocks.forEach((r, i) => {
+      dummy.position.set(r.x, r.y + 0.14 * r.scale, r.z);
+      dummy.rotation.set(r.shade * 0.6, r.rot, r.shade * 0.4);
+      dummy.scale.set(r.scale * 1.2, r.scale * 0.72, r.scale * 0.95);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(i, dummy.matrix);
+    });
+    rockInst.instanceMatrix.needsUpdate = true;
+    rockInst.castShadow = useShadows;
+    rockInst.receiveShadow = useShadows;
+    rockInst.computeBoundingSphere();
+    scene.add(rockInst);
+  }
+}
+
+// ---------- MASTER BUILDER ----------
+
+export function buildVillageWorld(
+  scene: THREE.Scene,
+  mats: VillageMaterials,
+  useShadows: boolean,
+): BuiltVillage {
+  const disposables: THREE.BufferGeometry[] = [];
+
+  // Contoured meadow terrain (flat in clearing & stream corridor, gently rolling under outer forest)
+  const groundGeo = trackGeo(new THREE.PlaneGeometry(88, 88, 72, 72), disposables);
+  groundGeo.rotateX(-Math.PI / 2);
+  const gPos = groundGeo.attributes.position;
+  for (let i = 0; i < gPos.count; i++) {
+    const vx = gPos.getX(i);
+    const vz = gPos.getZ(i);
+    gPos.setY(i, getTerrainHeight(vx, vz));
+  }
+  groundGeo.computeVertexNormals();
+
+  const ground = new THREE.Mesh(groundGeo, mats.grass);
+  ground.receiveShadow = useShadows;
+  scene.add(ground);
+
+  const pathSegments = buildPaths(scene, mats, disposables, useShadows);
+  const streamCurve = buildStreamAndBridge(scene, mats, disposables, useShadows);
+  buildForestAndProps(scene, mats, disposables, pathSegments, useShadows);
+
+  const hutGroups = new Map<string, THREE.Group>();
+  const interactiveMeshes: THREE.Object3D[] = [];
+  let windmillBlades: THREE.Group | null = null;
+  let waterwheel: THREE.Group | null = null;
+
+  for (const stop of VILLAGE_STOPS) {
+    const built = buildHutByArchitecture(stop.architecture, mats, disposables);
+    built.group.position.set(stop.position[0], 0, stop.position[1]);
+    built.group.rotation.y = stop.rotationY;
+    setShadow(built.group, useShadows, useShadows);
+    tagStop(built.group, stop.id);
+
+    scene.add(built.group);
+    hutGroups.set(stop.id, built.group);
+    interactiveMeshes.push(built.group);
+
+    if (built.windmillBlades) windmillBlades = built.windmillBlades;
+    if (built.waterwheel) waterwheel = built.waterwheel;
+  }
+
+  const ringGeo = trackGeo(new THREE.RingGeometry(1.52, 1.72, 32), disposables);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xfff3b0,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
+  mats.materials.push(ringMat);
+  const selectionRing = new THREE.Mesh(ringGeo, ringMat);
+  selectionRing.rotation.x = -Math.PI / 2;
+  selectionRing.position.set(0, 0.04, 0);
+  selectionRing.visible = false;
+  scene.add(selectionRing);
+
+  // Man on Horse protagonist
+  const rider = buildHorseRider(mats, disposables);
+  rider.root.position.set(0.4, 0, 1.55);
+  setShadow(rider.root, useShadows, false);
+  scene.add(rider.root);
+
+  // Roaming village animals (grazing sheep + woodland deer)
+  const animals: RoamingAnimal[] = [];
+  const sheepPastures: [number, number][] = [
+    [-4.3, -1.2],
+    [-4.8, 0.8],
+    [4.6, -4.6],
+    [4.4, 0.4],
+    [0.5, 5.2],
+    [-5.2, 6.2],
+  ];
+  sheepPastures.forEach(([sx, sz], idx) => {
+    const sheep = buildSheepMesh(mats, disposables);
+    sheep.root.position.set(sx, getTerrainHeight(sx, sz), sz);
+    sheep.root.rotation.y = idx * 1.1;
+    setShadow(sheep.root, useShadows, false);
+    scene.add(sheep.root);
+    animals.push({
+      ...sheep,
+      homeX: sx,
+      homeZ: sz,
+      roamRadius: 2.1,
+      targetX: sx + Math.cos(idx) * 1.1,
+      targetZ: sz + Math.sin(idx) * 1.1,
+      speed: 0.55 + (idx % 3) * 0.12,
+      pauseTimer: idx * 0.6,
+      phase: idx * 1.7,
+    });
+  });
+
+  const deerHomes: [number, number, boolean][] = [
+    [-8.8, -6.8, true],
+    [9.4, -6.5, false],
+    [10.2, 0.2, true],
+    [-9.2, 6.6, false],
+  ];
+  deerHomes.forEach(([dx, dz, antlers], idx) => {
+    const deer = buildDeerMesh(mats, disposables, antlers);
+    deer.root.position.set(dx, getTerrainHeight(dx, dz), dz);
+    deer.root.rotation.y = idx * 1.6;
+    setShadow(deer.root, useShadows, false);
+    scene.add(deer.root);
+    animals.push({
+      ...deer,
+      homeX: dx,
+      homeZ: dz,
+      roamRadius: 2.6,
+      targetX: dx + Math.sin(idx) * 1.4,
+      targetZ: dz + Math.cos(idx) * 1.4,
+      speed: 0.88 + (idx % 2) * 0.18,
+      pauseTimer: 0.5 + idx * 0.45,
+      phase: idx * 2.1,
+    });
+  });
+
+  // Colorful fish swimming along the winding stream
+  const fish: StreamFish[] = [];
+  const fishMats = [mats.fishOrange, mats.fishGold, mats.fishSilver];
+  for (let i = 0; i < 9; i++) {
+    const fMat = fishMats[i % fishMats.length];
+    const builtFish = buildFishMesh(fMat, disposables);
+    const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+    const t = 0.08 + (i / 9) * 0.84;
+    const pt = streamCurve.getPointAt(t);
+    builtFish.root.position.set(pt.x, 0.045, pt.z);
+    scene.add(builtFish.root);
+    fish.push({
+      root: builtFish.root,
+      tailPivot: builtFish.tailPivot,
+      t,
+      speed: 0.022 + (i % 4) * 0.006,
+      direction: dir,
+      lateralOffset: ((i % 3) - 1) * 0.34,
+      phase: i * 1.4,
+    });
+  }
+
+  return {
+    hutGroups,
+    interactiveMeshes,
+    rider,
+    animals,
+    fish,
+    streamCurve,
+    windmillBlades,
+    waterwheel,
+    selectionRing,
+    disposables,
+  };
+}

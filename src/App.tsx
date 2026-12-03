@@ -1,224 +1,264 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Compass, Minus, Navigation, Plus } from 'lucide-react';
 import { ContactModal } from './components/ContactModal';
-import { FloorBarStack } from './components/FloorBarStack';
-import { SkyscraperClimber } from './components/SkyscraperClimber';
-import { PROFILE, SKYSCRAPER_FLOORS } from './data/towerData';
+import { HutDetailDrawer } from './components/HutDetailDrawer';
+import { SceneControlsHandle, VillageScene } from './components/VillageScene';
+import { OUTER_HUTS, PROFILE, VILLAGE_STOPS } from './data/villageData';
 
-const AUTO_STEP_MS = 1250; // 8 levels x 1.25s = 10 seconds full descent cycle
-
-export default function App() {
-  const [activeFloorId, setActiveFloorId] = useState<string>('floor-08');
-  const [isFloorExpanded, setIsFloorExpanded] = useState<boolean>(true);
-  const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(() => {
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    }
-    return true;
-  });
+export function App() {
+  const [activeStopId, setActiveStopId] = useState<string | null>(null);
+  const [walkingTargetId, setWalkingTargetId] = useState<string | null>(null);
+  const [hasInteracted, setHasInteracted] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const activeIndex = Math.max(
-    0,
-    SKYSCRAPER_FLOORS.findIndex((f) => f.id === activeFloorId)
-  );
-  const activeFloor = SKYSCRAPER_FLOORS[activeIndex] ?? SKYSCRAPER_FLOORS[0];
+  const sceneControlsRef = useRef<SceneControlsHandle | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  // Auto-animate downward from F08 to F01 (10s cycle) across all viewports until user interacts
-  useEffect(() => {
-    if (!isAutoPlaying || isContactOpen) return;
+  const stopMap = useMemo(() => new Map(VILLAGE_STOPS.map((s) => [s.id, s])), []);
 
-    const timer = window.setInterval(() => {
-      setActiveFloorId((prev) => {
-        const idx = SKYSCRAPER_FLOORS.findIndex((f) => f.id === prev);
-        const nextIdx = idx >= SKYSCRAPER_FLOORS.length - 1 ? 0 : idx + 1;
-        return SKYSCRAPER_FLOORS[nextIdx].id;
-      });
-      setIsFloorExpanded(true);
-    }, AUTO_STEP_MS);
-
-    return () => window.clearInterval(timer);
-  }, [isAutoPlaying, isContactOpen]);
-
-  const stopAutoAndSelectFloor = (floorId: string) => {
-    setIsAutoPlaying(false);
-    setActiveFloorId(floorId);
-    setIsFloorExpanded(true);
-  };
-
-  const handleToggleCollapse = () => {
-    setIsAutoPlaying(false);
-    setIsFloorExpanded((prev) => !prev);
-  };
-
-  const climbStep = (direction: 'up' | 'down') => {
-    setIsAutoPlaying(false);
-    const nextIndex =
-      direction === 'up'
-        ? Math.max(0, activeIndex - 1)
-        : Math.min(SKYSCRAPER_FLOORS.length - 1, activeIndex + 1);
-    setActiveFloorId(SKYSCRAPER_FLOORS[nextIndex].id);
-    setIsFloorExpanded(true);
-  };
+  const activeStop = activeStopId ? stopMap.get(activeStopId) ?? null : null;
+  const walkingStop = walkingTargetId ? stopMap.get(walkingTargetId) ?? null : null;
 
   useEffect(() => {
-    if (isContactOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setIsAutoPlaying(false);
-        setActiveFloorId((prev) => {
-          const idx = SKYSCRAPER_FLOORS.findIndex((f) => f.id === prev);
-          return SKYSCRAPER_FLOORS[Math.max(0, idx - 1)].id;
-        });
-        setIsFloorExpanded(true);
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setIsAutoPlaying(false);
-        setActiveFloorId((prev) => {
-          const idx = SKYSCRAPER_FLOORS.findIndex((f) => f.id === prev);
-          return SKYSCRAPER_FLOORS[Math.min(SKYSCRAPER_FLOORS.length - 1, idx + 1)].id;
-        });
-        setIsFloorExpanded(true);
+    if (!isMenuOpen) return;
+    const onOutsideClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setIsMenuOpen(false);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isContactOpen]);
+    window.addEventListener('mousedown', onOutsideClick);
+    return () => window.removeEventListener('mousedown', onOutsideClick);
+  }, [isMenuOpen]);
+
+  const handleControlsReady = useCallback((handle: SceneControlsHandle) => {
+    sceneControlsRef.current = handle;
+  }, []);
+
+  const handleSelectStop = useCallback((stopId: string) => {
+    setHasInteracted(true);
+    setIsMenuOpen(false);
+    setActiveStopId(null);
+    setWalkingTargetId(stopId);
+    sceneControlsRef.current?.walkTo(stopId);
+  }, []);
+
+  const handleArriveStop = useCallback((stopId: string) => {
+    setWalkingTargetId(null);
+    setActiveStopId(stopId);
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    setActiveStopId(null);
+    setWalkingTargetId(null);
+    sceneControlsRef.current?.resetView();
+  }, []);
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-gradient-to-b from-[#E6F1FA] via-[#F2F6FA] to-[#E8EFF6] text-[#0F172A] flex flex-col">
-      {/* Top Bar: Brand Wordmark + Contact CTA */}
-      <header className="shrink-0 bg-[#F2F6FA]/95 backdrop-blur-sm border-b border-[#D5E1EC]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 sm:gap-8">
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              stopAutoAndSelectFloor('floor-08');
-            }}
-            className="font-display text-base sm:text-lg font-semibold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0"
-          >
-            {PROFILE.name}
-          </a>
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#6F9E2E]">
+      {/* Full-Viewport 3D Sunlit Village */}
+      <VillageScene
+        activeStopId={activeStopId}
+        walkingTargetId={walkingTargetId}
+        onSelectStop={handleSelectStop}
+        onArriveStop={handleArriveStop}
+        onControlsReady={handleControlsReady}
+      />
 
-          <div className="shrink-0">
+      {/* Top Navigation Overlay */}
+      <header className="pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+        {/* Brand Identity Badge */}
+        <button
+          type="button"
+          onClick={handleResetView}
+          className="pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 bg-white/95 border border-[#DCE5D5] rounded-full pl-1 pr-3 sm:pl-1.5 sm:pr-3.5 py-1 sm:py-1.5 shadow-md hover:border-[#3F7D34] transition-colors min-w-0 max-w-[54vw] sm:max-w-none"
+        >
+          <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#172114] text-white font-display text-[11px] sm:text-xs font-bold inline-flex items-center justify-center shrink-0">
+            {PROFILE.initials}
+          </span>
+          <span className="text-left leading-tight min-w-0">
+            <span className="block font-display text-xs sm:text-sm font-semibold text-[#172114] truncate">
+              {PROFILE.name}
+            </span>
+            <span className="hidden md:block text-[11px] text-[#52604D] whitespace-nowrap">
+              {PROFILE.role}
+            </span>
+          </span>
+        </button>
+
+        {/* Quick Hut Navigation Bar */}
+        <div ref={menuRef} className="pointer-events-auto relative flex items-center gap-1.5 shrink-0">
+          <nav
+            aria-label="Village navigation"
+            className="inline-flex items-center bg-white/95 border border-[#DCE5D5] rounded-full p-0.5 sm:p-1 shadow-md gap-0.5"
+          >
             <button
               type="button"
-              onClick={() => {
-                setIsAutoPlaying(false);
-                setIsContactOpen(true);
-              }}
-              className="px-4 py-2 sm:py-1.5 text-sm font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#0284C7] transition-colors whitespace-nowrap shrink-0"
+              onClick={() => setIsMenuOpen((v) => !v)}
+              aria-expanded={isMenuOpen}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-medium text-[#172114] hover:bg-[#EFF5EA] transition-colors whitespace-nowrap"
+            >
+              <span>Huts</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStop('summary')}
+              className={`hidden md:inline-flex items-center px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap ${
+                activeStopId === 'summary'
+                  ? 'bg-[#172114] text-white'
+                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+              }`}
+            >
+              Summary
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStop('bi-experience')}
+              className={`hidden md:inline-flex items-center px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap ${
+                activeStopId === 'bi-experience'
+                  ? 'bg-[#172114] text-white'
+                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+              }`}
+            >
+              Experience
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStop('skills')}
+              className={`hidden lg:inline-flex items-center px-3 py-1.5 rounded-full text-[13px] font-medium transition-colors whitespace-nowrap ${
+                activeStopId === 'skills'
+                  ? 'bg-[#172114] text-white'
+                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+              }`}
+            >
+              Skills
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStop('contact')}
+              className={`inline-flex items-center px-2.5 sm:px-3 py-1.5 rounded-full text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap ${
+                activeStopId === 'contact'
+                  ? 'bg-[#C86D3B] text-white'
+                  : 'bg-[#EFF5EA] text-[#172114] hover:bg-[#E1ECD9]'
+              }`}
             >
               Contact
             </button>
-          </div>
+          </nav>
+
+          {/* All Huts Dropdown Menu */}
+          {isMenuOpen && (
+            <div className="absolute top-full right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] max-h-[70dvh] overflow-y-auto bg-[#FAFDF8] border border-[#DCE5D5] rounded-2xl shadow-xl p-1.5 z-40">
+              {OUTER_HUTS.map((hut) => {
+                const isSelected = activeStopId === hut.id || walkingTargetId === hut.id;
+                return (
+                  <button
+                    key={hut.id}
+                    type="button"
+                    onClick={() => handleSelectStop(hut.id)}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs transition-colors ${
+                      isSelected
+                        ? 'bg-[#172114] text-white'
+                        : 'text-[#172114] hover:bg-[#EFF5EA]'
+                    }`}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded-full inline-flex items-center justify-center font-mono text-[10px] font-semibold shrink-0 ${
+                        isSelected ? 'bg-[#63A346] text-white' : 'bg-[#E5ECE0] text-[#172114]'
+                      }`}
+                    >
+                      {hut.code}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium truncate">{hut.title}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Main Responsive / Single-Viewport Desktop Stage */}
-      <main
-        id="top"
-        className="flex-1 min-h-0 max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 lg:py-3 flex flex-col justify-between gap-4 lg:gap-3"
+      {/* Bottom-Left Camera Zoom & Reset Controls */}
+      <div
+        className={`fixed z-20 left-2.5 sm:left-5 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-1.5 transition-opacity ${
+          activeStop ? 'hidden sm:flex' : 'flex'
+        }`}
       >
-        {/* Header Strip with Collapse All / Open Tab + Ascend / Dive Controls */}
-        <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 lg:pb-2.5 border-b border-[#D0DCE7]">
-          <div className="min-w-0">
-            <p className="text-xs text-[#475569] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span className="font-mono tabular-nums">{PROFILE.phone}</span>
-              <span aria-hidden="true">·</span>
-              <span className="break-all">{PROFILE.email}</span>
-            </p>
-            <h1 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[#0F172A] mt-0.5 text-balance">
-              Level {activeFloor.number} — {activeFloor.title}
-            </h1>
-          </div>
+        <button
+          type="button"
+          onClick={() => sceneControlsRef.current?.zoomIn()}
+          aria-label="Zoom in"
+          className="w-9 h-9 rounded-full bg-white/95 border border-[#DCE5D5] shadow-md flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => sceneControlsRef.current?.zoomOut()}
+          aria-label="Zoom out"
+          className="w-9 h-9 rounded-full bg-white/95 border border-[#DCE5D5] shadow-md flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors"
+        >
+          <Minus className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={handleResetView}
+          aria-label="Reset camera view"
+          title="Reset camera view"
+          className="w-9 h-9 rounded-full bg-white/95 border border-[#DCE5D5] shadow-md flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors"
+        >
+          <Compass className="w-4 h-4" />
+        </button>
+      </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleCollapse}
-              aria-pressed={!isFloorExpanded}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] transition-colors whitespace-nowrap shrink-0"
-            >
-              {isFloorExpanded ? (
-                <>
-                  <ChevronsDownUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  Collapse All
-                </>
-              ) : (
-                <>
-                  <ChevronsUpDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                  Open Tab
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => climbStep('up')}
-              disabled={activeIndex === 0}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-white bg-[#0F172A] rounded-lg hover:bg-[#0284C7] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              Ascend
-            </button>
-
-            <button
-              type="button"
-              onClick={() => climbStep('down')}
-              disabled={activeIndex === SKYSCRAPER_FLOORS.length - 1}
-              className="flex-1 md:flex-initial inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2.5 md:py-2 text-xs sm:text-sm font-medium text-[#0F172A] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F1F5F9] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              Descend
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile Stacked / Tablet Split / Desktop Single-Viewport */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 lg:gap-8 items-start lg:items-center">
-          <div className="md:col-span-5 md:sticky md:top-4 lg:static flex items-center justify-center min-h-0 bg-white/60 border border-[#D5E1EC] rounded-2xl py-3 px-3 md:bg-transparent md:border-0 md:p-0">
-            <SkyscraperClimber
-              activeFloorId={activeFloorId}
-              onSelectFloor={stopAutoAndSelectFloor}
-            />
-          </div>
-
-          <div className="md:col-span-7 lg:max-h-full lg:overflow-y-auto lg:pr-0.5 pb-2 lg:pb-0">
-            <FloorBarStack
-              activeFloorId={activeFloorId}
-              isExpanded={isFloorExpanded}
-              onSelectFloor={stopAutoAndSelectFloor}
-              onToggleActiveFloor={handleToggleCollapse}
-              onOpenContact={() => {
-                setIsAutoPlaying(false);
-                setIsContactOpen(true);
-              }}
-            />
-          </div>
-        </div>
-      </main>
-
-      <footer className="shrink-0 border-t border-[#D5E1EC] bg-white/70">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-3 lg:py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 sm:gap-4 text-xs text-[#475569] text-center sm:text-left">
-          <span>
-            © {new Date().getFullYear()} {PROFILE.name}
+      {/* Riding Status Toast or First-Time Prompt (never overlaps bottom-left zoom controls) */}
+      {walkingStop ? (
+        <div className="fixed z-20 bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-14 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-md bg-[#172114] text-white rounded-full pl-3 pr-2 py-1.5 shadow-xl flex items-center justify-between sm:justify-start gap-2 text-xs sm:text-sm">
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <Navigation className="w-3.5 h-3.5 text-[#8ED666] shrink-0" />
+            <span className="truncate">Riding to {walkingStop.title}...</span>
           </span>
-          <span className="lg:hidden">Tap any flight stage or cards below to explore</span>
-          <span className="hidden lg:inline">
-            Click any flight stage or use ↑ / ↓ keys to track descent
-          </span>
+          <button
+            type="button"
+            onClick={() => handleArriveStop(walkingStop.id)}
+            className="px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium transition-colors shrink-0"
+          >
+            Open
+          </button>
         </div>
-      </footer>
+      ) : (
+        !hasInteracted &&
+        !activeStop && (
+          <div className="pointer-events-none fixed z-20 bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-14 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bg-white/95 border border-[#DCE5D5] text-[#172114] rounded-full px-3.5 sm:px-4 py-1.5 shadow-md text-[11px] sm:text-xs font-medium text-center leading-snug">
+            <span className="sm:hidden">Tap any hut to ride there · Drag to pan</span>
+            <span className="hidden sm:inline whitespace-nowrap">
+              Click any hut to ride there · Drag to pan · Scroll to zoom
+            </span>
+          </div>
+        )
+      )}
 
-      <ContactModal
-        isOpen={isContactOpen}
-        onClose={() => setIsContactOpen(false)}
+      {/* Slide-Over Detail Drawer upon Arrival */}
+      <HutDetailDrawer
+        stop={activeStop}
+        onClose={() => setActiveStopId(null)}
+        onWalkToStop={handleSelectStop}
+        onOpenContactModal={() => setIsContactOpen(true)}
       />
+
+      {/* Direct Message Modal */}
+      <ContactModal isOpen={isContactOpen} onClose={() => setIsContactOpen(false)} />
     </div>
   );
 }
+
+export default App;

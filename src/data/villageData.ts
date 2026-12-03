@@ -1,49 +1,71 @@
-export interface FloorBarMetric {
+export interface SkillBarMetric {
   label: string;
   sublabel?: string;
   value: string;
   percent: number;
 }
 
-export interface FloorTextEntry {
+export interface HutTextEntry {
   heading: string;
   meta?: string;
   detail: string;
 }
 
-export interface SkyscraperFloor {
+export type HutArchitecture =
+  | 'well'
+  | 'cottage'
+  | 'watchtower'
+  | 'workshop'
+  | 'windmill'
+  | 'lodge'
+  | 'studyhall'
+  | 'shiremound'
+  | 'watermill';
+
+export interface VillageStop {
   id: string;
-  number: string;
-  elevation: string;
-  topPercent: number;
-  isAboveWater: boolean;
+  code: string;
+  shortLabel: string;
+  navLabel: string;
   title: string;
   discipline: string;
+  architecture: HutArchitecture;
+  position: [number, number]; // [x, z]
+  doorPosition: [number, number]; // [x, z] where the walking man stops
+  rotationY: number; // facing direction of the hut
+  labelHeight: number; // world Y offset for projected label
+  isContactHub?: boolean;
+  isSummary?: boolean;
   summaryText?: string;
   highlights?: { label: string; value: string }[];
-  entries?: FloorTextEntry[];
-  skillBars?: FloorBarMetric[];
+  entries?: HutTextEntry[];
+  skillBars?: SkillBarMetric[];
   briefId?: string;
-  isSummary?: boolean;
 }
 
 export const PROFILE = {
   name: 'Aare Adegboyega Waris',
+  initials: 'AA',
+  role: 'Data Science · BI · Market Intelligence',
+  location: 'Lagos, Nigeria · Open to Global Remote & Hybrid',
   phone: '+2347035407525',
   email: 'adegboyegaaare@gmail.com',
   linkedin: 'https://www.linkedin.com/in/aare/',
 } as const;
 
-// Ordered Top (F08 Belly-Flop Atmospheric Entry) down to Splashdown (F01)
-export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
+export const VILLAGE_STOPS: VillageStop[] = [
   {
-    id: 'floor-08',
-    number: '08',
-    elevation: '65km Apogee',
-    topPercent: 14,
-    isAboveWater: true,
+    id: 'summary',
+    code: '01',
+    shortLabel: 'Summary',
+    navLabel: 'Summary',
     title: 'Professional Summary',
     discipline: 'BI · Data Analytics · Market Intel',
+    architecture: 'cottage',
+    position: [-7.0, -3.2],
+    doorPosition: [-5.1, -2.35],
+    rotationY: Math.atan2(7.0, 3.2),
+    labelHeight: 3.1,
     isSummary: true,
     summaryText:
       'Data Scientist, Business Intelligence, and Market Intelligence Analyst (2019–Present) delivering lending analytics, predictive forecasting, experimentation, and executive dashboards across fintech, retail, healthcare, and manufacturing.',
@@ -54,13 +76,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-07',
-    number: '07',
-    elevation: '40km Glide',
-    topPercent: 24,
-    isAboveWater: true,
+    id: 'tech-core',
+    code: '02',
+    shortLabel: 'Tech Core',
+    navLabel: 'Tech',
     title: 'Technical Core',
     discipline: 'Databases · Cloud · BI · ML',
+    architecture: 'watchtower',
+    position: [-3.8, -7.4],
+    doorPosition: [-2.85, -5.5],
+    rotationY: Math.atan2(3.8, 7.4),
+    labelHeight: 4.35,
     entries: [
       {
         heading: 'Programming & Databases',
@@ -80,13 +106,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-06',
-    number: '06',
-    elevation: '25km RCS',
-    topPercent: 37,
-    isAboveWater: false,
+    id: 'data-analyst',
+    code: '03',
+    shortLabel: 'Data Analyst',
+    navLabel: 'Data Analyst',
     title: 'Data Analyst Experience',
     discipline: 'GoLemon · Yetroselane · Brilliant Coats',
+    architecture: 'workshop',
+    position: [2.6, -7.2],
+    doorPosition: [1.95, -5.35],
+    rotationY: Math.atan2(-2.6, 7.2),
+    labelHeight: 3.25,
     briefId: 'data-analyst-experience',
     entries: [
       {
@@ -110,13 +140,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-05',
-    number: '05',
-    elevation: '12km Mach 1',
-    topPercent: 48,
-    isAboveWater: false,
+    id: 'bi-experience',
+    code: '04',
+    shortLabel: 'BI Analytics',
+    navLabel: 'BI',
     title: 'Business Intelligence Experience',
     discipline: 'IziFin Technologies · Fintech & Retail',
+    architecture: 'windmill',
+    position: [7.6, -3.1],
+    doorPosition: [5.6, -2.2],
+    rotationY: Math.atan2(-7.6, 3.1),
+    labelHeight: 4.5,
     briefId: 'bi-experience',
     entries: [
       {
@@ -134,13 +168,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-04',
-    number: '04',
-    elevation: '4.0km Deck',
-    topPercent: 59,
-    isAboveWater: false,
+    id: 'market-intel',
+    code: '05',
+    shortLabel: 'Market Intel',
+    navLabel: 'Market',
     title: 'Market Intelligence Experience',
     discipline: 'Unikem & Unicane · GoLemon',
+    architecture: 'lodge',
+    position: [7.8, 3.2],
+    doorPosition: [5.7, 2.3],
+    rotationY: Math.atan2(-7.8, -3.2),
+    labelHeight: 3.45,
     briefId: 'market-intel-experience',
     entries: [
       {
@@ -158,13 +196,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-03',
-    number: '03',
-    elevation: '1.2km Flip',
-    topPercent: 70,
-    isAboveWater: false,
+    id: 'education',
+    code: '06',
+    shortLabel: 'Education',
+    navLabel: 'Education',
     title: 'Education',
     discipline: 'Academic Degrees',
+    architecture: 'studyhall',
+    position: [3.6, 6.8],
+    doorPosition: [2.6, 4.9],
+    rotationY: Math.atan2(-3.6, -6.8),
+    labelHeight: 3.4,
     entries: [
       {
         heading: 'Master of Information Technology (MIT)',
@@ -181,13 +223,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-02',
-    number: '02',
-    elevation: '300m Burn',
-    topPercent: 80,
-    isAboveWater: false,
+    id: 'certifications',
+    code: '07',
+    shortLabel: 'Certifications',
+    navLabel: 'Certs',
     title: 'Certifications',
     discipline: '6 Verified Credentials',
+    architecture: 'shiremound',
+    position: [-2.8, 6.9],
+    doorPosition: [-2.0, 5.05],
+    rotationY: Math.atan2(2.8, -6.9),
+    labelHeight: 2.7,
     entries: [
       {
         heading: 'Machine Learning Specialization',
@@ -216,13 +262,17 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
     ],
   },
   {
-    id: 'floor-01',
-    number: '01',
-    elevation: '0m Pad LZ',
-    topPercent: 90,
-    isAboveWater: false,
+    id: 'skills',
+    code: '08',
+    shortLabel: 'Skills',
+    navLabel: 'Skills',
     title: 'Skills',
     discipline: '6 Core Pillars',
+    architecture: 'watermill',
+    position: [-7.4, 3.0],
+    doorPosition: [-5.4, 2.2],
+    rotationY: Math.atan2(7.4, -3.0),
+    labelHeight: 3.45,
     skillBars: [
       {
         label: 'Data Analysis & Modeling',
@@ -262,4 +312,27 @@ export const SKYSCRAPER_FLOORS: SkyscraperFloor[] = [
       },
     ],
   },
+  {
+    id: 'contact',
+    code: 'W',
+    shortLabel: 'Contact',
+    navLabel: 'Contact',
+    title: 'Get in Touch',
+    discipline: 'Central Wishing Well · Direct Channels',
+    architecture: 'well',
+    position: [0, 0],
+    doorPosition: [0.35, 1.35],
+    rotationY: 0,
+    labelHeight: 2.55,
+    isContactHub: true,
+    summaryText:
+      'Looking for an analyst who bridges executive Business Intelligence, predictive modeling, and commercial market research? Send a direct inquiry or connect via LinkedIn.',
+    highlights: [
+      { label: 'Phone / WhatsApp', value: '+234 703 540 7525' },
+      { label: 'Email', value: 'adegboyegaaare@gmail.com' },
+    ],
+  },
 ];
+
+// Outer huts only (for Prev/Next house tour)
+export const OUTER_HUTS = VILLAGE_STOPS.filter((s) => !s.isContactHub);
