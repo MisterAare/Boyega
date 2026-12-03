@@ -3,6 +3,15 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { HutArchitecture, VILLAGE_STOPS, VillageStop } from '../data/villageData';
 import { VillageMaterials } from './materials';
 
+export const STABLE_CAMP = {
+  stableCenter: [-4.55, -0.45] as [number, number],
+  stallPos: [-4.45, -0.38] as [number, number],
+  stallYaw: 0.92,
+  mountPos: [-3.72, -0.05] as [number, number],
+  firePos: [-3.02, 0.48] as [number, number],
+  seatPos: [-2.35, 0.58] as [number, number],
+} as const;
+
 export interface HorseRiderRig {
   root: THREE.Group;
   horseBody: THREE.Group;
@@ -12,7 +21,25 @@ export interface HorseRiderRig {
   backRightLeg: THREE.Group;
   neckPivot: THREE.Group;
   tailPivot: THREE.Group;
-  riderBody: THREE.Group;
+  riderMounted: THREE.Group;
+}
+
+export interface ManOnFootRig {
+  root: THREE.Group;
+  body: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  head: THREE.Group;
+  spoon: THREE.Mesh;
+}
+
+export interface CampfireEffects {
+  flameOuter: THREE.Mesh;
+  flameInner: THREE.Mesh;
+  fireLight: THREE.PointLight | null;
+  stewSurface: THREE.Mesh;
 }
 
 export interface RoamingAnimal {
@@ -44,6 +71,8 @@ export interface BuiltVillage {
   hutGroups: Map<string, THREE.Group>;
   interactiveMeshes: THREE.Object3D[];
   rider: HorseRiderRig;
+  manOnFoot: ManOnFootRig;
+  campfire: CampfireEffects;
   animals: RoamingAnimal[];
   fish: StreamFish[];
   streamCurve: THREE.CatmullRomCurve3;
@@ -532,46 +561,46 @@ function buildHorseRider(mats: VillageMaterials, d: THREE.BufferGeometry[]): Hor
   addPart(tailPivot, tailGeo, mats.horseMane, [0, -0.2, -0.08], [0.42, 0, 0]);
   horseBody.add(tailPivot);
 
-  // Explorer Rider seated astride the saddle
-  const riderBody = new THREE.Group();
-  riderBody.position.set(0, 1.06, -0.03);
-  horseBody.add(riderBody);
+  // Explorer Rider seated astride the saddle (toggled visible while mounted)
+  const riderMounted = new THREE.Group();
+  riderMounted.position.set(0, 1.06, -0.03);
+  horseBody.add(riderMounted);
 
   // Straddling rider legs + boots
   const rLegGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.13), d);
   const rBootGeo = trackGeo(new THREE.BoxGeometry(0.13, 0.11, 0.2), d);
-  addPart(riderBody, rLegGeo, mats.walkerPants, [-0.25, -0.08, 0.04], [0.15, 0, 0.28]);
-  addPart(riderBody, rBootGeo, mats.walkerBoots, [-0.31, -0.24, 0.1]);
-  addPart(riderBody, rLegGeo, mats.walkerPants, [0.25, -0.08, 0.04], [0.15, 0, -0.28]);
-  addPart(riderBody, rBootGeo, mats.walkerBoots, [0.31, -0.24, 0.1]);
+  addPart(riderMounted, rLegGeo, mats.walkerPants, [-0.25, -0.08, 0.04], [0.15, 0, 0.28]);
+  addPart(riderMounted, rBootGeo, mats.walkerBoots, [-0.31, -0.24, 0.1]);
+  addPart(riderMounted, rLegGeo, mats.walkerPants, [0.25, -0.08, 0.04], [0.15, 0, -0.28]);
+  addPart(riderMounted, rBootGeo, mats.walkerBoots, [0.31, -0.24, 0.1]);
 
-  // Rider torso + belt + backpack
+  // Rider torso + backpack
   const torsoGeo = trackGeo(new THREE.BoxGeometry(0.35, 0.42, 0.22), d);
-  addPart(riderBody, torsoGeo, mats.walkerJacket, [0, 0.24, 0]);
+  addPart(riderMounted, torsoGeo, mats.walkerJacket, [0, 0.24, 0]);
 
   const packGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.3, 0.13), d);
-  addPart(riderBody, packGeo, mats.timberWarm, [0, 0.26, -0.16]);
+  addPart(riderMounted, packGeo, mats.timberWarm, [0, 0.26, -0.16]);
 
   // Rider arms reaching forward to hold reins
   const rArmGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.32, 0.1), d);
   const rHandGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8), d);
-  addPart(riderBody, rArmGeo, mats.walkerJacket, [-0.21, 0.28, 0.15], [-0.92, 0, 0.14]);
-  addPart(riderBody, rArmGeo, mats.walkerJacket, [0.21, 0.28, 0.15], [-0.92, 0, -0.14]);
-  addPart(riderBody, rHandGeo, mats.skin, [-0.14, 0.17, 0.3], [0, 0, 0]);
-  addPart(riderBody, rHandGeo, mats.skin, [0.14, 0.17, 0.3], [0, 0, 0]);
+  addPart(riderMounted, rArmGeo, mats.walkerJacket, [-0.21, 0.28, 0.15], [-0.92, 0, 0.14]);
+  addPart(riderMounted, rArmGeo, mats.walkerJacket, [0.21, 0.28, 0.15], [-0.92, 0, -0.14]);
+  addPart(riderMounted, rHandGeo, mats.skin, [-0.14, 0.17, 0.3], [0, 0, 0]);
+  addPart(riderMounted, rHandGeo, mats.skin, [0.14, 0.17, 0.3], [0, 0, 0]);
 
   // Rider head + explorer cap
   const rHeadGeo = trackGeo(new THREE.SphereGeometry(0.155, 12, 12), d);
-  addPart(riderBody, rHeadGeo, mats.skin, [0, 0.58, 0.02]);
+  addPart(riderMounted, rHeadGeo, mats.skin, [0, 0.58, 0.02]);
 
   const hairGeo = trackGeo(
     new THREE.SphereGeometry(0.166, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
     d,
   );
-  addPart(riderBody, hairGeo, mats.walkerHair, [0, 0.6, 0.01]);
+  addPart(riderMounted, hairGeo, mats.walkerHair, [0, 0.6, 0.01]);
 
   const capBrim = trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.15), d);
-  addPart(riderBody, capBrim, mats.timberDark, [0, 0.65, 0.14]);
+  addPart(riderMounted, capBrim, mats.timberDark, [0, 0.65, 0.14]);
 
   return {
     root,
@@ -582,8 +611,184 @@ function buildHorseRider(mats: VillageMaterials, d: THREE.BufferGeometry[]): Hor
     backRightLeg,
     neckPivot,
     tailPivot,
-    riderBody,
+    riderMounted,
   };
+}
+
+// ---------- DISMOUNTED MAN ON FOOT / COOKING RIG ----------
+
+function buildManOnFoot(mats: VillageMaterials, d: THREE.BufferGeometry[]): ManOnFootRig {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const legGeo = trackGeo(new THREE.BoxGeometry(0.13, 0.34, 0.13), d);
+  const bootGeo = trackGeo(new THREE.BoxGeometry(0.145, 0.11, 0.2), d);
+
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.1, 0.42, 0);
+  addPart(leftLeg, legGeo, mats.walkerPants, [0, -0.17, 0]);
+  addPart(leftLeg, bootGeo, mats.walkerBoots, [0, -0.36, 0.03]);
+  body.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.1, 0.42, 0);
+  addPart(rightLeg, legGeo, mats.walkerPants, [0, -0.17, 0]);
+  addPart(rightLeg, bootGeo, mats.walkerBoots, [0, -0.36, 0.03]);
+  body.add(rightLeg);
+
+  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.44, 0.22), d);
+  addPart(body, torsoGeo, mats.walkerJacket, [0, 0.64, 0]);
+
+  const beltGeo = trackGeo(new THREE.BoxGeometry(0.38, 0.065, 0.24), d);
+  addPart(body, beltGeo, mats.walkerBoots, [0, 0.46, 0]);
+
+  const packGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.3, 0.13), d);
+  addPart(body, packGeo, mats.timberWarm, [0, 0.66, -0.16]);
+
+  const armGeo = trackGeo(new THREE.BoxGeometry(0.105, 0.32, 0.105), d);
+  const handGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8), d);
+
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.24, 0.83, 0);
+  addPart(leftArm, armGeo, mats.walkerJacket, [0, -0.15, 0]);
+  addPart(leftArm, handGeo, mats.skin, [0, -0.33, 0]);
+  body.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.24, 0.83, 0);
+  addPart(rightArm, armGeo, mats.walkerJacket, [0, -0.15, 0]);
+  addPart(rightArm, handGeo, mats.skin, [0, -0.33, 0]);
+
+  // Wooden cooking spoon held in right hand (shown when cooking by fire)
+  const spoonGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.025, 0.46, 6), d);
+  const spoon = addPart(rightArm, spoonGeo, mats.timberWarm, [0, -0.34, 0.2], [Math.PI / 2.2, 0, 0]);
+  body.add(rightArm);
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.91, 0);
+  const headGeo = trackGeo(new THREE.SphereGeometry(0.155, 12, 12), d);
+  addPart(head, headGeo, mats.skin, [0, 0.13, 0]);
+
+  const hairGeo = trackGeo(
+    new THREE.SphereGeometry(0.166, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    d,
+  );
+  addPart(head, hairGeo, mats.walkerHair, [0, 0.15, -0.01]);
+
+  const capBrim = trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.15), d);
+  addPart(head, capBrim, mats.timberDark, [0, 0.2, 0.14]);
+  body.add(head);
+
+  return { root, body, leftLeg, rightLeg, leftArm, rightArm, head, spoon };
+}
+
+// ---------- HORSE STABLE & CAMPFIRE COOKING HEARTH ----------
+
+function buildStableAndCampfire(
+  scene: THREE.Scene,
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+  useShadows: boolean,
+): CampfireEffects {
+  // 1. Timber Horse Stable (open front facing toward clearing & fire)
+  const stable = new THREE.Group();
+  stable.position.set(STABLE_CAMP.stableCenter[0], 0, STABLE_CAMP.stableCenter[1]);
+  stable.rotation.y = STABLE_CAMP.stallYaw;
+
+  const dirtFloor = trackGeo(new THREE.BoxGeometry(1.9, 0.04, 1.55), d);
+  addPart(stable, dirtFloor, mats.dirtPath, [0, 0.02, 0]);
+
+  const hayBed = trackGeo(new THREE.BoxGeometry(1.45, 0.07, 1.1), d);
+  addPart(stable, hayBed, mats.thatchRoof, [0, 0.055, -0.06]);
+
+  const postGeo = trackGeo(new THREE.BoxGeometry(0.13, 1.55, 0.13), d);
+  addPart(stable, postGeo, mats.timberDark, [-0.88, 0.77, -0.68]);
+  addPart(stable, postGeo, mats.timberDark, [0.88, 0.77, -0.68]);
+  addPart(stable, postGeo, mats.timberDark, [-0.88, 0.77, 0.68]);
+  addPart(stable, postGeo, mats.timberDark, [0.88, 0.77, 0.68]);
+
+  const backWall = trackGeo(new THREE.BoxGeometry(1.82, 1.32, 0.1), d);
+  addPart(stable, backWall, mats.timberWarm, [0, 0.68, -0.7]);
+
+  const sideWall = trackGeo(new THREE.BoxGeometry(0.1, 1.24, 1.4), d);
+  addPart(stable, sideWall, mats.timberWarm, [-0.9, 0.64, 0]);
+  addPart(stable, sideWall, mats.timberWarm, [0.9, 0.64, 0]);
+
+  const stableRoof = trackGeo(new THREE.BoxGeometry(2.2, 0.12, 1.85), d);
+  addPart(stable, stableRoof, mats.terracottaRoof, [0, 1.62, 0], [0.18, 0, 0]);
+
+  // Hitching post right beside stable entrance
+  const hitchPost = trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.85, 6), d);
+  addPart(stable, hitchPost, mats.timberDark, [1.18, 0.42, 0.58]);
+  const lantern = trackGeo(new THREE.OctahedronGeometry(0.09, 0), d);
+  addPart(stable, lantern, mats.windowGlow, [0.88, 1.35, 0.76]);
+
+  setShadow(stable, useShadows, useShadows);
+  scene.add(stable);
+
+  // 2. Campfire Ring + Tripod + Hanging Cooking Pot
+  const camp = new THREE.Group();
+  camp.position.set(STABLE_CAMP.firePos[0], 0, STABLE_CAMP.firePos[1]);
+
+  const stoneGeo = trackGeo(new THREE.DodecahedronGeometry(0.12, 0), d);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    addPart(camp, stoneGeo, mats.darkStone, [Math.cos(a) * 0.42, 0.07, Math.sin(a) * 0.42], [0, a, 0]);
+  }
+
+  const woodLogGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.065, 0.58, 6), d);
+  addPart(camp, woodLogGeo, mats.timberDark, [0, 0.07, 0], [Math.PI / 2, 0, 0.45]);
+  addPart(camp, woodLogGeo, mats.timberDark, [0, 0.07, 0], [Math.PI / 2, 0, -0.55]);
+  addPart(camp, woodLogGeo, mats.timberDark, [0, 0.09, 0], [Math.PI / 2, 0, 1.45]);
+
+  const flameOuterGeo = trackGeo(new THREE.ConeGeometry(0.19, 0.44, 7), d);
+  const flameOuter = addPart(camp, flameOuterGeo, mats.fireFlame, [0, 0.27, 0]);
+
+  const flameInnerGeo = trackGeo(new THREE.ConeGeometry(0.11, 0.3, 6), d);
+  const flameInner = addPart(camp, flameInnerGeo, mats.windowGlow, [0.02, 0.22, -0.02]);
+
+  // Tripod poles over campfire
+  const poleGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.032, 1.28, 6), d);
+  addPart(camp, poleGeo, mats.timberWarm, [-0.36, 0.56, -0.22], [0.2, 0, -0.34]);
+  addPart(camp, poleGeo, mats.timberWarm, [0.36, 0.56, -0.22], [0.2, 0, 0.34]);
+  addPart(camp, poleGeo, mats.timberWarm, [0, 0.56, 0.4], [-0.36, 0, 0]);
+
+  // Hanging chain + cast-iron cooking cauldron
+  const chainGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.4, 5), d);
+  addPart(camp, chainGeo, mats.castIron, [0, 0.88, 0]);
+
+  const potGeo = trackGeo(new THREE.CylinderGeometry(0.21, 0.16, 0.25, 12), d);
+  addPart(camp, potGeo, mats.castIron, [0, 0.58, 0]);
+
+  const stewGeo = trackGeo(new THREE.CircleGeometry(0.185, 12), d);
+  const stewSurface = addPart(camp, stewGeo, mats.terracottaRoof, [0, 0.71, 0], [-Math.PI / 2, 0, 0]);
+
+  let fireLight: THREE.PointLight | null = null;
+  if (useShadows) {
+    fireLight = new THREE.PointLight(0xff8433, 2.4, 5.5, 1.8);
+    fireLight.position.set(0, 0.55, 0);
+    camp.add(fireLight);
+  }
+
+  scene.add(camp);
+
+  // 3. Wooden Log Seat beside the Campfire
+  const bench = new THREE.Group();
+  bench.position.set(STABLE_CAMP.seatPos[0], 0, STABLE_CAMP.seatPos[1]);
+  bench.rotation.y = Math.atan2(
+    STABLE_CAMP.firePos[0] - STABLE_CAMP.seatPos[0],
+    STABLE_CAMP.firePos[1] - STABLE_CAMP.seatPos[1],
+  );
+  const benchLogGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.17, 0.72, 8), d);
+  addPart(bench, benchLogGeo, mats.timberWarm, [0, 0.18, 0], [0, 0, Math.PI / 2]);
+  const chockGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.14, 0.22), d);
+  addPart(bench, chockGeo, mats.timberDark, [-0.24, 0.07, 0]);
+  addPart(bench, chockGeo, mats.timberDark, [0.24, 0.07, 0]);
+  setShadow(bench, useShadows, useShadows);
+  scene.add(bench);
+
+  return { flameOuter, flameInner, fireLight, stewSurface };
 }
 
 // ---------- ROAMING ANIMALS & STREAM FISH BUILDERS ----------
@@ -817,6 +1022,7 @@ function buildPaths(
     pathSegments.push([0, 0, stop.doorPosition[0], stop.doorPosition[1]]);
   }
   pathSegments.push([-2.0, 5.05, -2.0, 9.5]);
+  pathSegments.push([0, 0, STABLE_CAMP.mountPos[0], STABLE_CAMP.mountPos[1]]);
 
   for (const [ax, az, bx, bz] of pathSegments) {
     const len = Math.hypot(bx - ax, bz - az);
@@ -1165,6 +1371,8 @@ function isClearOfVillage(
 ): boolean {
   if (Math.hypot(x, z) < 3.0) return false;
   if (x > -20 && x < 20 && Math.abs(z - getStreamZ(x)) < 1.85) return false;
+  // Keep horse stable & campfire clearing open
+  if (Math.hypot(x - -3.55, z - 0.15) < 2.65) return false;
 
   for (const stop of VILLAGE_STOPS) {
     const dHut = Math.hypot(x - stop.position[0], z - stop.position[1]);
@@ -1470,6 +1678,7 @@ export function buildVillageWorld(
 
   const pathSegments = buildPaths(scene, mats, disposables, useShadows);
   const streamCurve = buildStreamAndBridge(scene, mats, disposables, useShadows);
+  const campfire = buildStableAndCampfire(scene, mats, disposables, useShadows);
   buildForestAndProps(scene, mats, disposables, pathSegments, useShadows);
 
   const hutGroups = new Map<string, THREE.Group>();
@@ -1506,17 +1715,29 @@ export function buildVillageWorld(
   selectionRing.visible = false;
   scene.add(selectionRing);
 
-  // Man on Horse protagonist
+  // Horse & mounted rider (initially parked resting inside stable with rider dismounted)
   const rider = buildHorseRider(mats, disposables);
-  rider.root.position.set(0.4, 0, 1.55);
+  rider.root.position.set(STABLE_CAMP.stallPos[0], 0, STABLE_CAMP.stallPos[1]);
+  rider.root.rotation.y = STABLE_CAMP.stallYaw;
+  rider.riderMounted.visible = false;
   setShadow(rider.root, useShadows, false);
   scene.add(rider.root);
 
-  // Roaming village animals (grazing sheep + woodland deer)
+  // Dismounted man initially seated on log beside campfire cooking
+  const manOnFoot = buildManOnFoot(mats, disposables);
+  manOnFoot.root.position.set(STABLE_CAMP.seatPos[0], 0, STABLE_CAMP.seatPos[1]);
+  manOnFoot.root.rotation.y = Math.atan2(
+    STABLE_CAMP.firePos[0] - STABLE_CAMP.seatPos[0],
+    STABLE_CAMP.firePos[1] - STABLE_CAMP.seatPos[1],
+  );
+  setShadow(manOnFoot.root, useShadows, false);
+  scene.add(manOnFoot.root);
+
+  // Roaming village animals (grazing sheep + woodland deer, clear of stable & camp)
   const animals: RoamingAnimal[] = [];
   const sheepPastures: [number, number][] = [
-    [-4.3, -1.2],
-    [-4.8, 0.8],
+    [-1.6, -3.5],
+    [2.6, 3.6],
     [4.6, -4.6],
     [4.4, 0.4],
     [0.5, 5.2],
@@ -1532,9 +1753,9 @@ export function buildVillageWorld(
       ...sheep,
       homeX: sx,
       homeZ: sz,
-      roamRadius: 2.1,
-      targetX: sx + Math.cos(idx) * 1.1,
-      targetZ: sz + Math.sin(idx) * 1.1,
+      roamRadius: 1.9,
+      targetX: sx + Math.cos(idx) * 1.0,
+      targetZ: sz + Math.sin(idx) * 1.0,
       speed: 0.55 + (idx % 3) * 0.12,
       pauseTimer: idx * 0.6,
       phase: idx * 1.7,
@@ -1557,9 +1778,9 @@ export function buildVillageWorld(
       ...deer,
       homeX: dx,
       homeZ: dz,
-      roamRadius: 2.6,
-      targetX: dx + Math.sin(idx) * 1.4,
-      targetZ: dz + Math.cos(idx) * 1.4,
+      roamRadius: 2.5,
+      targetX: dx + Math.sin(idx) * 1.3,
+      targetZ: dz + Math.cos(idx) * 1.3,
       speed: 0.88 + (idx % 2) * 0.18,
       pauseTimer: 0.5 + idx * 0.45,
       phase: idx * 2.1,
@@ -1592,6 +1813,8 @@ export function buildVillageWorld(
     hutGroups,
     interactiveMeshes,
     rider,
+    manOnFoot,
+    campfire,
     animals,
     fish,
     streamCurve,

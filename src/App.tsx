@@ -250,7 +250,10 @@ export function App() {
       {/* Slide-Over Detail Drawer upon Arrival */}
       <HutDetailDrawer
         stop={activeStop}
-        onClose={() => setActiveStopId(null)}
+        onClose={() => {
+          setActiveStopId(null);
+          sceneControlsRef.current?.returnToStable();
+        }}
         onWalkToStop={handleSelectStop}
         onOpenContactModal={() => setIsContactOpen(true)}
       />

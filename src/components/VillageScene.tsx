@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { VILLAGE_STOPS, VillageStop } from '../data/villageData';
-import { buildVillageWorld, getTerrainHeight } from '../village/builders';
+import { buildVillageWorld, getTerrainHeight, STABLE_CAMP } from '../village/builders';
 import { createVillageMaterials } from '../village/materials';
 
 export interface SceneControlsHandle {
@@ -11,6 +11,7 @@ export interface SceneControlsHandle {
   zoomOut: () => void;
   resetView: () => void;
   walkTo: (stopId: string) => void;
+  returnToStable: () => void;
 }
 
 interface VillageSceneProps {
@@ -183,53 +184,127 @@ export function VillageScene({
 
     const stopMap = new Map<string, VillageStop>(VILLAGE_STOPS.map((s) => [s.id, s]));
     const waypoints: THREE.Vector2[] = [];
+    type ExplorerState =
+      | 'camp_cooking'
+      | 'walking_to_horse'
+      | 'riding'
+      | 'at_hut'
+      | 'returning_to_stable'
+      | 'walking_to_fire';
+    let explorerState: ExplorerState = 'camp_cooking';
     let currentTargetId: string | null = null;
-    let isRiding = false;
+    let pendingStopId: string | null = null;
     let gallopPhase = 0;
+    let walkPhase = 0;
     let cameraAutoGlide = false;
     let hoveredStopId: string | null = null;
+
+    const fireYaw = Math.atan2(
+      STABLE_CAMP.firePos[0] - STABLE_CAMP.seatPos[0],
+      STABLE_CAMP.firePos[1] - STABLE_CAMP.seatPos[1],
+    );
 
     const onControlStart = () => {
       cameraAutoGlide = false;
     };
     controls.addEventListener('start', onControlStart);
 
-    const startRideTo = (stopId: string) => {
-      const stop = stopMap.get(stopId);
-      if (!stop) return;
-
-      const curX = world.rider.root.position.x;
-      const curZ = world.rider.root.position.z;
-      const destX = stop.doorPosition[0];
-      const destZ = stop.doorPosition[1];
-
-      waypoints.length = 0;
-
-      // Fast direct route; curve cleanly around the central stone well if straight line clips it
-      if (!stop.isContactHub && segmentNearPoint(curX, curZ, destX, destZ, 0, 0) < 1.55) {
-        const midX = (curX + destX) * 0.5;
-        const midZ = (curZ + destZ) * 0.5;
-        const dx = destX - curX;
-        const dz = destZ - curZ;
+    const pushRideRoute = (
+      fromX: number,
+      fromZ: number,
+      destX: number,
+      destZ: number,
+      avoidWell: boolean,
+    ) => {
+      if (avoidWell && segmentNearPoint(fromX, fromZ, destX, destZ, 0, 0) < 1.55) {
+        const midX = (fromX + destX) * 0.5;
+        const midZ = (fromZ + destZ) * 0.5;
+        const dx = destX - fromX;
+        const dz = destZ - fromZ;
         const len = Math.hypot(dx, dz) || 1;
-        // Side tangent around well
         const sideSign = midX * dz - midZ * dx >= 0 ? 1 : -1;
-        const detourX = (-dz / len) * 2.25 * sideSign;
-        const detourZ = (dx / len) * 2.25 * sideSign;
-        waypoints.push(new THREE.Vector2(detourX, detourZ));
+        waypoints.push(
+          new THREE.Vector2((-dz / len) * 2.25 * sideSign, (dx / len) * 2.25 * sideSign),
+        );
       }
       waypoints.push(new THREE.Vector2(destX, destZ));
+    };
 
-      currentTargetId = stopId;
-      isRiding = true;
-
-      // Frame destination hut clearly away from the drawer on desktop/tablet vs bottom sheet on mobile
+    const frameStopCamera = (stop: VillageStop) => {
       const vw = container.clientWidth || window.innerWidth;
       if (vw < 640) {
         _camDesiredTarget.set(stop.position[0] * 0.55, 0.4, stop.position[1] * 0.55 + 2.6);
       } else {
         _camDesiredTarget.set(stop.position[0] * 0.48 + 2.2, 0.4, stop.position[1] * 0.48);
       }
+      cameraAutoGlide = true;
+    };
+
+    const startRideTo = (stopId: string) => {
+      const stop = stopMap.get(stopId);
+      if (!stop) return;
+
+      frameStopCamera(stop);
+
+      if (explorerState === 'camp_cooking' || explorerState === 'walking_to_fire') {
+        pendingStopId = stopId;
+        currentTargetId = null;
+        explorerState = 'walking_to_horse';
+        world.manOnFoot.spoon.visible = false;
+        world.manOnFoot.body.position.y = 0;
+        return;
+      }
+
+      if (explorerState === 'walking_to_horse') {
+        pendingStopId = stopId;
+        return;
+      }
+
+      // Already mounted on horse ('riding' | 'at_hut' | 'returning_to_stable')
+      pendingStopId = null;
+      currentTargetId = stopId;
+      world.rider.riderMounted.visible = true;
+      world.manOnFoot.root.visible = false;
+
+      waypoints.length = 0;
+      pushRideRoute(
+        world.rider.root.position.x,
+        world.rider.root.position.z,
+        stop.doorPosition[0],
+        stop.doorPosition[1],
+        !stop.isContactHub,
+      );
+      explorerState = 'riding';
+    };
+
+    const returnToStable = () => {
+      currentTargetId = null;
+      pendingStopId = null;
+
+      if (explorerState === 'camp_cooking' || explorerState === 'walking_to_fire') {
+        return;
+      }
+
+      if (explorerState === 'walking_to_horse') {
+        explorerState = 'walking_to_fire';
+        return;
+      }
+
+      // Currently mounted ('riding' | 'at_hut' | 'returning_to_stable')
+      if (explorerState !== 'returning_to_stable') {
+        waypoints.length = 0;
+        pushRideRoute(
+          world.rider.root.position.x,
+          world.rider.root.position.z,
+          STABLE_CAMP.mountPos[0],
+          STABLE_CAMP.mountPos[1],
+          true,
+        );
+        waypoints.push(new THREE.Vector2(STABLE_CAMP.stallPos[0], STABLE_CAMP.stallPos[1]));
+        explorerState = 'returning_to_stable';
+      }
+
+      _camDesiredTarget.copy(DEFAULT_TARGET);
       cameraAutoGlide = true;
     };
 
@@ -253,6 +328,7 @@ export function VillageScene({
         }
       },
       resetView: () => {
+        returnToStable();
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || window.innerHeight;
         const scale = getResponsiveCamScale(w, h);
@@ -263,6 +339,7 @@ export function VillageScene({
         controls.update();
       },
       walkTo: startRideTo,
+      returnToStable,
     });
 
     let pointerDownPos = { x: 0, y: 0 };
@@ -330,6 +407,7 @@ export function VillageScene({
 
     const isSafeAnimalSpot = (x: number, z: number) => {
       if (Math.hypot(x, z) < 2.2) return false;
+      if (Math.hypot(x - -3.55, z - 0.15) < 2.65) return false;
       const streamZ = 11.1 - Math.max(0, x + 2) * 0.36;
       if (Math.abs(z - streamZ) < 1.8) return false;
       for (const s of VILLAGE_STOPS) {
@@ -374,6 +452,23 @@ export function VillageScene({
         mats.water.map.offset.x = (elapsed * 0.14) % 1;
       }
 
+      // Campfire & stew flicker
+      world.campfire.flameOuter.scale.set(
+        1 + Math.sin(elapsed * 11) * 0.08,
+        0.92 + Math.sin(elapsed * 15) * 0.18,
+        1 + Math.cos(elapsed * 12) * 0.08,
+      );
+      world.campfire.flameInner.scale.set(
+        1 + Math.cos(elapsed * 14) * 0.09,
+        0.9 + Math.cos(elapsed * 17) * 0.22,
+        1 + Math.sin(elapsed * 13) * 0.09,
+      );
+      world.campfire.stewSurface.scale.setScalar(0.96 + Math.sin(elapsed * 5.2) * 0.04);
+      if (world.campfire.fireLight) {
+        world.campfire.fireLight.intensity =
+          2.25 + Math.sin(elapsed * 13) * 0.35 + Math.cos(elapsed * 21) * 0.15;
+      }
+
       // 4. Selection ring highlight
       const ringTargetId = walkingIdRef.current || activeIdRef.current || hoveredStopId;
       if (ringTargetId) {
@@ -388,61 +483,15 @@ export function VillageScene({
         world.selectionRing.visible = false;
       }
 
-      // 5. Fast Horse & Rider gallop between huts
-      if (isRiding && waypoints.length > 0) {
-        const wp = waypoints[0];
-        const rx = world.rider.root.position.x;
-        const rz = world.rider.root.position.z;
-        const dx = wp.x - rx;
-        const dz = wp.y - rz;
-        const dist = Math.hypot(dx, dz);
+      // 5. Explorer & Horse state machine (Camp cooking <-> Mount -> Ride <-> Return to stable -> Dismount & Cook)
+      const rotateToward = (obj: THREE.Object3D, targetYaw: number, turnSpeed: number) => {
+        let diff = targetYaw - obj.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        obj.rotation.y += diff * Math.min(1, dt * turnSpeed);
+      };
 
-        const rideSpeed = 11.5; // Fast gallop between huts
-        if (dist <= 0.18) {
-          world.rider.root.position.x = wp.x;
-          world.rider.root.position.z = wp.y;
-          waypoints.shift();
-
-          if (waypoints.length === 0) {
-            isRiding = false;
-            const arrivedId = currentTargetId;
-            if (arrivedId) {
-              const st = stopMap.get(arrivedId);
-              if (st) {
-                world.rider.root.rotation.y = Math.atan2(
-                  st.position[0] - world.rider.root.position.x,
-                  st.position[1] - world.rider.root.position.z,
-                );
-              }
-              callbacksRef.current.onArriveStop(arrivedId);
-            }
-          }
-        } else {
-          const step = Math.min(dist, rideSpeed * dt);
-          world.rider.root.position.x += (dx / dist) * step;
-          world.rider.root.position.z += (dz / dist) * step;
-
-          const desiredAngle = Math.atan2(dx, dz);
-          let diff = desiredAngle - world.rider.root.rotation.y;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          world.rider.root.rotation.y += diff * Math.min(1, dt * 15);
-
-          // Brisk 4-beat canter / gallop
-          gallopPhase += dt * 19.0;
-          world.rider.frontLeftLeg.rotation.x = Math.sin(gallopPhase) * 0.78;
-          world.rider.frontRightLeg.rotation.x = Math.sin(gallopPhase + 0.55) * 0.78;
-          world.rider.backLeftLeg.rotation.x = Math.sin(gallopPhase + Math.PI) * 0.74;
-          world.rider.backRightLeg.rotation.x = Math.sin(gallopPhase + Math.PI + 0.55) * 0.74;
-
-          world.rider.horseBody.position.y = Math.abs(Math.sin(gallopPhase)) * 0.085;
-          world.rider.horseBody.rotation.x = Math.cos(gallopPhase) * 0.065;
-          world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.12;
-          world.rider.tailPivot.rotation.x = 0.28 + Math.sin(gallopPhase * 1.1) * 0.22;
-          world.rider.riderBody.rotation.x = 0.14 + Math.cos(gallopPhase) * 0.05;
-        }
-      } else {
-        // Settle horse into calm standing/breathing idle pose
+      const animateHorseIdle = () => {
         const settle = Math.min(1, dt * 10);
         world.rider.frontLeftLeg.rotation.x *= 1 - settle;
         world.rider.frontRightLeg.rotation.x *= 1 - settle;
@@ -452,7 +501,157 @@ export function VillageScene({
         world.rider.horseBody.position.y = Math.sin(elapsed * 2.1) * 0.012;
         world.rider.neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
         world.rider.tailPivot.rotation.x = Math.sin(elapsed * 2.6) * 0.08;
-        world.rider.riderBody.rotation.x *= 1 - settle;
+        world.rider.riderMounted.rotation.x *= 1 - settle;
+      };
+
+      const stepManWalkToward = (tx: number, tz: number, speed: number): boolean => {
+        const mx = world.manOnFoot.root.position.x;
+        const mz = world.manOnFoot.root.position.z;
+        const dx = tx - mx;
+        const dz = tz - mz;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist <= 0.14) {
+          world.manOnFoot.root.position.x = tx;
+          world.manOnFoot.root.position.z = tz;
+          return true;
+        }
+
+        const step = Math.min(dist, speed * dt);
+        world.manOnFoot.root.position.x += (dx / dist) * step;
+        world.manOnFoot.root.position.z += (dz / dist) * step;
+        rotateToward(world.manOnFoot.root, Math.atan2(dx, dz), 14);
+
+        walkPhase += dt * 13.5;
+        world.manOnFoot.body.position.y = Math.abs(Math.cos(walkPhase)) * 0.045;
+        world.manOnFoot.leftLeg.rotation.x = Math.sin(walkPhase) * 0.56;
+        world.manOnFoot.rightLeg.rotation.x = -Math.sin(walkPhase) * 0.56;
+        world.manOnFoot.leftArm.rotation.x = -Math.sin(walkPhase) * 0.48;
+        world.manOnFoot.rightArm.rotation.x = Math.sin(walkPhase) * 0.48;
+        world.manOnFoot.rightArm.rotation.z = 0;
+        world.manOnFoot.head.rotation.x *= 0.85;
+        return false;
+      };
+
+      if (explorerState === 'camp_cooking') {
+        world.manOnFoot.root.visible = true;
+        world.manOnFoot.spoon.visible = true;
+        world.rider.riderMounted.visible = false;
+        rotateToward(world.manOnFoot.root, fireYaw, 10);
+        rotateToward(world.rider.root, STABLE_CAMP.stallYaw, 8);
+        animateHorseIdle();
+
+        // Seated by campfire, stirring stew pot
+        world.manOnFoot.body.position.y = -0.17;
+        world.manOnFoot.leftLeg.rotation.x = -1.32;
+        world.manOnFoot.rightLeg.rotation.x = -1.32;
+        world.manOnFoot.leftArm.rotation.x = -0.32 + Math.sin(elapsed * 2.1) * 0.04;
+        world.manOnFoot.rightArm.rotation.x = -1.12 + Math.sin(elapsed * 3.8) * 0.16;
+        world.manOnFoot.rightArm.rotation.z = 0.14 + Math.cos(elapsed * 3.8) * 0.12;
+        world.manOnFoot.head.rotation.x = 0.16 + Math.sin(elapsed * 1.9) * 0.05;
+      } else if (explorerState === 'walking_to_horse') {
+        animateHorseIdle();
+        const arrivedHorse = stepManWalkToward(
+          STABLE_CAMP.mountPos[0],
+          STABLE_CAMP.mountPos[1],
+          4.8,
+        );
+        if (arrivedHorse) {
+          world.manOnFoot.root.visible = false;
+          world.rider.riderMounted.visible = true;
+
+          const destStop = pendingStopId ? stopMap.get(pendingStopId) : null;
+          if (destStop) {
+            currentTargetId = destStop.id;
+            pendingStopId = null;
+            waypoints.length = 0;
+            // Step out of the open stable entrance first before galloping across clearing
+            waypoints.push(new THREE.Vector2(STABLE_CAMP.mountPos[0], STABLE_CAMP.mountPos[1]));
+            pushRideRoute(
+              STABLE_CAMP.mountPos[0],
+              STABLE_CAMP.mountPos[1],
+              destStop.doorPosition[0],
+              destStop.doorPosition[1],
+              !destStop.isContactHub,
+            );
+            explorerState = 'riding';
+          } else {
+            world.manOnFoot.root.visible = true;
+            world.rider.riderMounted.visible = false;
+            explorerState = 'walking_to_fire';
+          }
+        }
+      } else if (explorerState === 'walking_to_fire') {
+        rotateToward(world.rider.root, STABLE_CAMP.stallYaw, 8);
+        animateHorseIdle();
+        const arrivedBench = stepManWalkToward(STABLE_CAMP.seatPos[0], STABLE_CAMP.seatPos[1], 4.4);
+        if (arrivedBench) {
+          explorerState = 'camp_cooking';
+        }
+      } else if (
+        (explorerState === 'riding' || explorerState === 'returning_to_stable') &&
+        waypoints.length > 0
+      ) {
+        const wp = waypoints[0];
+        const rx = world.rider.root.position.x;
+        const rz = world.rider.root.position.z;
+        const dx = wp.x - rx;
+        const dz = wp.y - rz;
+        const dist = Math.hypot(dx, dz);
+
+        const rideSpeed = 7.8; // Controlled fast gallop between huts
+        if (dist <= 0.18) {
+          world.rider.root.position.x = wp.x;
+          world.rider.root.position.z = wp.y;
+          waypoints.shift();
+
+          if (waypoints.length === 0) {
+            if (explorerState === 'riding') {
+              explorerState = 'at_hut';
+              const arrivedId = currentTargetId;
+              if (arrivedId) {
+                const st = stopMap.get(arrivedId);
+                if (st) {
+                  world.rider.root.rotation.y = Math.atan2(
+                    st.position[0] - world.rider.root.position.x,
+                    st.position[1] - world.rider.root.position.z,
+                  );
+                }
+                callbacksRef.current.onArriveStop(arrivedId);
+              }
+            } else {
+              // Arrived back inside stable -> dismount and walk to campfire log seat
+              world.rider.root.rotation.y = STABLE_CAMP.stallYaw;
+              world.rider.riderMounted.visible = false;
+              world.manOnFoot.root.position.set(STABLE_CAMP.mountPos[0], 0, STABLE_CAMP.mountPos[1]);
+              world.manOnFoot.spoon.visible = false;
+              world.manOnFoot.body.position.y = 0;
+              world.manOnFoot.root.visible = true;
+              explorerState = 'walking_to_fire';
+            }
+          }
+        } else {
+          const step = Math.min(dist, rideSpeed * dt);
+          world.rider.root.position.x += (dx / dist) * step;
+          world.rider.root.position.z += (dz / dist) * step;
+
+          rotateToward(world.rider.root, Math.atan2(dx, dz), 13);
+
+          // Brisk canter / gallop
+          gallopPhase += dt * 15.0;
+          world.rider.frontLeftLeg.rotation.x = Math.sin(gallopPhase) * 0.72;
+          world.rider.frontRightLeg.rotation.x = Math.sin(gallopPhase + 0.55) * 0.72;
+          world.rider.backLeftLeg.rotation.x = Math.sin(gallopPhase + Math.PI) * 0.68;
+          world.rider.backRightLeg.rotation.x = Math.sin(gallopPhase + Math.PI + 0.55) * 0.68;
+
+          world.rider.horseBody.position.y = Math.abs(Math.sin(gallopPhase)) * 0.075;
+          world.rider.horseBody.rotation.x = Math.cos(gallopPhase) * 0.055;
+          world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.1;
+          world.rider.tailPivot.rotation.x = 0.25 + Math.sin(gallopPhase * 1.1) * 0.2;
+          world.rider.riderMounted.rotation.x = 0.12 + Math.cos(gallopPhase) * 0.045;
+        }
+      } else {
+        animateHorseIdle();
       }
 
       // 6. Animate roaming animals (grazing sheep & woodland deer)

@@ -37,6 +37,8 @@ export interface VillageMaterials {
   fishOrange: THREE.MeshStandardMaterial;
   fishGold: THREE.MeshStandardMaterial;
   fishSilver: THREE.MeshStandardMaterial;
+  fireFlame: THREE.MeshStandardMaterial;
+  castIron: THREE.MeshStandardMaterial;
   windTime: { value: number };
   textures: THREE.Texture[];
   materials: THREE.Material[];
@@ -694,6 +696,20 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     metalness: 0.45,
   });
 
+  const fireFlame = new THREE.MeshStandardMaterial({
+    color: 0xffb347,
+    emissive: 0xff5a14,
+    emissiveIntensity: 2.2,
+    roughness: 0.3,
+    metalness: 0.0,
+  });
+
+  const castIron = new THREE.MeshStandardMaterial({
+    color: 0x26292e,
+    roughness: 0.44,
+    metalness: 0.68,
+  });
+
   const textures = [
     meadow.colorMap,
     meadow.bumpMap,
@@ -748,6 +764,8 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     fishOrange,
     fishGold,
     fishSilver,
+    fireFlame,
+    castIron,
   ];
 
   return {
@@ -787,6 +805,8 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     fishOrange,
     fishGold,
     fishSilver,
+    fireFlame,
+    castIron,
     windTime,
     textures,
     materials,
