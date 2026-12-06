@@ -11,6 +11,14 @@ export interface HutTextEntry {
   detail: string;
 }
 
+export interface HutLinkItem {
+  title: string;
+  subtitle: string;
+  description: string;
+  url: string;
+  ctaLabel: string;
+}
+
 export type HutArchitecture =
   | 'well'
   | 'cottage'
@@ -20,7 +28,8 @@ export type HutArchitecture =
   | 'lodge'
   | 'studyhall'
   | 'shiremound'
-  | 'watermill';
+  | 'watermill'
+  | 'castle';
 
 export interface VillageStop {
   id: string;
@@ -31,7 +40,7 @@ export interface VillageStop {
   discipline: string;
   architecture: HutArchitecture;
   position: [number, number]; // [x, z]
-  doorPosition: [number, number]; // [x, z] where the walking man stops
+  doorPosition: [number, number]; // [x, z] where the rider stops
   rotationY: number; // facing direction of the hut
   labelHeight: number; // world Y offset for projected label
   isContactHub?: boolean;
@@ -40,6 +49,7 @@ export interface VillageStop {
   highlights?: { label: string; value: string }[];
   entries?: HutTextEntry[];
   skillBars?: SkillBarMetric[];
+  links?: HutLinkItem[];
   briefId?: string;
 }
 
@@ -309,6 +319,39 @@ export const VILLAGE_STOPS: VillageStop[] = [
         sublabel: 'Embedded BI Consulting, Training & Data Literacy',
         value: '94%',
         percent: 94,
+      },
+    ],
+  },
+  {
+    id: 'hobbies',
+    code: '09',
+    shortLabel: 'Hobbies',
+    navLabel: 'Hobbies',
+    title: 'Hobbies & Side Projects',
+    discipline: 'Castle Keep · Blog & Culinary Web',
+    architecture: 'castle',
+    position: [-0.5, -10.8],
+    doorPosition: [-0.5, -8.25],
+    rotationY: 0,
+    labelHeight: 5.15,
+    summaryText:
+      'Outside client analytics and dashboards, explore my personal writing and culinary side projects stationed at the northern outskirt castle.',
+    links: [
+      {
+        title: 'My Blog',
+        subtitle: 'aare.substack.com',
+        description:
+          'Essays, notes, and deep dives on analytics, market intelligence, data storytelling, and tech.',
+        url: 'https://aare.substack.com/',
+        ctaLabel: 'Read Blog',
+      },
+      {
+        title: 'CookBook Website',
+        subtitle: '9ja-food.ai.studio',
+        description:
+          'Explore Nigerian dishes, curated recipes, and culinary inspiration in an interactive web cookbook.',
+        url: 'https://9ja-food.ai.studio/',
+        ctaLabel: 'Open CookBook',
       },
     ],
   },

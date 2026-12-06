@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Check, Mail, Phone, Send, X } from 'lucide-react';
+import { Check, Copy, Mail, Phone, Send, X } from 'lucide-react';
 import { PROFILE } from '../data/villageData';
 
 interface ContactModalProps {
@@ -14,6 +14,7 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<'idle' | 'error' | 'sent'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const [copiedBody, setCopiedBody] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -25,6 +26,11 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const formattedBody = `Hi Aare,\n\nMy name is ${name.trim()} (${email.trim()}).\nTopic: ${topic}\n\n${message.trim()}`;
+  const mailtoHref = `mailto:${PROFILE.email}?subject=${encodeURIComponent(
+    `${topic} — Inquiry from ${name.trim() || 'Portfolio Visitor'}`,
+  )}&body=${encodeURIComponent(formattedBody)}`;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -40,6 +46,15 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
     }
     setStatus('sent');
     setErrorMsg('');
+    window.location.href = mailtoHref;
+  };
+
+  const handleCopyMessage = () => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(formattedBody).catch(() => {});
+    }
+    setCopiedBody(true);
+    setTimeout(() => setCopiedBody(false), 1800);
   };
 
   return (
@@ -92,36 +107,46 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
         </div>
 
         {status === 'sent' ? (
-          <div className="py-8 text-center space-y-3">
+          <div className="py-7 text-center space-y-3">
             <div className="w-10 h-10 rounded-full bg-[#2F6B2D]/12 text-[#2F6B2D] flex items-center justify-center mx-auto">
               <Check className="w-5 h-5" />
             </div>
             <p className="font-display text-lg font-semibold text-[#172114]">
-              Message ready for {name}
+              Email draft opened for {name}
             </p>
             <p className="text-sm text-[#354430]">
-              Reach me directly at{' '}
+              If your mail client did not open automatically, copy the note or email{' '}
               <a
-                href={`mailto:${PROFILE.email}`}
+                href={mailtoHref}
                 className="text-[#2F6B2D] hover:underline font-medium"
               >
                 {PROFILE.email}
-              </a>{' '}
-              or <span className="font-mono tabular-nums">{PROFILE.phone}</span>.
+              </a>
+              .
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setStatus('idle');
-                setName('');
-                setEmail('');
-                setMessage('');
-                onClose();
-              }}
-              className="mt-2 px-4 py-2 text-sm font-medium text-white bg-[#172114] rounded-xl hover:bg-[#2F6B2D] transition-colors"
-            >
-              Done
-            </button>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyMessage}
+                className="inline-flex items-center gap-1.5 px-4 min-h-[40px] text-xs sm:text-sm font-medium text-[#172114] bg-[#EFF5EA] border border-[#D4E1CC] rounded-xl hover:bg-[#E2EDD9] transition-colors"
+              >
+                {copiedBody ? <Check className="w-3.5 h-3.5 text-[#2F6B2D]" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedBody ? 'Copied' : 'Copy Message'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStatus('idle');
+                  setName('');
+                  setEmail('');
+                  setMessage('');
+                  onClose();
+                }}
+                className="px-4 min-h-[40px] text-xs sm:text-sm font-medium text-white bg-[#172114] rounded-xl hover:bg-[#2F6B2D] transition-colors"
+              >
+                Done
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5" noValidate>

@@ -125,18 +125,20 @@ function getStreamZ(x: number): number {
 // Gentle rolling terrain outside the flat village clearing and stream corridor
 export function getTerrainHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
-  if (r <= 11.4) return 0;
+  const castleDist = Math.hypot(x + 0.5, z + 10.8);
+  if (r <= 11.4 || castleDist <= 2.4) return 0;
 
   const streamDist = Math.abs(z - getStreamZ(x));
   const streamFade = THREE.MathUtils.smoothstep(streamDist, 2.0, 4.8);
   const radialFade = THREE.MathUtils.smoothstep(r, 11.4, 24.0);
+  const castleFade = THREE.MathUtils.smoothstep(castleDist, 2.4, 4.4);
 
   const undulation =
     Math.sin(x * 0.22 + 0.6) * Math.cos(z * 0.24 - 0.4) * 0.65 +
     Math.sin(x * 0.43 - z * 0.31) * 0.28 +
     0.45;
 
-  return Math.max(0, undulation * radialFade * streamFade);
+  return Math.max(0, undulation * radialFade * streamFade * castleFade);
 }
 
 // ---------- HERO ARCHITECTURE BUILDERS ----------
@@ -463,6 +465,94 @@ function buildWatermill(
   return { group: g, wheel };
 }
 
+function buildCastle(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+
+  // Raised stone citadel foundation
+  const plinth = trackGeo(new THREE.BoxGeometry(3.4, 0.38, 2.85), d);
+  addPart(g, plinth, mats.darkStone, [0, 0.15, 0]);
+
+  // Curtain courtyard walls
+  const frontWallLeft = trackGeo(new THREE.BoxGeometry(1.05, 1.55, 0.32), d);
+  addPart(g, frontWallLeft, mats.cobbleStone, [-1.02, 1.05, 1.15]);
+  addPart(g, frontWallLeft, mats.cobbleStone, [1.02, 1.05, 1.15]);
+
+  const backWall = trackGeo(new THREE.BoxGeometry(3.0, 1.65, 0.32), d);
+  addPart(g, backWall, mats.cobbleStone, [0, 1.1, -1.15]);
+
+  const sideWall = trackGeo(new THREE.BoxGeometry(0.32, 1.55, 2.3), d);
+  addPart(g, sideWall, mats.cobbleStone, [-1.42, 1.05, 0]);
+  addPart(g, sideWall, mats.cobbleStone, [1.42, 1.05, 0]);
+
+  // Crenellated merlons along front, side & rear walls
+  const merlonGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.24, 0.24), d);
+  for (const mx of [-1.05, -0.65, 0.65, 1.05]) {
+    addPart(g, merlonGeo, mats.darkStone, [mx, 1.94, 1.15]);
+  }
+  for (const mx of [-1.05, -0.55, 0, 0.55, 1.05]) {
+    addPart(g, merlonGeo, mats.darkStone, [mx, 2.02, -1.15]);
+  }
+  for (const mz of [-0.65, 0, 0.65]) {
+    addPart(g, merlonGeo, mats.darkStone, [-1.42, 1.94, mz]);
+    addPart(g, merlonGeo, mats.darkStone, [1.42, 1.94, mz]);
+  }
+
+  // Four corner round bastion turrets with conical slate roofs
+  const turretBodyGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.48, 2.35, 10), d);
+  const turretRimGeo = trackGeo(new THREE.CylinderGeometry(0.49, 0.45, 0.22, 10), d);
+  const turretRoofGeo = trackGeo(new THREE.ConeGeometry(0.58, 0.95, 10), d);
+  const corners: [number, number][] = [
+    [-1.44, 1.16],
+    [1.44, 1.16],
+    [-1.44, -1.16],
+    [1.44, -1.16],
+  ];
+  for (const [cx, cz] of corners) {
+    addPart(g, turretBodyGeo, mats.cobbleStone, [cx, 1.45, cz]);
+    addPart(g, turretRimGeo, mats.darkStone, [cx, 2.66, cz]);
+    addPart(g, turretRoofGeo, mats.slateRoof, [cx, 3.22, cz]);
+  }
+
+  // Grand central Keep tower rising above the castle walls
+  const keepBody = trackGeo(new THREE.BoxGeometry(1.48, 2.75, 1.38), d);
+  addPart(g, keepBody, mats.plasterWall, [0, 1.65, -0.18]);
+
+  const keepTrim = trackGeo(new THREE.BoxGeometry(1.62, 0.2, 1.52), d);
+  addPart(g, keepTrim, mats.darkStone, [0, 3.05, -0.18]);
+
+  const keepRoof = trackGeo(new THREE.ConeGeometry(1.18, 1.38, 4), d);
+  addPart(g, keepRoof, mats.terracottaRoof, [0, 3.82, -0.18], [0, Math.PI / 4, 0]);
+
+  // Royal spire & banner flag
+  const spirePole = trackGeo(new THREE.CylinderGeometry(0.03, 0.04, 0.65, 6), d);
+  addPart(g, spirePole, mats.brass, [0, 4.65, -0.18]);
+
+  const bannerFlag = trackGeo(new THREE.BoxGeometry(0.46, 0.22, 0.04), d);
+  addPart(g, bannerFlag, mats.terracottaRoof, [0.24, 4.78, -0.18]);
+
+  // Gatehouse arch, timber double doors & drawbridge ramp (+Z front)
+  const gateTower = trackGeo(new THREE.BoxGeometry(1.06, 2.05, 0.56), d);
+  addPart(g, gateTower, mats.darkStone, [0, 1.32, 1.16]);
+
+  const gateDoor = trackGeo(new THREE.BoxGeometry(0.68, 1.02, 0.14), d);
+  addPart(g, gateDoor, mats.timberDark, [0, 0.84, 1.42]);
+
+  const gateBridge = trackGeo(new THREE.BoxGeometry(0.84, 0.1, 0.68), d);
+  addPart(g, gateBridge, mats.timberWarm, [0, 0.22, 1.68], [0.14, 0, 0]);
+
+  // Glowing keep & gatehouse windows
+  const winGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.44, 0.14), d);
+  addPart(g, winGeo, mats.windowGlow, [-0.36, 2.45, 0.5]);
+  addPart(g, winGeo, mats.windowGlow, [0.36, 2.45, 0.5]);
+  addPart(g, winGeo, mats.windowGlow, [0, 1.78, 1.42]);
+
+  const lanternGeo = trackGeo(new THREE.OctahedronGeometry(0.09, 0), d);
+  addPart(g, lanternGeo, mats.windowGlow, [-0.52, 1.15, 1.48]);
+  addPart(g, lanternGeo, mats.windowGlow, [0.52, 1.15, 1.48]);
+
+  return g;
+}
+
 function buildHutByArchitecture(
   arch: HutArchitecture,
   mats: VillageMaterials,
@@ -491,6 +581,8 @@ function buildHutByArchitecture(
       const { group, wheel } = buildWatermill(mats, d);
       return { group, waterwheel: wheel };
     }
+    case 'castle':
+      return { group: buildCastle(mats, d) };
   }
 }
 
@@ -1375,8 +1467,9 @@ function isClearOfVillage(
   if (Math.hypot(x - -3.55, z - 0.15) < 2.65) return false;
 
   for (const stop of VILLAGE_STOPS) {
+    const pad = stop.architecture === 'castle' ? Math.max(hutPad, 3.65) : hutPad;
     const dHut = Math.hypot(x - stop.position[0], z - stop.position[1]);
-    if (dHut < hutPad) return false;
+    if (dHut < pad) return false;
     const dDoor = Math.hypot(x - stop.doorPosition[0], z - stop.doorPosition[1]);
     if (dDoor < 1.55) return false;
   }

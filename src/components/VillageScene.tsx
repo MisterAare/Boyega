@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -22,16 +22,16 @@ interface VillageSceneProps {
   onControlsReady: (handle: SceneControlsHandle) => void;
 }
 
-const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 17.5, 20.5);
-const DEFAULT_TARGET = new THREE.Vector3(0, 0.4, 0.5);
+const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 21.8, 23.5);
+const DEFAULT_TARGET = new THREE.Vector3(0, 0.4, -0.2);
 
 function getResponsiveCamScale(w: number, h: number): number {
   const aspect = w / Math.max(1, h);
   if (w < 640) {
-    return aspect < 0.65 ? 1.56 : 1.38;
+    return aspect < 0.65 ? 1.52 : 1.32;
   }
   if (w < 1024) {
-    return aspect < 0.9 ? 1.28 : 1.15;
+    return aspect < 0.9 ? 1.24 : 1.12;
   }
   return 1.0;
 }
@@ -63,6 +63,7 @@ export function VillageScene({
 }: VillageSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [contextLost, setContextLost] = useState(false);
 
   const callbacksRef = useRef({ onSelectStop, onArriveStop, onControlsReady });
   callbacksRef.current = { onSelectStop, onArriveStop, onControlsReady };
@@ -76,6 +77,10 @@ export function VillageScene({
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let isSoftwareGl = false;
     try {
@@ -96,10 +101,16 @@ export function VillageScene({
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setContextLost(true);
+      return;
+    }
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -125,7 +136,7 @@ export function VillageScene({
     scene.environment = envRT.texture;
     scene.environmentIntensity = 0.55;
 
-    const camera = new THREE.PerspectiveCamera(35, width / height, 0.5, 115);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 120);
     const initialScale = getResponsiveCamScale(width, height);
     camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(initialScale);
 
@@ -233,9 +244,14 @@ export function VillageScene({
     const frameStopCamera = (stop: VillageStop) => {
       const vw = container.clientWidth || window.innerWidth;
       if (vw < 640) {
-        _camDesiredTarget.set(stop.position[0] * 0.55, 0.4, stop.position[1] * 0.55 + 2.6);
+        // Keep selected hut/castle clearly in upper half above mobile bottom sheet
+        _camDesiredTarget.set(stop.position[0] * 0.58, 0.4, stop.position[1] * 0.58 + 3.1);
+      } else if (vw < 1024) {
+        // Tablet: clear horizontal shift away from side drawer
+        _camDesiredTarget.set(stop.position[0] * 0.5 + 2.45, 0.4, stop.position[1] * 0.5);
       } else {
-        _camDesiredTarget.set(stop.position[0] * 0.48 + 2.2, 0.4, stop.position[1] * 0.48);
+        // Desktop: generous clear framing left of drawer
+        _camDesiredTarget.set(stop.position[0] * 0.48 + 3.2, 0.4, stop.position[1] * 0.48);
       }
       cameraAutoGlide = true;
     };
@@ -376,9 +392,19 @@ export function VillageScene({
       }
     };
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+    };
+
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
     const ro = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -411,7 +437,8 @@ export function VillageScene({
       const streamZ = 11.1 - Math.max(0, x + 2) * 0.36;
       if (Math.abs(z - streamZ) < 1.8) return false;
       for (const s of VILLAGE_STOPS) {
-        if (Math.hypot(x - s.position[0], z - s.position[1]) < 2.25) return false;
+        const minDist = s.architecture === 'castle' ? 3.45 : 2.25;
+        if (Math.hypot(x - s.position[0], z - s.position[1]) < minDist) return false;
       }
       return true;
     };
@@ -441,15 +468,16 @@ export function VillageScene({
       controls.update();
 
       // 3. Ambient village & nature animations
-      mats.windTime.value = elapsed;
+      const ambientRate = prefersReducedMotion ? 0.25 : 1.0;
+      mats.windTime.value = elapsed * ambientRate;
       if (world.windmillBlades) {
-        world.windmillBlades.rotation.z -= dt * 0.9;
+        world.windmillBlades.rotation.z -= dt * 0.9 * ambientRate;
       }
       if (world.waterwheel) {
-        world.waterwheel.rotation.x += dt * 1.15;
+        world.waterwheel.rotation.x += dt * 1.15 * ambientRate;
       }
       if (mats.water.map) {
-        mats.water.map.offset.x = (elapsed * 0.14) % 1;
+        mats.water.map.offset.x = (elapsed * 0.14 * ambientRate) % 1;
       }
 
       // Campfire & stew flicker
@@ -476,7 +504,8 @@ export function VillageScene({
         if (st) {
           world.selectionRing.visible = true;
           world.selectionRing.position.set(st.position[0], 0.045, st.position[1]);
-          const pulse = 1 + Math.sin(elapsed * 3.5) * 0.045;
+          const baseScale = st.architecture === 'castle' ? 1.48 : 1;
+          const pulse = (1 + Math.sin(elapsed * 3.5) * 0.045) * baseScale;
           world.selectionRing.scale.set(pulse, pulse, 1);
         }
       } else {
@@ -735,6 +764,7 @@ export function VillageScene({
       // 9. Project hut labels onto DOM buttons without React re-renders
       const viewW = renderer.domElement.clientWidth || width;
       const viewH = renderer.domElement.clientHeight || height;
+      const topSafeY = viewW < 640 ? 64 : 72;
       for (const stop of VILLAGE_STOPS) {
         const el = labelElsRef.current[stop.id];
         if (!el) continue;
@@ -748,8 +778,21 @@ export function VillageScene({
           continue;
         }
 
-        const sx = (_proj.x * 0.5 + 0.5) * viewW;
-        const sy = (-_proj.y * 0.5 + 0.5) * viewH;
+        const rawSx = (_proj.x * 0.5 + 0.5) * viewW;
+        const rawSy = (-_proj.y * 0.5 + 0.5) * viewH;
+
+        const outOfView =
+          rawSx < 18 || rawSx > viewW - 18 || rawSy < 36 || rawSy > viewH - 12;
+
+        if (outOfView) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          continue;
+        }
+
+        // Gently keep pins below top navbar edge if near header
+        const sy = Math.max(topSafeY, rawSy);
+        const sx = THREE.MathUtils.clamp(rawSx, 44, viewW - 44);
 
         el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
         el.style.opacity = '1';
@@ -770,6 +813,8 @@ export function VillageScene({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
       for (const g of world.disposables) g.dispose();
       for (const t of mats.textures) t.dispose();
@@ -788,6 +833,19 @@ export function VillageScene({
       {/* Isolated WebGL canvas container */}
       <div ref={mountRef} className="w-full h-full" />
 
+      {contextLost && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center p-6 bg-[#6F9E2E]">
+          <div className="max-w-sm rounded-2xl bg-[#FAFDF8] border border-[#D8E2D0] p-5 text-center shadow-lg">
+            <p className="font-display text-base font-semibold text-[#172114]">
+              3D Village Viewport Paused
+            </p>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#354430]">
+              Use the top Huts menu to explore every section of the portfolio.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* World-projected floating hut labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {VILLAGE_STOPS.map((stop) => {
@@ -803,14 +861,14 @@ export function VillageScene({
               onClick={() => callbacksRef.current.onSelectStop(stop.id)}
               aria-label={`Ride to ${stop.title}`}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-full pl-1 pr-2 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[10px] sm:text-[11px] md:text-xs font-medium shadow-md border transition-colors whitespace-nowrap ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-full pl-1 pr-2.5 py-1 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[11px] sm:text-xs font-medium shadow-md border transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
                 isActive || isRidingHere
                   ? 'bg-[#172114] text-white border-[#172114] shadow-lg'
                   : 'bg-white/95 text-[#172114] border-[#DCE5D5] hover:bg-[#FAFDF8] hover:border-[#3F7D34]'
               }`}
             >
               <span
-                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full inline-flex items-center justify-center font-mono text-[9px] sm:text-[10px] font-semibold ${
+                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full inline-flex items-center justify-center font-mono text-[9px] sm:text-[10px] font-semibold tabular-nums ${
                   isActive || isRidingHere
                     ? 'bg-[#63A346] text-white'
                     : stop.isContactHub
