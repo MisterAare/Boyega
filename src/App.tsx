@@ -13,8 +13,8 @@ import {
   Pause,
   Play,
   Plus,
+  Sparkles,
   Sun,
-  Sunset,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -535,7 +535,7 @@ export function App() {
                     { id: 'auto', label: 'Auto', Icon: Clock },
                     { id: 'day', label: 'Day', Icon: Sun },
                     { id: 'afternoon', label: 'Modern', Icon: Building2 },
-                    { id: 'evening', label: 'Evening', Icon: Sunset },
+                    { id: 'evening', label: 'Future', Icon: Sparkles },
                   ] as const
                 ).map(({ id, label, Icon }) => {
                   const isSelected = modePref === id;

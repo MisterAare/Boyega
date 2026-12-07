@@ -24,71 +24,78 @@ function addPart(
 }
 
 // =========================================================================
-// AFTERNOON: MODERN CONTEMPORARY TOWN ARCHITECTURE
+// AFTERNOON: SUNLIT MODERN FINANCIAL DISTRICT (VALENPORT CITY SKYLINE)
+// (Curtain-wall glass towers, horizontal-striped skyscrapers & limestone fins)
 // =========================================================================
 
 function buildModernWell(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Circular marble/concrete plaza fountain
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.18, 1.24, 0.24, 24), d), mats.modernConcrete, [0, 0.12, 0]);
-  addPart(g, trackGeo(new THREE.CircleGeometry(1.02, 24), d), mats.water, [0, 0.25, 0], [-Math.PI / 2, 0, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.42, 0.5, 0.52, 16), d), mats.modernCharcoal, [0, 0.42, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.62, 0.56, 0.1, 16), d), mats.modernSteel, [0, 0.7, 0]);
-  // Sculptural bronze arch ribs over fountain
-  addPart(g, trackGeo(new THREE.TorusGeometry(0.74, 0.055, 8, 20, Math.PI), d), mats.modernCopper, [0, 0.85, 0]);
-  addPart(g, trackGeo(new THREE.TorusGeometry(0.74, 0.055, 8, 20, Math.PI), d), mats.modernCopper, [0, 0.85, 0], [0, Math.PI / 2, 0]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.14, 12, 12), d), mats.windowGlow, [0, 1.64, 0]);
+  // Circular limestone plaza fountain + sunlit glass & steel monument ring
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.26, 1.34, 0.22, 24), d), mats.modernConcrete, [0, 0.11, 0]);
+  addPart(g, trackGeo(new THREE.CircleGeometry(1.06, 24), d), mats.water, [0, 0.23, 0], [-Math.PI / 2, 0, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.38, 0.48, 0.56, 16), d), mats.modernCharcoal, [0, 0.42, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.64, 0.56, 0.1, 16), d), mats.modernSteel, [0, 0.72, 0]);
+  // Sculptural steel arches + crisp modern glass lantern crown
+  addPart(g, trackGeo(new THREE.TorusGeometry(0.74, 0.055, 8, 20, Math.PI), d), mats.modernSteel, [0, 0.86, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(0.74, 0.055, 8, 20, Math.PI), d), mats.modernSteel, [0, 0.86, 0], [0, Math.PI / 2, 0]);
+  addPart(g, trackGeo(new THREE.SphereGeometry(0.15, 12, 12), d), mats.modernGlass, [0, 1.68, 0]);
   return g;
 }
 
 function buildModernCottage(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Contemporary cantilevered concrete + cedar louver + glass villa
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.75, 0.22, 2.25), d), mats.modernCharcoal, [0, 0.11, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.4, 1.12, 1.85), d), mats.modernConcrete, [0, 0.78, 0]);
-  // Floor-to-ceiling storefront glass facade
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.75, 0.92, 0.12), d), mats.modernGlass, [-0.15, 0.76, 0.92]);
-  // Warm cedar entry frame
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.54, 0.98, 0.16), d), mats.modernWood, [0.82, 0.72, 0.91]);
-  // Cantilevered upper floor terrace box
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.68, 0.98, 1.98), d), mats.modernConcrete, [0.1, 1.84, -0.06]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.9, 0.62, 0.12), d), mats.modernGlass, [0.1, 1.84, 0.92]);
-  // Cedar sun louvers & sleek charcoal flat parapet
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.88, 0.14, 2.24), d), mats.modernCharcoal, [0.1, 2.38, -0.04]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.5, 0.45, 0.5), d), mats.modernSteel, [-0.85, 2.66, -0.5]);
+  // Limestone vertical-fin commercial office (inspired by right-side building in photo)
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.85, 0.22, 2.25), d), mats.modernConcrete, [0, 0.11, 0]);
+  // Ground-floor reflective storefront glazing + gold street-level accent fascia
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.5, 0.72, 1.85), d), mats.modernGlass, [0, 0.58, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.62, 0.12, 1.96), d), mats.modernGoldTrim, [0, 0.98, 0]);
+  // Upper curtain-wall core framed by rhythmic vertical limestone fins
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.42, 1.48, 1.78), d), mats.modernGlass, [0, 1.76, 0]);
+  const finGeo = trackGeo(new THREE.BoxGeometry(0.14, 1.56, 1.9), d);
+  for (const fx of [-1.05, -0.52, 0.0, 0.52, 1.05]) {
+    addPart(g, finGeo, mats.modernConcrete, [fx, 1.8, 0]);
+  }
+  // Yellow/gold corporate corner crest + clean charcoal parapet
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.32, 0.34, 0.12), d), mats.modernGoldTrim, [0.95, 2.18, 0.92]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.68, 0.14, 2.02), d), mats.modernCharcoal, [0, 2.6, 0]);
   return g;
 }
 
 function buildModernWatchtower(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Sleek cylindrical glass & brushed steel observatory tower
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.38, 1.48, 0.3, 18), d), mats.modernCharcoal, [0, 0.15, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.02, 1.1, 1.35, 16), d), mats.modernConcrete, [0, 0.95, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.06, 1.06, 1.35, 16), d), mats.modernGlass, [0, 2.32, 0]);
-  // Horizontal steel floor mullions
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.16, 1.16, 0.12, 16), d), mats.modernSteel, [0, 1.65, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.22, 1.16, 0.18, 16), d), mats.modernCharcoal, [0, 3.04, 0]);
-  // Crown glass dome & telemetry dish mast
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.86, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), d), mats.modernSteel, [0, 3.12, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.035, 0.05, 0.72, 8), d), mats.modernCopper, [0, 4.18, 0]);
-  // Glass entrance lobby
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.75, 0.92, 0.35), d), mats.modernGlass, [0, 0.62, 1.06]);
+  // Tall horizontal-striped charcoal & cream landmark skyscraper (center tower in reference photo)
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.55, 0.26, 2.4), d), mats.modernConcrete, [0, 0.13, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.15, 0.68, 1.98), d), mats.modernGlass, [0, 0.58, 0]);
+  // Slender horizontal-striped skyscraper shaft
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.78, 2.86, 1.62), d), mats.modernStriped, [0, 2.34, 0]);
+  // Crisp corner mullions
+  const colGeo = trackGeo(new THREE.BoxGeometry(0.14, 2.9, 0.14), d);
+  for (const [cx, cz] of [
+    [-0.84, -0.76],
+    [0.84, -0.76],
+    [-0.84, 0.76],
+    [0.84, 0.76],
+  ]) {
+    addPart(g, colGeo, mats.modernCharcoal, [cx, 2.36, cz]);
+  }
+  // Stepped dark slate mechanical penthouse crown
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.88, 0.22, 1.7), d), mats.modernCharcoal, [0, 3.88, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.25, 0.16, 1.15), d), mats.modernConcrete, [0, 4.06, 0]);
   return g;
 }
 
 function buildModernWorkshop(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Modern design studio with sawtooth clerestory skylights & cedar cladding
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.7, 0.24, 2.05), d), mats.modernCharcoal, [0, 0.12, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.5, 1.38, 1.82), d), mats.modernConcrete, [0, 0.92, 0]);
-  // Sawtooth roof modules
-  for (const sx of [-0.72, 0.1, 0.92]) {
-    addPart(g, trackGeo(new THREE.BoxGeometry(0.82, 0.45, 1.88), d), mats.modernCharcoal, [sx, 1.82, 0], [0, 0, -0.34]);
-    addPart(g, trackGeo(new THREE.BoxGeometry(0.08, 0.36, 1.76), d), mats.modernGlass, [sx + 0.36, 1.86, 0]);
-  }
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.35, 0.98, 0.12), d), mats.modernGlass, [0.4, 0.88, 0.91]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.68, 1.02, 0.18), d), mats.modernWood, [-0.7, 0.75, 0.9]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.15, 0.08, 0.68), d), mats.modernSteel, [-0.55, 1.34, 1.2]);
+  // Clean white podium + stepped curtain-wall glass office block (left foreground style)
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.8, 0.22, 2.15), d), mats.modernConcrete, [0, 0.11, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.55, 0.72, 1.9), d), mats.modernConcrete, [0, 0.58, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.2, 0.42, 1.94), d), mats.modernGlass, [0, 0.58, 0]);
+  // Asymmetric glass corporate wing + crisp white spandrel frames
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.35, 1.72, 1.68), d), mats.modernGlass, [-0.1, 1.82, -0.06]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.48, 0.12, 1.78), d), mats.modernConcrete, [-0.1, 1.48, -0.06]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.48, 0.12, 1.78), d), mats.modernConcrete, [-0.1, 2.18, -0.06]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.48, 0.14, 1.78), d), mats.modernCharcoal, [-0.1, 2.74, -0.06]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.92, 0.36, 0.85), d), mats.modernSteel, [0.55, 2.98, -0.2]);
   return g;
 }
 
@@ -97,23 +104,26 @@ function buildModernWindmill(
   d: THREE.BufferGeometry[],
 ): { group: THREE.Group; blades: THREE.Group } {
   const g = new THREE.Group();
-  // Sleek modern architectural eco-hub + white conical wind turbine tower
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.32, 1.46, 0.28, 18), d), mats.modernCharcoal, [0, 0.14, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.12, 1.24, 0.85, 16), d), mats.modernGlass, [0, 0.68, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.32, 0.64, 2.35, 16), d), mats.modernConcrete, [0, 2.25, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.72, 12), d), mats.modernSteel, [0, 3.45, 0.16], [Math.PI / 2, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.64, 0.82, 0.22), d), mats.modernWood, [0, 0.58, 1.16]);
+  // Tall blue curtain-wall glass corporate tower crowned with eco aero-turbine
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.55, 0.26, 2.35), d), mats.modernConcrete, [0, 0.13, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.05, 2.8, 1.85), d), mats.modernGlass, [0, 1.66, 0]);
+  // Horizontal limestone floor bands + lobby canopy
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.14, 0.12, 1.94), d), mats.modernConcrete, [0, 1.05, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.14, 0.12, 1.94), d), mats.modernConcrete, [0, 2.15, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.18, 0.18, 1.96), d), mats.modernSteel, [0, 3.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.1, 0.1, 0.65), d), mats.modernSteel, [0, 0.88, 1.1]);
+  // Rooftop nacelle mast
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.18, 0.24, 0.52, 12), d), mats.modernCharcoal, [0, 3.44, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.68, 12), d), mats.modernSteel, [0, 3.74, 0.1], [Math.PI / 2, 0, 0]);
 
   const blades = new THREE.Group();
-  blades.position.set(0, 3.45, 0.56);
-  const noseGeo = trackGeo(new THREE.ConeGeometry(0.22, 0.42, 12), d);
-  addPart(blades, noseGeo, mats.modernCopper, [0, 0, 0.12], [Math.PI / 2, 0, 0]);
-
-  const aeroBladeGeo = trackGeo(new THREE.BoxGeometry(0.14, 1.9, 0.045), d);
+  blades.position.set(0, 3.74, 0.48);
+  addPart(blades, trackGeo(new THREE.ConeGeometry(0.2, 0.38, 12), d), mats.modernGoldTrim, [0, 0, 0.1], [Math.PI / 2, 0, 0]);
+  const aeroBladeGeo = trackGeo(new THREE.BoxGeometry(0.13, 1.68, 0.045), d);
   for (let i = 0; i < 3; i++) {
     const arm = new THREE.Group();
     arm.rotation.z = (i * Math.PI * 2) / 3;
-    addPart(arm, aeroBladeGeo, mats.modernConcrete, [0, 0.96, 0], [0, 0.22, 0]);
+    addPart(arm, aeroBladeGeo, mats.modernConcrete, [0, 0.86, 0], [0, 0.22, 0]);
     blades.add(arm);
   }
   g.add(blades);
@@ -122,48 +132,46 @@ function buildModernWindmill(
 
 function buildModernLodge(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Contemporary glass commercial pavilion with cantilevered cedar canopy
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.78, 0.22, 2.15), d), mats.modernCharcoal, [0, 0.11, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.35, 1.05, 1.8), d), mats.modernGlass, [0, 0.74, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.74, 0.14, 2.18), d), mats.modernWood, [0, 1.32, 0.08]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.2, 0.98, 1.72), d), mats.modernConcrete, [0, 1.88, -0.05]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.88, 0.65, 0.12), d), mats.modernGlass, [0, 1.88, 0.84]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.58, 0.14, 1.98), d), mats.modernCharcoal, [0, 2.44, -0.04]);
-  // Vertical decorative bronze fins
-  const finGeo = trackGeo(new THREE.BoxGeometry(0.06, 1.0, 0.16), d);
-  for (const fx of [-0.9, -0.45, 0.45, 0.9]) {
-    addPart(g, finGeo, mats.modernCopper, [fx, 0.75, 0.95]);
-  }
+  // Ascott-inspired stepped twin blue curtain-wall glass commercial towers on clean podium
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.8, 0.24, 2.2), d), mats.modernConcrete, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 0.56, 1.9), d), mats.modernCharcoal, [0, 0.52, 0]);
+  // Primary tall curtain-wall slab + offset stepped glass wing
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.38, 2.45, 1.65), d), mats.modernGlass, [-0.52, 1.75, -0.05]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.18, 1.95, 1.52), d), mats.modernGlass, [0.64, 1.5, 0.08]);
+  // Crisp metallic parapet trims & subtle gold signage plate at crown
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.44, 0.14, 1.72), d), mats.modernSteel, [-0.52, 3.0, -0.05]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.45, 0.14, 0.08), d), mats.modernGoldTrim, [-0.52, 2.8, 0.8]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.24, 0.12, 1.58), d), mats.modernSteel, [0.64, 2.5, 0.08]);
   return g;
 }
 
 function buildModernStudyHall(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Modern university library atrium with limestone columns & glass dome skylight
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.3, 0.18, 0.56), d), mats.modernCharcoal, [0, 0.09, 1.15]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.74, 0.24, 2.02), d), mats.modernCharcoal, [0, 0.12, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.48, 1.52, 1.76), d), mats.modernConcrete, [0, 1.0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.85, 1.15, 0.12), d), mats.modernGlass, [0, 0.96, 0.89]);
-  // Architectural colonnade pillars
-  const colGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 1.56, 10), d);
-  for (const cx of [-1.05, -0.52, 0.52, 1.05]) {
-    addPart(g, colGeo, mats.modernSteel, [cx, 1.02, 0.98]);
+  // Downtown limestone & glass academic auditorium with sunlit stone colonnade
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.4, 0.18, 0.6), d), mats.modernConcrete, [0, 0.09, 1.15]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.84, 0.24, 2.1), d), mats.modernConcrete, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 1.62, 1.75), d), mats.modernGlass, [0, 1.05, 0]);
+  // Rhythmic limestone facade fins
+  const finGeo = trackGeo(new THREE.BoxGeometry(0.16, 1.72, 1.88), d);
+  for (const fx of [-1.06, -0.52, 0.52, 1.06]) {
+    addPart(g, finGeo, mats.modernConcrete, [fx, 1.08, 0.04]);
   }
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.78, 0.16, 2.08), d), mats.modernCharcoal, [0, 1.84, 0.04]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.74, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), d), mats.modernGlass, [0, 1.92, -0.05]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.8, 0.16, 2.08), d), mats.modernConcrete, [0, 1.96, 0.02]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.68, 0.85, 1.38), d), mats.modernGlass, [0, 2.46, -0.05]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.78, 0.12, 1.48), d), mats.modernCharcoal, [0, 2.94, -0.05]);
   return g;
 }
 
 function buildModernShireMound(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Modern eco-botanical glass pavilion dome nestled into trimmed green lawn berm
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.58, 1.72, 0.24, 22), d), mats.modernCharcoal, [0, 0.12, 0]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(1.38, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), d), mats.modernGlass, [0, 0.2, 0]);
-  // Brushed aluminum rib rings
-  addPart(g, trackGeo(new THREE.TorusGeometry(1.38, 0.045, 6, 22, Math.PI), d), mats.modernSteel, [0, 0.2, 0]);
-  addPart(g, trackGeo(new THREE.TorusGeometry(1.38, 0.045, 6, 22, Math.PI), d), mats.modernSteel, [0, 0.2, 0], [0, Math.PI / 2, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.95, 0.95, 0.52), d), mats.modernWood, [0, 0.65, 1.2]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.62, 0.78, 0.12), d), mats.windowGlow, [0, 0.58, 1.44]);
+  // Sunlit urban glass eco-conservatory podium nestled in trimmed plaza greenery
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.62, 1.74, 0.24, 22), d), mats.modernConcrete, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.42, 1.48, 0.36, 22), d), mats.bushFoliage, [0, 0.4, 0]);
+  addPart(g, trackGeo(new THREE.SphereGeometry(1.24, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), d), mats.modernGlass, [0, 0.52, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(1.24, 0.045, 6, 22, Math.PI), d), mats.modernSteel, [0, 0.52, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(1.24, 0.045, 6, 22, Math.PI), d), mats.modernSteel, [0, 0.52, 0], [0, Math.PI / 2, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.95, 0.82, 0.56), d), mats.modernConcrete, [0, 0.58, 1.18]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.65, 0.65, 0.12), d), mats.modernGlass, [0, 0.55, 1.44]);
   return g;
 }
 
@@ -172,22 +180,25 @@ function buildModernWatermill(
   d: THREE.BufferGeometry[],
 ): { group: THREE.Group; wheel: THREE.Group } {
   const g = new THREE.Group();
-  // Modern hydro-studio pavilion + steel turbine wheel
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 0.28, 1.9), d), mats.modernCharcoal, [0, 0.14, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.22, 1.32, 1.66), d), mats.modernConcrete, [0, 0.94, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.62, 0.95, 0.12), d), mats.modernGlass, [0, 0.92, 0.84]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.55, 0.14, 2.02), d), mats.modernWood, [0, 1.72, 0], [0.12, 0, 0]);
+  // Canal-side glass & limestone innovation studio + steel turbine wheel
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.5, 0.28, 1.95), d), mats.modernConcrete, [0, 0.14, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.22, 1.62, 1.66), d), mats.modernGlass, [0, 1.08, 0]);
+  // Limestone piers + gold waterfront trim
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.2, 1.72, 1.78), d), mats.modernConcrete, [-0.95, 1.1, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.2, 1.72, 1.78), d), mats.modernConcrete, [0.95, 1.1, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.38, 0.12, 1.82), d), mats.modernSteel, [0, 1.95, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.55, 0.65, 1.32), d), mats.modernStriped, [-0.15, 2.32, -0.05]);
 
   const wheel = new THREE.Group();
-  wheel.position.set(1.26, 0.88, 0);
+  wheel.position.set(1.28, 0.88, 0);
   const rimGeo = trackGeo(new THREE.TorusGeometry(0.7, 0.075, 8, 18), d);
   addPart(wheel, rimGeo, mats.modernSteel, [0, 0, 0], [0, Math.PI / 2, 0]);
   addPart(wheel, rimGeo, mats.modernSteel, [0.22, 0, 0], [0, Math.PI / 2, 0]);
-  addPart(wheel, trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 10), d), mats.modernCopper, [0.05, 0, 0], [0, 0, Math.PI / 2]);
+  addPart(wheel, trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 10), d), mats.modernPoleGreen, [0.05, 0, 0], [0, 0, Math.PI / 2]);
   const bladeGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.05, 0.24), d);
   for (let i = 0; i < 8; i++) {
     const angle = (i * Math.PI * 2) / 8;
-    addPart(wheel, bladeGeo, mats.modernCopper, [0.11, Math.sin(angle) * 0.68, Math.cos(angle) * 0.68], [-angle, 0, 0]);
+    addPart(wheel, bladeGeo, mats.modernGoldTrim, [0.11, Math.sin(angle) * 0.68, Math.cos(angle) * 0.68], [-angle, 0, 0]);
   }
   g.add(wheel);
   return { group: g, wheel };
@@ -195,254 +206,229 @@ function buildModernWatermill(
 
 function buildModernCastle(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Contemporary hillside architectural estate & cultural gallery manor
-  addPart(g, trackGeo(new THREE.BoxGeometry(3.6, 0.3, 3.0), d), mats.modernCharcoal, [0, 0.15, 0]);
-  // Reflecting pool deck on terrace front
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.2, 0.08, 0.72), d), mats.water, [0, 0.32, 1.1]);
-  // Left & Right modernist limestone + glass wings
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.15, 1.55, 2.2), d), mats.modernConcrete, [-1.05, 1.05, -0.15]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.15, 1.55, 2.2), d), mats.modernConcrete, [1.05, 1.05, -0.15]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.82, 1.15, 0.14), d), mats.modernGlass, [-1.05, 1.08, 0.94]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.82, 1.15, 0.14), d), mats.modernGlass, [1.05, 1.08, 0.94]);
-  // Grand central two-story glass pavilion core
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.72, 2.45, 1.68), d), mats.modernGlass, [0, 1.52, -0.2]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(3.72, 0.15, 2.42), d), mats.modernWood, [0, 1.88, -0.15]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.96, 0.16, 1.88), d), mats.modernCharcoal, [0, 2.82, -0.2]);
-  // Architectural rooftop pavilion crest
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.95, 0.65, 0.95), d), mats.modernConcrete, [0, 3.22, -0.2]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.035, 0.05, 0.95, 8), d), mats.modernCopper, [0, 3.95, -0.2]);
-  // Entry timber bridge & bronze lanterns
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.9, 0.12, 0.75), d), mats.modernWood, [0, 0.34, 1.22]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.11, 10, 10), d), mats.windowGlow, [-0.58, 0.62, 1.48]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.11, 10, 10), d), mats.windowGlow, [0.58, 0.62, 1.48]);
+  // Valenport Financial Skyline Twin-Tower Complex (blue curtain-wall tower + horizontal-striped tower + retail podium)
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.85, 0.28, 3.1), d), mats.modernConcrete, [0, 0.14, 0]);
+  // Street-level glass podium with gold signage rib
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.45, 0.72, 2.55), d), mats.modernGlass, [0, 0.64, -0.1]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.55, 0.12, 2.65), d), mats.modernConcrete, [0, 1.04, -0.1]);
+  // Left Flagship Horizontal-Striped Skyscraper
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.42, 3.25, 1.52), d), mats.modernStriped, [-0.88, 2.68, -0.22]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.5, 0.18, 1.6), d), mats.modernCharcoal, [-0.88, 4.38, -0.22]);
+  // Right Sleek Blue Curtain-Wall Corporate Tower
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.56, 2.72, 1.68), d), mats.modernGlass, [0.92, 2.42, -0.1]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.64, 0.16, 1.76), d), mats.modernSteel, [0.92, 3.84, -0.1]);
+  // Elevated glazed skybridge connecting both towers
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.95, 0.42, 0.68), d), mats.modernGlass, [0.02, 2.45, -0.15]);
+  // Rooftop antenna spire & plaza bollards
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.035, 0.05, 0.72, 8), d), mats.modernSteel, [-0.88, 4.82, -0.22]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.6, 0.08, 0.65), d), mats.modernConcrete, [0, 0.32, 1.24]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.9, 0.14, 0.1), d), mats.modernGoldTrim, [0.92, 3.65, 0.75]);
   return g;
 }
 
 // =========================================================================
-// EVENING: WARM LANTERN-LIT BRICK & LIMESTONE TOWN ARCHITECTURE
+// EVENING / FUTURE: TOKYO BRUTALIST-ZEN CANTILEVERED ARCHITECTURE
+// (Inspired by fluted dark basalt monoliths, warm amber glass & LED decks)
 // =========================================================================
 
-function buildEveningWell(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureWell(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Illuminated stone & bronze courtyard fountain plaza
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.22, 1.32, 0.24, 16), d), mats.eveningLimestone, [0, 0.12, 0]);
-  addPart(g, trackGeo(new THREE.CircleGeometry(1.04, 18), d), mats.water, [0, 0.25, 0], [-Math.PI / 2, 0, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.38, 0.48, 0.62, 12), d), mats.eveningBrick, [0, 0.48, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.58, 0.52, 0.12, 14), d), mats.eveningLimestone, [0, 0.82, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.08, 0.12, 0.72, 10), d), mats.castIron, [0, 1.2, 0]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.18, 12, 12), d), mats.windowGlow, [0, 1.66, 0]);
-  addPart(g, trackGeo(new THREE.ConeGeometry(0.24, 0.14, 10), d), mats.eveningSlate, [0, 1.84, 0]);
+  // Dark basalt reflecting basin with cantilevered halo canopy & warm champagne light ring
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.3, 1.42, 0.24, 24), d), mats.brutalistSlate, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(1.26, 0.035, 8, 28), d), mats.amberLedStrip, [0, 0.24, 0], [Math.PI / 2, 0, 0]);
+  addPart(g, trackGeo(new THREE.CircleGeometry(1.12, 24), d), mats.water, [0, 0.25, 0], [-Math.PI / 2, 0, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.24, 0.34, 1.35, 12), d), mats.flutedBasalt, [0, 0.85, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.3, 0.3, 0.28, 12), d), mats.amberGlass, [0, 1.15, 0]);
+  // Floating circular architectural roof disc with amber edge strip
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.95, 0.85, 0.12, 24), d), mats.brutalistSlate, [0, 1.72, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(0.94, 0.032, 8, 24), d), mats.amberLedStrip, [0, 1.66, 0], [Math.PI / 2, 0, 0]);
   return g;
 }
 
-function buildEveningCottage(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureCottage(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Cozy warm brick & limestone townhouse with dormer loft & glowing amber windows
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.68, 0.24, 2.15), d), mats.eveningLimestone, [0, 0.12, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.42, 1.35, 1.86), d), mats.eveningBrick, [0, 0.92, 0]);
-  // Corner limestone quoins & cornice
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.5, 0.12, 1.94), d), mats.eveningLimestone, [0, 1.64, 0]);
-  // Pitched slate roof
-  const roofHalf = trackGeo(new THREE.BoxGeometry(2.74, 0.14, 1.42), d);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.16, 0.52], [0.62, 0, 0]);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.16, -0.52], [-0.62, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.78, 0.12, 0.16), d), mats.eveningLimestone, [0, 2.62, 0]);
-  // Dormer window
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.68, 0.48, 0.52), d), mats.eveningLimestone, [0, 2.26, 0.68]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.46, 0.34, 0.12), d), mats.windowGlow, [0, 2.26, 0.92]);
-  // Door & glowing parlor windows
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.62, 0.98, 0.16), d), mats.timberDark, [-0.54, 0.72, 0.92]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.88, 0.1, 0.45), d), mats.eveningSlate, [-0.54, 1.28, 1.06], [0.18, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.56, 0.58, 0.14), d), mats.windowGlow, [0.56, 0.96, 0.93]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.36, 0.92, 0.36), d), mats.eveningBrick, [0.76, 2.52, -0.32]);
+  // Fluted basalt residence with cantilevered warm-LED sky-deck & recessed amber glass lounge
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.6, 0.26, 2.2), d), mats.brutalistSlate, [0, 0.13, 0]);
+  // Lower fluted monolith core
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.15, 0.92, 1.78), d), mats.flutedBasalt, [-0.15, 0.72, -0.08]);
+  // Recessed glowing amber glass gallery level
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.05, 0.56, 1.65), d), mats.amberGlass, [0, 1.44, 0]);
+  // Sweeping cantilevered terrace deck extending forward + right
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.95, 0.12, 2.55), d), mats.brutalistSlate, [0.22, 1.18, 0.28]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.97, 0.045, 2.57), d), mats.amberLedStrip, [0.22, 1.16, 0.28]);
+  // Upper fluted concrete tower block with carved architectural niche
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.24, 1.15, 1.75), d), mats.flutedBasalt, [-0.1, 2.3, -0.1]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.75, 0.78, 0.2), d), mats.brutalistSlate, [-0.1, 2.42, 0.72]);
+  // Bonsai planter accent on upper deck
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.18, 0.14, 0.16, 8), d), mats.brutalistSlate, [1.22, 1.32, 0.95]);
+  addPart(g, trackGeo(new THREE.DodecahedronGeometry(0.24, 0), d), mats.bushFoliage, [1.22, 1.54, 0.95]);
   return g;
 }
 
-function buildEveningWatchtower(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureWatchtower(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Warm brick & limestone town clock & bell spire
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.35, 0.35, 2.35), d), mats.eveningLimestone, [0, 0.175, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.9, 1.55, 1.9), d), mats.eveningBrick, [0, 1.12, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.04, 0.14, 2.04), d), mats.eveningLimestone, [0, 1.94, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.66, 1.15, 1.66), d), mats.eveningLimestone, [0, 2.58, 0]);
-  // Clock faces & glowing belfry lantern windows
-  const clockGeo = trackGeo(new THREE.CylinderGeometry(0.4, 0.4, 0.1, 16), d);
-  addPart(g, clockGeo, mats.sailCanvas, [0, 2.6, 0.84], [Math.PI / 2, 0, 0]);
-  addPart(g, clockGeo, mats.sailCanvas, [0.84, 2.6, 0], [0, 0, Math.PI / 2]);
-  addPart(g, clockGeo, mats.sailCanvas, [-0.84, 2.6, 0], [0, 0, Math.PI / 2]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.56, 0.92, 0.18), d), mats.timberDark, [0, 0.78, 0.94]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.38, 0.56, 0.16), d), mats.windowGlow, [0, 1.4, 0.94]);
-  // Slate spire roof & finial
-  addPart(g, trackGeo(new THREE.ConeGeometry(1.36, 1.38, 4), d), mats.eveningSlate, [0, 3.84, 0], [0, Math.PI / 4, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.035, 0.05, 0.52, 8), d), mats.brass, [0, 4.66, 0]);
+  // Tall fluted basalt observatory spire with arched sky-recess & twin cantilevered landing wings
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.4, 0.34, 2.4), d), mats.brutalistSlate, [0, 0.17, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.88, 1.2, 1.88), d), mats.flutedBasalt, [0, 0.94, 0]);
+  // Mid-level recessed glowing amber glass observation lounge
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.72, 0.62, 1.72), d), mats.amberGlass, [0, 1.84, 0]);
+  // Cantilevered horizon deck with crisp amber LED edge
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.95, 0.12, 2.45), d), mats.brutalistSlate, [0, 1.54, 0.32]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.97, 0.045, 2.47), d), mats.amberLedStrip, [0, 1.52, 0.32]);
+  // Soaring fluted upper monolith with vertical oval recess
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.92, 1.95, 1.78), d), mats.flutedBasalt, [0, 3.12, -0.05]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 1.25, 14), d), mats.brutalistSlate, [0, 3.38, 0.72]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.03, 0.045, 0.68, 8), d), mats.aerocraftHull, [0, 4.44, -0.05]);
   return g;
 }
 
-function buildEveningWorkshop(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureWorkshop(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Red-brick creative guildhouse with pitched slate roof & warm lit shopfront
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.7, 0.25, 2.05), d), mats.eveningLimestone, [0, 0.125, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 1.38, 1.82), d), mats.eveningBrick, [0, 0.94, 0]);
-  const roofHalf = trackGeo(new THREE.BoxGeometry(2.76, 0.14, 1.38), d);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.04, 0.48], [0.62, 0, 0]);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.04, -0.48], [-0.62, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.8, 0.12, 0.16), d), mats.eveningLimestone, [0, 2.48, 0]);
-  // Lit shopfront bay & timber awning
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.18, 0.88, 0.14), d), mats.windowGlow, [0.46, 0.92, 0.91]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.62, 0.98, 0.16), d), mats.timberDark, [-0.66, 0.74, 0.91]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.38, 0.09, 0.58), d), mats.timberWarm, [0, 1.4, 1.15], [0.22, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.36, 0.88, 0.36), d), mats.eveningLimestone, [-0.82, 2.42, -0.35]);
+  // Layered brutalist-zen R&D atelier with warm amber clerestory & hovering deck
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.75, 0.24, 2.15), d), mats.brutalistSlate, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.4, 0.85, 1.78), d), mats.flutedBasalt, [0, 0.66, -0.06]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.26, 0.56, 1.68), d), mats.amberGlass, [0, 1.35, 0]);
+  // Cantilevered aerodynamic roof canopy with amber light band
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.95, 0.14, 2.35), d), mats.brutalistSlate, [0.14, 1.7, 0.18]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.97, 0.045, 2.37), d), mats.amberLedStrip, [0.14, 1.68, 0.18]);
+  // Upper fluted studio block
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.75, 0.88, 1.45), d), mats.flutedBasalt, [-0.28, 2.2, -0.14]);
   return g;
 }
 
-function buildEveningWindmill(
+function buildFutureWindmill(
   mats: VillageMaterials,
   d: THREE.BufferGeometry[],
 ): { group: THREE.Group; blades: THREE.Group } {
   const g = new THREE.Group();
-  // Brick & limestone heritage windmill tower with warm lit windows
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.18, 1.44, 1.25, 12), d), mats.eveningLimestone, [0, 0.625, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.88, 1.15, 1.8, 12), d), mats.eveningBrick, [0, 2.15, 0]);
-  addPart(g, trackGeo(new THREE.ConeGeometry(1.12, 1.1, 12), d), mats.eveningSlate, [0, 3.55, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.56, 0.92, 0.24), d), mats.timberDark, [0, 0.5, 1.28]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.36, 0.44, 0.2), d), mats.windowGlow, [0, 1.9, 1.0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.55, 8), d), mats.castIron, [0, 2.7, 0.96], [Math.PI / 2, 0, 0]);
+  // Fluted basalt eco-power monolith with glowing amber sky-atrium & sleek titanium aero rotor
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.26, 1.44, 0.3, 18), d), mats.brutalistSlate, [0, 0.15, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.08, 1.18, 0.72, 16), d), mats.amberGlass, [0, 0.64, 0]);
+  // Cantilevered deck ring
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.44, 1.44, 0.12, 20), d), mats.brutalistSlate, [0, 1.04, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(1.44, 0.032, 8, 24), d), mats.amberLedStrip, [0, 1.02, 0], [Math.PI / 2, 0, 0]);
+  // Tapered fluted basalt tower
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.62, 0.96, 2.35, 16), d), mats.flutedBasalt, [0, 2.26, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.78, 12), d), mats.aerocraftHull, [0, 3.48, 0.14], [Math.PI / 2, 0, 0]);
 
   const blades = new THREE.Group();
-  blades.position.set(0, 2.7, 1.2);
-  const sparGeo = trackGeo(new THREE.BoxGeometry(0.11, 1.75, 0.08), d);
-  const canvasGeo = trackGeo(new THREE.BoxGeometry(0.46, 1.28, 0.03), d);
-  for (let i = 0; i < 4; i++) {
+  blades.position.set(0, 3.48, 0.56);
+  addPart(blades, trackGeo(new THREE.ConeGeometry(0.24, 0.48, 12), d), mats.aerocraftCanopy, [0, 0, 0.12], [Math.PI / 2, 0, 0]);
+  const bladeGeo = trackGeo(new THREE.BoxGeometry(0.15, 1.95, 0.045), d);
+  const tipGlowGeo = trackGeo(new THREE.BoxGeometry(0.15, 0.18, 0.05), d);
+  for (let i = 0; i < 3; i++) {
     const arm = new THREE.Group();
-    arm.rotation.z = (i * Math.PI) / 2 + 0.35;
-    addPart(arm, sparGeo, mats.timberDark, [0, 0.88, 0]);
-    addPart(arm, canvasGeo, mats.sailCanvas, [0.24, 1.05, 0.02]);
+    arm.rotation.z = (i * Math.PI * 2) / 3;
+    addPart(arm, bladeGeo, mats.aerocraftHull, [0, 0.98, 0], [0, 0.2, 0]);
+    addPart(arm, tipGlowGeo, mats.amberLedStrip, [0, 1.9, 0], [0, 0.2, 0]);
     blades.add(arm);
   }
   g.add(blades);
   return { group: g, blades };
 }
 
-function buildEveningLodge(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureLodge(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Evening brick-and-timber veranda townhouse with glowing upper balcony windows
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.65, 0.95, 1.98), d), mats.eveningLimestone, [0, 0.475, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.62, 1.08, 2.08), d), mats.eveningBrick, [0, 1.48, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.74, 0.14, 2.2), d), mats.timberDark, [0, 0.98, 0]);
-  const roofHalf = trackGeo(new THREE.BoxGeometry(2.94, 0.14, 1.56), d);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.52, 0.56], [0.64, 0, 0]);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.52, -0.56], [-0.64, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.98, 0.14, 0.16), d), mats.eveningLimestone, [0, 2.98, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.6, 0.9, 0.15), d), mats.timberDark, [0, 0.45, 0.99]);
-  for (const wx of [-0.68, 0, 0.68]) {
-    addPart(g, trackGeo(new THREE.BoxGeometry(0.42, 0.48, 0.14), d), mats.windowGlow, [wx, 1.52, 1.05]);
+  // Cantilevered twin-slab executive pavilion with recessed amber glass levels
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.7, 0.24, 2.15), d), mats.brutalistSlate, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.25, 0.72, 1.75), d), mats.amberGlass, [0, 0.6, 0]);
+  // Mid cantilevered wing with champagne-amber perimeter ribbon
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.05, 0.14, 2.42), d), mats.brutalistSlate, [0.1, 1.02, 0.16]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.07, 0.045, 2.44), d), mats.amberLedStrip, [0.1, 1.0, 0.16]);
+  // Upper fluted monolith wing
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 1.15, 1.82), d), mats.flutedBasalt, [-0.08, 1.66, -0.08]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.1, 0.42, 1.56), d), mats.amberGlass, [-0.08, 2.42, -0.08]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.65, 0.14, 2.02), d), mats.brutalistSlate, [-0.08, 2.7, -0.04]);
+  return g;
+}
+
+function buildFutureStudyHall(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+  // Brutalist-zen circular sanctuary academy with fluted drum & warm amber colonnade
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.5, 1.62, 0.24, 20), d), mats.brutalistSlate, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.22, 1.28, 0.85, 20), d), mats.amberGlass, [0, 0.66, 0]);
+  const pillarGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.92, 0.22), d);
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    addPart(g, pillarGeo, mats.flutedBasalt, [Math.cos(ang) * 1.26, 0.68, Math.sin(ang) * 1.26], [0, -ang, 0]);
   }
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.38, 1.15, 0.38), d), mats.eveningBrick, [0.9, 2.75, -0.45]);
+  // Floating ring slab + upper fluted cylinder
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.58, 1.58, 0.14, 22), d), mats.brutalistSlate, [0, 1.16, 0]);
+  addPart(g, trackGeo(new THREE.TorusGeometry(1.58, 0.032, 8, 24), d), mats.amberLedStrip, [0, 1.14, 0], [Math.PI / 2, 0, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.12, 1.16, 1.28, 20), d), mats.flutedBasalt, [0, 1.86, 0]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 0.24, 16), d), mats.amberGlass, [0, 2.6, 0]);
   return g;
 }
 
-function buildEveningStudyHall(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureShireMound(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Classical limestone & slate library atrium with glowing arched windows & lantern cupola
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.28, 0.2, 0.56), d), mats.eveningLimestone, [0, 0.1, 1.12]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.66, 0.3, 1.96), d), mats.eveningSlate, [0, 0.15, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.44, 1.44, 1.74), d), mats.eveningLimestone, [0, 1.02, 0]);
-  const colGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.095, 1.44, 10), d);
-  for (const cx of [-0.96, -0.46, 0.46, 0.96]) {
-    addPart(g, colGeo, mats.eveningLimestone, [cx, 1.02, 0.94]);
-  }
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.6, 0.96, 0.14), d), mats.timberDark, [0, 0.72, 0.88]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.34, 0.68, 0.14), d), mats.windowGlow, [-0.7, 1.08, 0.88]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.34, 0.68, 0.14), d), mats.windowGlow, [0.7, 1.08, 0.88]);
-  const roofHalf = trackGeo(new THREE.BoxGeometry(2.74, 0.14, 1.38), d);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.18, 0.48], [0.6, 0, 0]);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.18, -0.48], [-0.6, 0, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.34, 0.38, 0.46, 8), d), mats.windowGlow, [0, 2.68, 0]);
-  addPart(g, trackGeo(new THREE.ConeGeometry(0.46, 0.46, 8), d), mats.eveningSlate, [0, 3.08, 0]);
+  // Living green cliffside garden berm fused with cantilevered dark basalt sky-pod
+  addPart(g, trackGeo(new THREE.SphereGeometry(1.52, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), d), mats.mossRoof, [0, -0.04, 0], [0, 0, 0], [1.14, 0.86, 1.02]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.1, 0.16, 1.68), d), mats.brutalistSlate, [0, 0.86, 0.35]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.12, 0.045, 1.7), d), mats.amberLedStrip, [0, 0.84, 0.35]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.55, 0.68, 1.25), d), mats.amberGlass, [0, 1.26, 0.22]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.85, 0.45, 1.48), d), mats.flutedBasalt, [0, 1.8, 0.14]);
   return g;
 }
 
-function buildEveningShireMound(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
-  const g = new THREE.Group();
-  // Illuminated stone & moss garden conservatory cottage
-  addPart(g, trackGeo(new THREE.SphereGeometry(1.55, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), d), mats.mossRoof, [0, -0.05, 0], [0, 0, 0], [1.1, 0.92, 1.0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(1.22, 1.32, 1.05, 14, 1, false, -0.9, 1.8), d), mats.eveningLimestone, [0, 0.5, 0.16]);
-  addPart(g, trackGeo(new THREE.TorusGeometry(0.48, 0.11, 8, 16), d), mats.timberDark, [0, 0.58, 1.3]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.44, 0.44, 0.1, 16), d), mats.timberWarm, [0, 0.58, 1.28], [Math.PI / 2, 0, 0]);
-  const porthole = trackGeo(new THREE.CylinderGeometry(0.2, 0.2, 0.12, 12), d);
-  addPart(g, porthole, mats.windowGlow, [0.75, 0.72, 1.1], [Math.PI / 2, 0, 0.45]);
-  addPart(g, porthole, mats.windowGlow, [-0.75, 0.72, 1.1], [Math.PI / 2, 0, -0.45]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.16, 0.22, 0.72, 8), d), mats.eveningBrick, [0.35, 1.55, -0.2], [0, 0, -0.08]);
-  return g;
-}
-
-function buildEveningWatermill(
+function buildFutureWatermill(
   mats: VillageMaterials,
   d: THREE.BufferGeometry[],
 ): { group: THREE.Group; wheel: THREE.Group } {
   const g = new THREE.Group();
-  // Warm brick & slate riverside watermill with glowing lantern windows
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.38, 0.36, 1.86), d), mats.eveningLimestone, [0, 0.18, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.2, 1.35, 1.68), d), mats.eveningBrick, [0, 1.04, 0]);
-  const roofHalf = trackGeo(new THREE.BoxGeometry(2.5, 0.14, 1.34), d);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.16, 0.46], [0.64, 0, 0]);
-  addPart(g, roofHalf, mats.eveningSlate, [0, 2.16, -0.46], [-0.64, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.55, 0.92, 0.15), d), mats.timberDark, [-0.32, 0.72, 0.85]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.44, 0.46, 0.14), d), mats.windowGlow, [0.55, 1.12, 0.85]);
+  // Cantilevered hydro-pavilion projecting over riverbank with warm under-deck glow
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 0.24, 1.92), d), mats.brutalistSlate, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.08, 0.72, 1.56), d), mats.amberGlass, [0, 0.6, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.68, 0.14, 2.08), d), mats.brutalistSlate, [0, 1.02, 0.12]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.7, 0.045, 2.1), d), mats.amberLedStrip, [0, 1.0, 0.12]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.18, 0.86, 1.62), d), mats.flutedBasalt, [-0.08, 1.52, -0.08]);
 
   const wheel = new THREE.Group();
-  wheel.position.set(1.25, 0.88, 0);
-  const rimGeo = trackGeo(new THREE.TorusGeometry(0.7, 0.08, 8, 16), d);
-  addPart(wheel, rimGeo, mats.castIron, [0, 0, 0], [0, Math.PI / 2, 0]);
-  addPart(wheel, rimGeo, mats.castIron, [0.22, 0, 0], [0, Math.PI / 2, 0]);
-  addPart(wheel, trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.65, 8), d), mats.modernCopper, [0.05, 0, 0], [0, 0, Math.PI / 2]);
-  const paddleGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.06, 0.24), d);
+  wheel.position.set(1.28, 0.88, 0);
+  const rimGeo = trackGeo(new THREE.TorusGeometry(0.7, 0.065, 8, 20), d);
+  addPart(wheel, rimGeo, mats.aerocraftHull, [0, 0, 0], [0, Math.PI / 2, 0]);
+  addPart(wheel, rimGeo, mats.aerocraftHull, [0.22, 0, 0], [0, Math.PI / 2, 0]);
+  addPart(wheel, trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 10), d), mats.brutalistSlate, [0.05, 0, 0], [0, 0, Math.PI / 2]);
+  const paddleGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.05, 0.22), d);
   for (let i = 0; i < 8; i++) {
     const angle = (i * Math.PI * 2) / 8;
-    addPart(wheel, paddleGeo, mats.modernCopper, [0.11, Math.sin(angle) * 0.68, Math.cos(angle) * 0.68], [-angle, 0, 0]);
+    addPart(wheel, paddleGeo, mats.amberLedStrip, [0.11, Math.sin(angle) * 0.68, Math.cos(angle) * 0.68], [-angle, 0, 0]);
   }
   g.add(wheel);
   return { group: g, wheel };
 }
 
-function buildEveningCastle(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+function buildFutureCastle(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Grand warm-lit stone & brick manor citadel with corner slate turrets & glowing lanterns
-  addPart(g, trackGeo(new THREE.BoxGeometry(3.5, 0.34, 2.9), d), mats.eveningSlate, [0, 0.17, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(3.2, 1.5, 2.4), d), mats.eveningLimestone, [0, 1.08, 0]);
+  // Hero Tokyo Citadel Monolith (directly modeled after reference image):
+  // Sculpted cliff plinth + lower illuminated deck + middle glowing lounges + towering fluted monolith with tall arched cutout + sweeping cantilevered aerocraft sky-deck!
+  addPart(g, trackGeo(new THREE.CylinderGeometry(1.75, 2.25, 0.42, 12), d), mats.brutalistSlate, [0, 0.21, 0]);
 
-  const turretBodyGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.48, 2.35, 10), d);
-  const turretRimGeo = trackGeo(new THREE.CylinderGeometry(0.49, 0.45, 0.22, 10), d);
-  const turretRoofGeo = trackGeo(new THREE.ConeGeometry(0.58, 0.95, 10), d);
-  const lanternGeo = trackGeo(new THREE.SphereGeometry(0.11, 8, 8), d);
-  for (const [cx, cz] of [
-    [-1.44, 1.16],
-    [1.44, 1.16],
-    [-1.44, -1.16],
-    [1.44, -1.16],
-  ]) {
-    addPart(g, turretBodyGeo, mats.eveningBrick, [cx, 1.45, cz]);
-    addPart(g, turretRimGeo, mats.eveningLimestone, [cx, 2.66, cz]);
-    addPart(g, turretRoofGeo, mats.eveningSlate, [cx, 3.22, cz]);
-    addPart(g, lanternGeo, mats.windowGlow, [cx, 2.28, cz + (cz > 0 ? 0.46 : -0.46)]);
-  }
+  // Lower cantilevered terrace apron with crisp warm champagne LED strip
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.4, 0.14, 3.05), d), mats.brutalistSlate, [0.15, 0.52, 0.45]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.42, 0.045, 3.07), d), mats.amberLedStrip, [0.15, 0.5, 0.45]);
 
-  // Central Manor Keep Spire
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.52, 2.75, 1.4), d), mats.eveningLimestone, [0, 1.65, -0.18]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.66, 0.2, 1.54), d), mats.eveningSlate, [0, 3.05, -0.18]);
-  addPart(g, trackGeo(new THREE.ConeGeometry(1.18, 1.38, 4), d), mats.eveningBrick, [0, 3.82, -0.18], [0, Math.PI / 4, 0]);
-  addPart(g, trackGeo(new THREE.CylinderGeometry(0.03, 0.04, 0.65, 6), d), mats.brass, [0, 4.65, -0.18]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.46, 0.22, 0.04), d), mats.windowGlow, [0.24, 4.78, -0.18]);
+  // Lower fluted core block
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.75, 0.92, 2.25), d), mats.flutedBasalt, [-0.15, 1.04, -0.1]);
 
-  // Gatehouse arch, oak double doors & warm lanterns
-  addPart(g, trackGeo(new THREE.BoxGeometry(1.08, 2.02, 0.56), d), mats.eveningBrick, [0, 1.3, 1.14]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.68, 1.02, 0.14), d), mats.timberDark, [0, 0.84, 1.4]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.88, 0.1, 0.68), d), mats.eveningLimestone, [0, 0.22, 1.66], [0.14, 0, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.3, 0.46, 0.14), d), mats.windowGlow, [-0.36, 2.45, 0.5]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.3, 0.46, 0.14), d), mats.windowGlow, [0.36, 2.45, 0.5]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.3, 0.46, 0.14), d), mats.windowGlow, [0, 1.78, 1.4]);
-  addPart(g, lanternGeo, mats.windowGlow, [-0.52, 1.15, 1.48]);
-  addPart(g, lanternGeo, mats.windowGlow, [0.52, 1.15, 1.48]);
+  // Double-height recessed warm amber glass lounges
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.55, 0.72, 2.05), d), mats.amberGlass, [-0.1, 1.85, 0]);
+
+  // Sweeping horizontal cantilevered sky-deck projecting forward (+Z & +X) like the photo!
+  addPart(g, trackGeo(new THREE.BoxGeometry(4.15, 0.15, 3.45), d), mats.brutalistSlate, [0.45, 2.26, 0.55]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(4.17, 0.05, 3.47), d), mats.amberLedStrip, [0.45, 2.24, 0.55]);
+
+  // Tiny sculpted pine tree nestled on the sky-deck edge (like the tree on the terrace in the photo)
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.05, 0.07, 0.36, 6), d), mats.timberDark, [1.85, 2.5, 1.45]);
+  addPart(g, trackGeo(new THREE.DodecahedronGeometry(0.24, 0), d), mats.bushFoliage, [1.85, 2.75, 1.45], [0, 0, 0], [1.2, 0.8, 1.2]);
+
+  // Upper grand vertical fluted basalt monolith rising cleanly with curved vertical arch recess
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.65, 2.45, 2.08), d), mats.flutedBasalt, [-0.15, 3.56, -0.18]);
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.52, 0.52, 1.75, 16), d), mats.brutalistSlate, [-0.15, 3.85, 0.74]);
+  addPart(g, trackGeo(new THREE.SphereGeometry(0.52, 16, 10), d), mats.brutalistSlate, [-0.15, 2.98, 0.74]);
+
+  // Crown accent mast
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.03, 0.05, 0.65, 8), d), mats.aerocraftHull, [-0.15, 5.1, -0.18]);
   return g;
 }
 
@@ -490,29 +476,29 @@ export function buildEveningByArchitecture(
 } {
   switch (arch) {
     case 'well':
-      return { group: buildEveningWell(mats, d) };
+      return { group: buildFutureWell(mats, d) };
     case 'cottage':
-      return { group: buildEveningCottage(mats, d) };
+      return { group: buildFutureCottage(mats, d) };
     case 'watchtower':
-      return { group: buildEveningWatchtower(mats, d) };
+      return { group: buildFutureWatchtower(mats, d) };
     case 'workshop':
-      return { group: buildEveningWorkshop(mats, d) };
+      return { group: buildFutureWorkshop(mats, d) };
     case 'windmill': {
-      const { group, blades } = buildEveningWindmill(mats, d);
+      const { group, blades } = buildFutureWindmill(mats, d);
       return { group, windmillBlades: blades };
     }
     case 'lodge':
-      return { group: buildEveningLodge(mats, d) };
+      return { group: buildFutureLodge(mats, d) };
     case 'studyhall':
-      return { group: buildEveningStudyHall(mats, d) };
+      return { group: buildFutureStudyHall(mats, d) };
     case 'shiremound':
-      return { group: buildEveningShireMound(mats, d) };
+      return { group: buildFutureShireMound(mats, d) };
     case 'watermill': {
-      const { group, wheel } = buildEveningWatermill(mats, d);
+      const { group, wheel } = buildFutureWatermill(mats, d);
       return { group, waterwheel: wheel };
     }
     case 'castle':
-      return { group: buildEveningCastle(mats, d) };
+      return { group: buildFutureCastle(mats, d) };
   }
 }
 
@@ -542,32 +528,36 @@ export function buildModernStable(mats: VillageMaterials, d: THREE.BufferGeometr
 
 export function buildEveningStable(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const g = new THREE.Group();
-  // Warm brick & timber lantern-lit garage carport
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.15, 0.08, 1.72), d), mats.eveningLimestone, [0, 0.04, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.02, 1.34, 0.12), d), mats.eveningBrick, [0, 0.72, -0.74]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.12, 1.26, 1.46), d), mats.eveningBrick, [-0.94, 0.68, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(0.12, 1.26, 1.46), d), mats.eveningBrick, [0.94, 0.68, 0]);
-  addPart(g, trackGeo(new THREE.BoxGeometry(2.3, 0.12, 1.92), d), mats.eveningSlate, [0, 1.64, 0], [0.1, 0, 0]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.1, 10, 10), d), mats.windowGlow, [0.94, 1.44, 0.74]);
-  addPart(g, trackGeo(new THREE.SphereGeometry(0.1, 10, 10), d), mats.windowGlow, [-0.94, 1.44, 0.74]);
+  // Cantilevered dark basalt hovercraft sky-deck dock with champagne-amber perimeter LED strip
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.45, 0.12, 2.2), d), mats.brutalistSlate, [0, 0.06, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.47, 0.04, 2.22), d), mats.amberLedStrip, [0, 0.08, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.25, 1.35, 0.42), d), mats.flutedBasalt, [0, 0.78, -0.92]);
+  // Overhanging aerodynamic dock shelter canopy
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.55, 0.14, 2.1), d), mats.brutalistSlate, [0, 1.54, -0.15]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(2.57, 0.04, 2.12), d), mats.amberLedStrip, [0, 1.52, -0.15]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.75, 0.35, 0.12), d), mats.amberGlass, [0, 1.05, -0.7]);
   return g;
 }
 
 export function buildModernLamp(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const lamp = new THREE.Group();
-  addPart(lamp, trackGeo(new THREE.CylinderGeometry(0.035, 0.048, 1.6, 8), d), mats.modernSteel, [0, 0.8, 0]);
-  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.28, 0.06, 0.12), d), mats.modernCharcoal, [0.1, 1.62, 0]);
-  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.22, 0.04, 0.09), d), mats.windowGlow, [0.12, 1.58, 0]);
+  // Tall forest-green city light pole + cantilevered arm + warm luminaire + traffic signal head (from Valenport photo)
+  addPart(lamp, trackGeo(new THREE.CylinderGeometry(0.055, 0.08, 0.24, 8), d), mats.modernPoleGreen, [0, 0.12, 0]);
+  addPart(lamp, trackGeo(new THREE.CylinderGeometry(0.032, 0.045, 1.75, 8), d), mats.modernPoleGreen, [0, 0.98, 0]);
+  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.38, 0.045, 0.055), d), mats.modernPoleGreen, [0.16, 1.82, 0]);
+  addPart(lamp, trackGeo(new THREE.CylinderGeometry(0.09, 0.12, 0.06, 10), d), mats.modernPoleGreen, [0.34, 1.78, 0]);
+  addPart(lamp, trackGeo(new THREE.SphereGeometry(0.05, 8, 8), d), mats.windowGlow, [0.34, 1.73, 0]);
+  // Compact traffic signal housing mounted mid-pole
+  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.08, 0.24, 0.08), d), mats.modernCharcoal, [-0.05, 1.32, 0]);
   return lamp;
 }
 
 export function buildEveningLamp(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
   const lamp = new THREE.Group();
-  // Classic wrought-iron lamp post with warm amber globe lantern
-  addPart(lamp, trackGeo(new THREE.CylinderGeometry(0.06, 0.095, 0.25, 8), d), mats.castIron, [0, 0.125, 0]);
-  addPart(lamp, trackGeo(new THREE.CylinderGeometry(0.035, 0.055, 1.55, 8), d), mats.castIron, [0, 0.9, 0]);
-  addPart(lamp, trackGeo(new THREE.SphereGeometry(0.145, 10, 10), d), mats.windowGlow, [0, 1.78, 0]);
-  addPart(lamp, trackGeo(new THREE.ConeGeometry(0.18, 0.1, 8), d), mats.castIron, [0, 1.94, 0]);
+  // Sleek dark-basalt low architectural bollard & warm champagne light fin
+  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.14, 0.72, 0.14), d), mats.brutalistSlate, [0, 0.36, 0]);
+  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.16, 0.18, 0.16), d), mats.amberLedStrip, [0, 0.72, 0]);
+  addPart(lamp, trackGeo(new THREE.BoxGeometry(0.16, 0.06, 0.16), d), mats.brutalistSlate, [0, 0.83, 0]);
   return lamp;
 }
 
@@ -731,57 +721,65 @@ export function buildEveningCar(mats: VillageMaterials, d: THREE.BufferGeometry[
   const chassis = new THREE.Group();
   root.add(chassis);
 
-  // Classic deep sapphire-navy evening convertible sedan with cream interior
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.94, 0.28, 1.92), d), mats.eveningCarPaint, [0, 0.34, 0]);
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.86, 0.18, 0.66), d), mats.eveningCarPaint, [0, 0.5, 0.58]);
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.86, 0.2, 0.56), d), mats.eveningCarPaint, [0, 0.52, -0.58]);
-  // Cream interior upholstery
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.76, 0.12, 0.68), d), mats.eveningLimestone, [0, 0.44, -0.02]);
-  // Raked windshield & chrome roll bar
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.82, 0.28, 0.06), d), mats.modernGlass, [0, 0.66, 0.28], [-0.46, 0, 0]);
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.82, 0.06, 0.12), d), mats.modernSteel, [0, 0.58, -0.34]);
-  // Chrome bumpers
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.98, 0.1, 0.12), d), mats.modernSteel, [0, 0.24, 0.96]);
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.98, 0.1, 0.12), d), mats.modernSteel, [0, 0.24, -0.96]);
-  // Bright warm evening headlights & red taillights
-  addPart(chassis, trackGeo(new THREE.SphereGeometry(0.085, 8, 8), d), mats.windowGlow, [-0.32, 0.37, 0.97]);
-  addPart(chassis, trackGeo(new THREE.SphereGeometry(0.085, 8, 8), d), mats.windowGlow, [0.32, 0.37, 0.97]);
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.2, 0.09, 0.06), d), mats.fireFlame, [-0.3, 0.38, -0.97]);
-  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.2, 0.09, 0.06), d), mats.fireFlame, [0.3, 0.38, -0.97]);
+  // Sleek sculpted metallic delta-wing aerocraft (inspired directly by the hovercraft on the deck in the photo)
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 1.25); // sharp aerodynamic nose (+Z forward)
+  wingShape.quadraticCurveTo(0.22, 0.35, 1.02, -0.62); // swept starboard delta edge
+  wingShape.quadraticCurveTo(0.45, -0.78, 0.16, -1.08);
+  wingShape.lineTo(-0.16, -1.08);
+  wingShape.quadraticCurveTo(-0.45, -0.78, -1.02, -0.62); // swept port delta edge
+  wingShape.quadraticCurveTo(-0.22, 0.35, 0, 1.25);
 
-  const wheels: THREE.Group[] = [];
-  const tireGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 14), d);
-  const rimGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.12, 0.15, 10), d);
-  for (const [wx, wz] of [
-    [-0.49, 0.62],
-    [0.49, 0.62],
-    [-0.49, -0.62],
-    [0.49, -0.62],
-  ]) {
-    const w = new THREE.Group();
-    w.position.set(wx, 0.22, wz);
-    addPart(w, tireGeo, mats.modernCharcoal, [0, 0, 0], [0, 0, Math.PI / 2]);
-    addPart(w, rimGeo, mats.modernSteel, [0, 0, 0], [0, 0, Math.PI / 2]);
-    chassis.add(w);
-    wheels.push(w);
-  }
+  const deltaGeo = trackGeo(
+    new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.05,
+      bevelSize: 0.05,
+      bevelSegments: 2,
+    }),
+    d,
+  );
+  deltaGeo.rotateX(Math.PI / 2);
+  addPart(chassis, deltaGeo, mats.aerocraftHull, [0, 0.42, 0]);
 
+  // Sculpted dorsal spine & forward-swept sleek fin (signature profile from reference craft)
+  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.24, 0.24, 1.48), d), mats.aerocraftHull, [0, 0.48, -0.14]);
+  const spineShape = new THREE.Shape();
+  spineShape.moveTo(-0.55, 0);
+  spineShape.quadraticCurveTo(-0.1, 0.44, 0.45, 0.46);
+  spineShape.quadraticCurveTo(0.15, 0.3, -0.25, 0.04);
+  spineShape.closePath();
+  const spineGeo = trackGeo(
+    new THREE.ExtrudeGeometry(spineShape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 }),
+    d,
+  );
+  spineGeo.rotateY(-Math.PI / 2);
+  addPart(chassis, spineGeo, mats.aerocraftHull, [0.03, 0.52, -0.12]);
+
+  // Smoked obsidian cockpit canopy + open/tinted top
+  addPart(chassis, trackGeo(new THREE.SphereGeometry(0.26, 14, 10), d), mats.aerocraftCanopy, [0, 0.56, 0.22], [0, 0, 0], [0.85, 0.65, 1.9]);
+  // Twin low-slung hover intake pods + warm champagne under-thruster strips
+  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.22, 0.14, 0.72), d), mats.brutalistSlate, [-0.38, 0.32, -0.18]);
+  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.22, 0.14, 0.72), d), mats.brutalistSlate, [0.38, 0.32, -0.18]);
+  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.18, 0.05, 0.52), d), mats.amberLedStrip, [-0.38, 0.24, -0.22]);
+  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.18, 0.05, 0.52), d), mats.amberLedStrip, [0.38, 0.24, -0.22]);
+  addPart(chassis, trackGeo(new THREE.BoxGeometry(0.24, 0.06, 0.06), d), mats.amberLedStrip, [0, 0.38, -1.06]);
+
+  // Explorer pilot visible through open/glass cockpit bay
   const driver = new THREE.Group();
-  driver.position.set(0, 0.44, -0.04);
-  addPart(driver, trackGeo(new THREE.BoxGeometry(0.32, 0.36, 0.2), d), mats.walkerJacket, [0, 0.18, 0]);
-  addPart(driver, trackGeo(new THREE.SphereGeometry(0.145, 10, 10), d), mats.skin, [0, 0.48, 0.02]);
+  driver.position.set(0, 0.42, 0.18);
+  addPart(driver, trackGeo(new THREE.BoxGeometry(0.26, 0.28, 0.16), d), mats.walkerJacket, [0, 0.14, 0]);
+  addPart(driver, trackGeo(new THREE.SphereGeometry(0.125, 10, 10), d), mats.skin, [0, 0.38, 0.02]);
   addPart(
     driver,
-    trackGeo(new THREE.SphereGeometry(0.155, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), d),
+    trackGeo(new THREE.SphereGeometry(0.135, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), d),
     mats.walkerHair,
-    [0, 0.5, 0.01],
+    [0, 0.4, 0.01],
   );
-  addPart(driver, trackGeo(new THREE.BoxGeometry(0.22, 0.036, 0.14), d), mats.timberDark, [0, 0.54, 0.13]);
-  addPart(driver, trackGeo(new THREE.BoxGeometry(0.09, 0.28, 0.09), d), mats.walkerJacket, [-0.18, 0.22, 0.14], [-1.05, 0, 0.1]);
-  addPart(driver, trackGeo(new THREE.BoxGeometry(0.09, 0.28, 0.09), d), mats.walkerJacket, [0.18, 0.22, 0.14], [-1.05, 0, -0.1]);
   chassis.add(driver);
 
-  return { root, chassis, wheels, driver };
+  return { root, chassis, wheels: [], driver };
 }
 
 // =========================================================================
@@ -792,19 +790,19 @@ export function buildModernBridge(mats: VillageMaterials, d: THREE.BufferGeometr
   const bridge = new THREE.Group();
   bridge.position.set(-2.5, 0.0, 15.3);
   bridge.rotation.y = 0.12;
-  // Clean concrete deck + brushed steel arched railings + solar lights
-  addPart(bridge, trackGeo(new THREE.BoxGeometry(2.05, 0.22, 3.25), d), mats.modernConcrete, [0, 0.34, 0]);
-  addPart(bridge, trackGeo(new THREE.BoxGeometry(1.75, 0.05, 3.2), d), mats.modernCharcoal, [0, 0.46, 0]);
+  // Crisp limestone concrete deck + sunlit medium asphalt roadway + forest-green city railings
+  addPart(bridge, trackGeo(new THREE.BoxGeometry(2.15, 0.22, 3.3), d), mats.modernConcrete, [0, 0.34, 0]);
+  addPart(bridge, trackGeo(new THREE.BoxGeometry(1.78, 0.05, 3.24), d), mats.modernAsphalt, [0, 0.46, 0]);
   const railPostGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.65, 0.08), d);
-  const railBarGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.06, 3.2), d);
-  for (const sx of [-0.94, 0.94]) {
-    addPart(bridge, railPostGeo, mats.modernSteel, [sx, 0.72, -1.35]);
-    addPart(bridge, railPostGeo, mats.modernSteel, [sx, 0.72, 0]);
-    addPart(bridge, railPostGeo, mats.modernSteel, [sx, 0.72, 1.35]);
-    addPart(bridge, railBarGeo, mats.modernSteel, [sx, 1.02, 0]);
+  const railBarGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.06, 3.24), d);
+  for (const sx of [-0.98, 0.98]) {
+    addPart(bridge, railPostGeo, mats.modernPoleGreen, [sx, 0.72, -1.35]);
+    addPart(bridge, railPostGeo, mats.modernPoleGreen, [sx, 0.72, 0]);
+    addPart(bridge, railPostGeo, mats.modernPoleGreen, [sx, 0.72, 1.35]);
+    addPart(bridge, railBarGeo, mats.modernPoleGreen, [sx, 1.02, 0]);
   }
-  addPart(bridge, trackGeo(new THREE.SphereGeometry(0.09, 8, 8), d), mats.windowGlow, [-0.94, 1.12, 0]);
-  addPart(bridge, trackGeo(new THREE.SphereGeometry(0.09, 8, 8), d), mats.windowGlow, [0.94, 1.12, 0]);
+  addPart(bridge, trackGeo(new THREE.SphereGeometry(0.09, 8, 8), d), mats.windowGlow, [-0.98, 1.12, 0]);
+  addPart(bridge, trackGeo(new THREE.SphereGeometry(0.09, 8, 8), d), mats.windowGlow, [0.98, 1.12, 0]);
   return bridge;
 }
 
@@ -812,19 +810,14 @@ export function buildEveningBridge(mats: VillageMaterials, d: THREE.BufferGeomet
   const bridge = new THREE.Group();
   bridge.position.set(-2.5, 0.0, 15.3);
   bridge.rotation.y = 0.12;
-  // Classic stone & wrought-iron arched town bridge with warm globe lamps
-  addPart(bridge, trackGeo(new THREE.BoxGeometry(2.15, 0.22, 3.3), d), mats.eveningLimestone, [0, 0.34, 0]);
-  addPart(bridge, trackGeo(new THREE.BoxGeometry(1.78, 0.05, 3.26), d), mats.modernCharcoal, [0, 0.46, 0]);
-  const railPostGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.68, 0.09), d);
-  const archGeo = trackGeo(new THREE.TorusGeometry(1.52, 0.045, 6, 18, Math.PI), d);
-  const globeGeo = trackGeo(new THREE.SphereGeometry(0.11, 8, 8), d);
-  for (const sx of [-0.96, 0.96]) {
-    addPart(bridge, railPostGeo, mats.castIron, [sx, 0.72, -1.42]);
-    addPart(bridge, railPostGeo, mats.castIron, [sx, 0.72, 1.42]);
-    addPart(bridge, archGeo, mats.castIron, [sx, 0.44, 0], [0, Math.PI / 2, 0]);
-    addPart(bridge, globeGeo, mats.windowGlow, [sx, 1.12, -1.42]);
-    addPart(bridge, globeGeo, mats.windowGlow, [sx, 1.12, 1.42]);
-  }
+  // Minimalist cantilevered dark-slate deck bridge with warm champagne-amber edge strips (like distant canyon bridge in photo)
+  addPart(bridge, trackGeo(new THREE.BoxGeometry(2.25, 0.18, 3.4), d), mats.brutalistSlate, [0, 0.42, 0]);
+  addPart(bridge, trackGeo(new THREE.BoxGeometry(2.29, 0.045, 3.42), d), mats.amberLedStrip, [0, 0.4, 0]);
+  addPart(bridge, trackGeo(new THREE.BoxGeometry(1.65, 0.36, 0.45), d), mats.flutedBasalt, [0, 0.18, -1.45]);
+  addPart(bridge, trackGeo(new THREE.BoxGeometry(1.65, 0.36, 0.45), d), mats.flutedBasalt, [0, 0.18, 1.45]);
+  const parapetGeo = trackGeo(new THREE.BoxGeometry(0.07, 0.24, 3.38), d);
+  addPart(bridge, parapetGeo, mats.flutedBasalt, [-1.04, 0.62, 0]);
+  addPart(bridge, parapetGeo, mats.flutedBasalt, [1.04, 0.62, 0]);
   return bridge;
 }
 
@@ -834,51 +827,79 @@ export function buildModernEnvironmentProps(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  // Trimmed manicured ornamental city park trees & stone planters in the modern city plazas
-  const planterGeo = trackGeo(new THREE.CylinderGeometry(0.7, 0.78, 0.32, 12), d);
-  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.15, 1.5, 8), d);
-  const canopyGeo = trackGeo(new THREE.IcosahedronGeometry(0.86, 1), d);
-  const hedgeGeo = trackGeo(new THREE.BoxGeometry(1.4, 0.42, 0.55), d);
+  // Trimmed rectangular concrete hedge boxes & lush green boulevard street trees (from Valenport photo)
+  const planterBoxGeo = trackGeo(new THREE.BoxGeometry(1.38, 0.22, 0.62), d);
+  const hedgeGeo = trackGeo(new THREE.BoxGeometry(1.24, 0.34, 0.48), d);
+  const treePlanterGeo = trackGeo(new THREE.CylinderGeometry(0.56, 0.62, 0.24, 10), d);
+  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.09, 0.13, 1.35, 8), d);
+  const canopyGeo = trackGeo(new THREE.IcosahedronGeometry(0.76, 1), d);
 
-  const cityParkSpots: [number, number, number][] = [
-    [-2.5, -2.5, 0.95],
-    [2.5, -2.5, 1.0],
-    [-2.5, 2.5, 0.95],
-    [2.5, 2.5, 1.0],
-    [-9.5, -8.5, 1.1],
+  const cityTreeSpots: [number, number, number][] = [
+    [-2.7, -2.7, 0.95],
+    [2.7, -2.7, 1.0],
+    [-2.7, 2.7, 0.95],
+    [2.7, 2.7, 1.0],
+    [-9.5, -8.5, 1.05],
     [9.8, -8.5, 1.05],
     [10.2, 4.8, 1.0],
-    [-8.6, 5.2, 1.05],
-    [0.2, -11.5, 1.15],
-    [16.5, -14.0, 1.2],
-    [-16.5, -12.0, 1.15],
-    [-17.2, 4.0, 1.1],
-    [18.2, 8.2, 1.15],
-    [-8.2, 14.2, 1.05],
-    [5.6, 12.2, 1.1],
+    [-8.6, 5.2, 1.02],
+    [0.2, -11.5, 1.1],
+    [16.5, -14.0, 1.12],
+    [-16.5, -12.0, 1.1],
+    [-17.2, 4.0, 1.05],
+    [18.2, 8.2, 1.1],
+    [-8.2, 14.2, 1.0],
+    [5.6, 12.2, 1.05],
   ];
 
-  for (const [px, pz, s] of cityParkSpots) {
+  for (const [px, pz, s] of cityTreeSpots) {
     const t = new THREE.Group();
     t.position.set(px, 0, pz);
     t.scale.setScalar(s);
-    addPart(t, planterGeo, mats.modernConcrete, [0, 0.16, 0]);
-    addPart(t, trunkGeo, mats.modernWood, [0, 0.95, 0]);
-    addPart(t, canopyGeo, mats.bushFoliage, [0, 2.05, 0], [0, px, 0], [1, 0.92, 1]);
+    addPart(t, treePlanterGeo, mats.modernConcrete, [0, 0.12, 0]);
+    addPart(t, trunkGeo, mats.timberDark, [0, 0.84, 0]);
+    addPart(t, canopyGeo, mats.bushFoliage, [0, 1.85, 0], [0, px, 0], [1.08, 0.88, 1.08]);
     group.add(t);
   }
 
-  // Modern sculpted hedges lining main downtown squares
+  // Sunlit concrete boulevard planter boxes with manicured rectangular hedges
   for (const [hx, hz, ry] of [
-    [-4.2, 0, Math.PI / 2],
-    [4.2, 0, Math.PI / 2],
-    [0, -4.4, 0],
-    [0, 4.4, 0],
+    [-4.3, 0, Math.PI / 2],
+    [4.3, 0, Math.PI / 2],
+    [0, -4.5, 0],
+    [0, 4.5, 0],
     [8.2, -14.2, 0.3],
     [-10.4, 0.8, 0],
   ] as [number, number, number][]) {
-    const h = addPart(group, hedgeGeo, mats.bushFoliage, [hx, 0.21, hz], [0, ry, 0]);
+    const p = new THREE.Group();
+    p.position.set(hx, 0, hz);
+    p.rotation.y = ry;
+    addPart(p, planterBoxGeo, mats.modernConcrete, [0, 0.11, 0]);
+    const h = addPart(p, hedgeGeo, mats.bushFoliage, [0, 0.34, 0]);
     h.receiveShadow = true;
+    group.add(p);
+  }
+
+  // Outer-district Valenport financial skyline backdrop towers (clear of roads & stop doorways)
+  const bgGlassTowers: [number, number, number, number, number, boolean][] = [
+    [-19.2, -14.8, 2.5, 4.4, 2.2, false],
+    [0.2, -19.8, 2.4, 5.2, 2.1, true],
+    [19.6, -15.4, 2.6, 4.8, 2.3, false],
+    [21.4, -2.5, 2.3, 4.2, 2.3, true],
+    [-20.8, 1.8, 2.4, 3.8, 2.1, false],
+  ];
+  for (const [tx, tz, w, h, dLen, striped] of bgGlassTowers) {
+    const b = new THREE.Group();
+    b.position.set(tx, 0, tz);
+    addPart(b, trackGeo(new THREE.BoxGeometry(w + 0.35, 0.35, dLen + 0.35), d), mats.modernConcrete, [0, 0.175, 0]);
+    addPart(
+      b,
+      trackGeo(new THREE.BoxGeometry(w, h, dLen), d),
+      striped ? mats.modernStriped : mats.modernGlass,
+      [0, h * 0.5 + 0.35, 0],
+    );
+    addPart(b, trackGeo(new THREE.BoxGeometry(w + 0.08, 0.18, dLen + 0.08), d), mats.modernCharcoal, [0, h + 0.44, 0]);
+    group.add(b);
   }
 
   return group;
@@ -890,65 +911,65 @@ export function buildEveningEnvironmentProps(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  // Warm brick & limestone park planters, cypress/ornamental trees, hedges & garden bollards
-  const planterGeo = trackGeo(new THREE.CylinderGeometry(0.72, 0.8, 0.32, 10), d);
-  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.14, 1.45, 8), d);
-  const canopyGeo = trackGeo(new THREE.ConeGeometry(0.72, 1.85, 8), d);
-  const hedgeGeo = trackGeo(new THREE.BoxGeometry(1.45, 0.44, 0.56), d);
-  const bollardPostGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.075, 0.48, 8), d);
-  const bollardGlowGeo = trackGeo(new THREE.SphereGeometry(0.075, 8, 8), d);
+  // Rocky coastal cliff outcrops & tiered windswept Japanese pines + dark basalt light bollards
+  const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.85, 0), d);
+  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.14, 1.5, 7), d);
+  const padGeo = trackGeo(new THREE.CylinderGeometry(0.75, 0.88, 0.24, 9), d);
+  const bollardBaseGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.45, 0.16), d);
+  const bollardGlowGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.08, 0.18), d);
 
-  const eveningParkSpots: [number, number, number][] = [
-    [-4.2, -3.8, 0.96],
-    [2.6, -2.6, 0.95],
-    [-2.6, 2.6, 0.95],
+  const zenPineSpots: [number, number, number][] = [
+    [-4.2, -3.8, 1.0],
+    [2.8, -2.6, 0.95],
+    [-2.8, 2.8, 0.95],
     [3.8, -9.2, 1.1],
     [-9.8, -3.5, 1.05],
-    [10.8, -7.2, 1.08],
-    [12.2, 8.2, 1.05],
+    [10.8, -7.2, 1.12],
+    [12.2, 8.2, 1.08],
     [-3.4, 5.2, 0.95],
-    [-12.2, 4.2, 1.1],
-    [-17.8, -11.4, 1.2],
-    [18.2, -5.6, 1.15],
-    [-1.2, -16.8, 1.25],
-    [9.4, -17.0, 1.15],
-    [-18.6, 2.2, 1.15],
-    [17.8, 10.6, 1.15],
-    [-9.4, 13.6, 1.08],
+    [-12.2, 4.2, 1.12],
+    [-18.0, -11.4, 1.25],
+    [18.2, -5.6, 1.2],
+    [-1.2, -16.8, 1.28],
+    [9.4, -17.0, 1.2],
+    [-18.6, 2.2, 1.22],
+    [17.8, 10.6, 1.18],
+    [-9.4, 13.6, 1.1],
+    [2.6, 13.4, 1.15],
   ];
 
-  for (const [px, pz, s] of eveningParkSpots) {
+  for (const [px, pz, s] of zenPineSpots) {
     const t = new THREE.Group();
     t.position.set(px, 0, pz);
     t.scale.setScalar(s);
-    addPart(t, planterGeo, mats.eveningBrick, [0, 0.16, 0]);
-    addPart(t, trunkGeo, mats.timberDark, [0, 0.9, 0]);
-    addPart(t, canopyGeo, mats.bushFoliage, [0, 2.25, 0]);
+    addPart(t, rockGeo, mats.brutalistSlate, [0, 0.18, 0], [0, px * 0.7, 0], [1.15, 0.48, 0.95]);
+    addPart(t, trunkGeo, mats.timberDark, [0, 0.9, 0], [0.08, 0, -0.06]);
+    addPart(t, padGeo, mats.bushFoliage, [-0.28, 1.65, 0.12], [0, 0, 0.08], [0.95, 0.9, 0.95]);
+    addPart(t, padGeo, mats.bushFoliage, [0.22, 1.98, -0.08], [0, 0, -0.06], [0.76, 0.85, 0.76]);
     group.add(t);
   }
 
-  for (const [hx, hz, ry] of [
-    [-4.2, 0.4, Math.PI / 2],
-    [4.0, -0.4, Math.PI / 2],
-    [0.2, -4.4, 0],
-    [-0.4, 4.4, 0],
-    [-9.8, -10.8, 0.3],
-    [10.2, -13.2, -0.25],
+  // Sculpted dark coastal cliff rocks flanking the stream cove
+  for (const [rx, rz, rs] of [
+    [-7.8, 14.5, 1.3],
+    [5.2, 12.6, 1.25],
+    [17.4, 9.2, 1.35],
+    [-17.4, 15.2, 1.4],
   ] as [number, number, number][]) {
-    const h = addPart(group, hedgeGeo, mats.bushFoliage, [hx, 0.22, hz], [0, ry, 0]);
-    h.receiveShadow = true;
+    addPart(group, rockGeo, mats.flutedBasalt, [rx, 0.32, rz], [0.2, rx, 0], [rs * 1.4, rs * 0.75, rs]);
   }
 
+  // Warm champagne-amber bollard beacons around plaza & Citadel sky-port
   for (const [bx, bz] of [
-    [-2.4, -2.4],
-    [2.4, -2.4],
-    [-2.4, 2.4],
-    [2.4, 2.4],
-    [-10.8, -13.6],
+    [-2.5, -2.5],
+    [2.5, -2.5],
+    [-2.5, 2.5],
+    [2.5, 2.5],
+    [-10.6, -13.6],
     [-16.4, -13.6],
   ] as [number, number][]) {
-    addPart(group, bollardPostGeo, mats.castIron, [bx, 0.24, bz]);
-    addPart(group, bollardGlowGeo, mats.windowGlow, [bx, 0.52, bz]);
+    addPart(group, bollardBaseGeo, mats.brutalistSlate, [bx, 0.22, bz]);
+    addPart(group, bollardGlowGeo, mats.amberLedStrip, [bx, 0.46, bz]);
   }
 
   return group;

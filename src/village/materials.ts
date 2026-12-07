@@ -39,19 +39,26 @@ export interface VillageMaterials {
   fishSilver: THREE.MeshStandardMaterial;
   fireFlame: THREE.MeshStandardMaterial;
   castIron: THREE.MeshStandardMaterial;
-  // Modern town materials (Afternoon)
+  // Modern city materials (Afternoon - Valenport sunlit glass & limestone skyline)
   modernConcrete: THREE.MeshStandardMaterial;
   modernCharcoal: THREE.MeshStandardMaterial;
   modernGlass: THREE.MeshStandardMaterial;
+  modernStriped: THREE.MeshStandardMaterial;
+  modernAsphalt: THREE.MeshStandardMaterial;
+  modernPoleGreen: THREE.MeshStandardMaterial;
+  modernGoldTrim: THREE.MeshStandardMaterial;
+  roadYellow: THREE.MeshStandardMaterial;
   modernWood: THREE.MeshStandardMaterial;
   modernCopper: THREE.MeshStandardMaterial;
   modernSteel: THREE.MeshStandardMaterial;
   carPaint: THREE.MeshStandardMaterial;
-  // Lantern-lit warm evening town materials (Evening)
-  eveningBrick: THREE.MeshStandardMaterial;
-  eveningSlate: THREE.MeshStandardMaterial;
-  eveningLimestone: THREE.MeshStandardMaterial;
-  eveningCarPaint: THREE.MeshStandardMaterial;
+  // Futuristic Tokyo brutalist-zen town materials
+  flutedBasalt: THREE.MeshStandardMaterial;
+  brutalistSlate: THREE.MeshStandardMaterial;
+  amberLedStrip: THREE.MeshStandardMaterial;
+  amberGlass: THREE.MeshStandardMaterial;
+  aerocraftHull: THREE.MeshStandardMaterial;
+  aerocraftCanopy: THREE.MeshStandardMaterial;
   // Extra animals (Cows, Ducks, Birds)
   cowHide: THREE.MeshStandardMaterial;
   cowPatch: THREE.MeshStandardMaterial;
@@ -418,6 +425,84 @@ function makeWaterTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
+function makeCurtainWallTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Sunlit cobalt-cerulean sky reflection gradient across curtain-wall glass
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#5FAEE3');
+  grad.addColorStop(0.5, '#3C88C4');
+  grad.addColorStop(1, '#28649A');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle diagonal daylight cloud reflection sheen
+  ctx.fillStyle = 'rgba(220, 242, 255, 0.22)';
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.25);
+  ctx.lineTo(size * 0.72, 0);
+  ctx.lineTo(size, 0);
+  ctx.lineTo(0, size * 0.62);
+  ctx.closePath();
+  ctx.fill();
+
+  // Horizontal aluminum floor spandrels
+  for (let y = 0; y < size; y += 32) {
+    ctx.fillStyle = 'rgba(22, 46, 72, 0.52)';
+    ctx.fillRect(0, y, size, 5);
+    ctx.fillStyle = 'rgba(205, 234, 255, 0.26)';
+    ctx.fillRect(0, y + 5, size, 2);
+  }
+  // Vertical glass mullions
+  for (let x = 0; x < size; x += 32) {
+    ctx.fillStyle = 'rgba(26, 54, 84, 0.42)';
+    ctx.fillRect(x, 0, 3, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeStripedTowerTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#333C48';
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp alternating cream-white spandrel fins & deep slate window ribbons
+  for (let y = 0; y < size; y += 16) {
+    ctx.fillStyle = '#EAE6DC';
+    ctx.fillRect(0, y, size, 6);
+    ctx.fillStyle = '#252E38';
+    ctx.fillRect(0, y + 6, size, 7);
+    ctx.fillStyle = '#5B7C99';
+    ctx.fillRect(0, y + 13, size, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 2);
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function applyWindSwayShader(
   material: THREE.MeshStandardMaterial,
   windTime: { value: number },
@@ -730,25 +815,60 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     metalness: 0.68,
   });
 
-  // Modern town materials (Afternoon)
+  // Modern city materials (Afternoon - Valenport sunlit glass & limestone skyline)
+  const curtainWallTex = makeCurtainWallTexture(aniso);
+  const stripedFacadeTex = makeStripedTowerTexture(aniso);
+
   const modernConcrete = new THREE.MeshStandardMaterial({
-    color: 0xebeef2,
-    roughness: 0.68,
+    color: 0xedeae2,
+    roughness: 0.66,
     metalness: 0.04,
   });
 
   const modernCharcoal = new THREE.MeshStandardMaterial({
-    color: 0x2a313b,
-    roughness: 0.42,
-    metalness: 0.35,
+    color: 0x2b343e,
+    roughness: 0.44,
+    metalness: 0.32,
   });
 
   const modernGlass = new THREE.MeshStandardMaterial({
-    color: 0x62b6dc,
-    emissive: 0x155e75,
-    emissiveIntensity: 0.28,
+    map: curtainWallTex,
+    color: 0xffffff,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.2,
     roughness: 0.14,
-    metalness: 0.52,
+    metalness: 0.62,
+  });
+
+  const modernStriped = new THREE.MeshStandardMaterial({
+    map: stripedFacadeTex,
+    color: 0xffffff,
+    roughness: 0.46,
+    metalness: 0.24,
+  });
+
+  const modernAsphalt = new THREE.MeshStandardMaterial({
+    color: 0x5c6670,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+
+  const modernPoleGreen = new THREE.MeshStandardMaterial({
+    color: 0x1e4031,
+    roughness: 0.36,
+    metalness: 0.56,
+  });
+
+  const modernGoldTrim = new THREE.MeshStandardMaterial({
+    color: 0xe2a92a,
+    roughness: 0.32,
+    metalness: 0.42,
+  });
+
+  const roadYellow = new THREE.MeshStandardMaterial({
+    color: 0xe6c44d,
+    roughness: 0.78,
+    metalness: 0.0,
   });
 
   const modernWood = new THREE.MeshStandardMaterial({
@@ -770,34 +890,52 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   });
 
   const carPaint = new THREE.MeshStandardMaterial({
-    color: 0xdc3b2c,
-    roughness: 0.22,
-    metalness: 0.58,
+    color: 0xeaf0f6,
+    roughness: 0.18,
+    metalness: 0.64,
   });
 
-  // Lantern-lit warm evening town materials (Evening)
-  const eveningBrick = new THREE.MeshStandardMaterial({
-    color: 0x8e4739,
-    roughness: 0.86,
-    metalness: 0.03,
+  // Futuristic Tokyo brutalist-zen town materials (vertical fluted basalt, amber glass & titanium craft)
+  const flutedTex = makeNoiseCanvasTexture(128, [64, 71, 78], 16, true, 3, aniso);
+  const flutedBasalt = new THREE.MeshStandardMaterial({
+    map: flutedTex,
+    color: 0x5c646c,
+    roughness: 0.72,
+    metalness: 0.16,
   });
 
-  const eveningSlate = new THREE.MeshStandardMaterial({
-    color: 0x2e3948,
-    roughness: 0.58,
-    metalness: 0.18,
+  const brutalistSlate = new THREE.MeshStandardMaterial({
+    color: 0x252b31,
+    roughness: 0.56,
+    metalness: 0.28,
   });
 
-  const eveningLimestone = new THREE.MeshStandardMaterial({
-    color: 0xdcd4c6,
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-
-  const eveningCarPaint = new THREE.MeshStandardMaterial({
-    color: 0x1e3a5f,
+  const amberLedStrip = new THREE.MeshStandardMaterial({
+    color: 0xffe8bd,
+    emissive: 0xffba5c,
+    emissiveIntensity: 1.95,
     roughness: 0.2,
-    metalness: 0.62,
+    metalness: 0.1,
+  });
+
+  const amberGlass = new THREE.MeshStandardMaterial({
+    color: 0x523924,
+    emissive: 0xd9862e,
+    emissiveIntensity: 0.92,
+    roughness: 0.14,
+    metalness: 0.64,
+  });
+
+  const aerocraftHull = new THREE.MeshStandardMaterial({
+    color: 0xdde3eb,
+    roughness: 0.16,
+    metalness: 0.88,
+  });
+
+  const aerocraftCanopy = new THREE.MeshStandardMaterial({
+    color: 0x1a222b,
+    roughness: 0.08,
+    metalness: 0.92,
   });
 
   // Extra animal materials
@@ -852,6 +990,9 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     plasterTex,
     thatchTex,
     waterTex,
+    flutedTex,
+    curtainWallTex,
+    stripedFacadeTex,
   ];
 
   const materials = [
@@ -896,14 +1037,21 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     modernConcrete,
     modernCharcoal,
     modernGlass,
+    modernStriped,
+    modernAsphalt,
+    modernPoleGreen,
+    modernGoldTrim,
+    roadYellow,
     modernWood,
     modernCopper,
     modernSteel,
     carPaint,
-    eveningBrick,
-    eveningSlate,
-    eveningLimestone,
-    eveningCarPaint,
+    flutedBasalt,
+    brutalistSlate,
+    amberLedStrip,
+    amberGlass,
+    aerocraftHull,
+    aerocraftCanopy,
     cowHide,
     cowPatch,
     duckBody,
@@ -954,14 +1102,21 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     modernConcrete,
     modernCharcoal,
     modernGlass,
+    modernStriped,
+    modernAsphalt,
+    modernPoleGreen,
+    modernGoldTrim,
+    roadYellow,
     modernWood,
     modernCopper,
     modernSteel,
     carPaint,
-    eveningBrick,
-    eveningSlate,
-    eveningLimestone,
-    eveningCarPaint,
+    flutedBasalt,
+    brutalistSlate,
+    amberLedStrip,
+    amberGlass,
+    aerocraftHull,
+    aerocraftCanopy,
     cowHide,
     cowPatch,
     duckBody,

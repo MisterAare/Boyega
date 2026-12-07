@@ -651,47 +651,47 @@ export function VillageScene({
         ringMat.color.setHex(0xfff3b0);
         for (const l of world.eveningLights) l.intensity = 0;
       } else if (era === 'afternoon') {
-        skyColor.setHex(0x8bc4e8);
-        scene.fog = new THREE.FogExp2(0x9bd0ee, 0.0068);
-        scene.environmentIntensity = 0.65;
+        skyColor.setHex(0x4ca1e8);
+        scene.fog = new THREE.FogExp2(0x88c8f5, 0.0058);
+        scene.environmentIntensity = 0.78;
         renderer.toneMappingExposure = 1.08;
         hemiLight.color.setHex(0xdbeafe);
-        hemiLight.groundColor.setHex(0x4a6928);
-        hemiLight.intensity = 1.02;
-        sunLight.color.setHex(0xffdfb0);
-        sunLight.intensity = 2.45;
-        sunLight.position.set(28, 22, 16);
-        mats.grass.color.setHex(0xd4ebc0);
-        mats.grassBlades.color.setHex(0xe8f5cf);
-        mats.dirtPath.color.setHex(0x48515e);
+        hemiLight.groundColor.setHex(0x4b6a38);
+        hemiLight.intensity = 1.1;
+        sunLight.color.setHex(0xfff5e4);
+        sunLight.intensity = 2.65;
+        sunLight.position.set(28, 26, 16);
+        mats.grass.color.setHex(0xc8e4b0);
+        mats.grassBlades.color.setHex(0xdaf0c0);
+        mats.dirtPath.color.setHex(0x5c6670);
         mats.dirtPath.emissive.setHex(0x000000);
-        mats.water.color.setHex(0x38bdf8);
+        mats.water.color.setHex(0x2898d8);
         mats.water.emissive.setHex(0x000000);
         mats.water.emissiveIntensity = 0;
         mats.windowGlow.emissiveIntensity = 1.35;
-        ringMat.color.setHex(0x38bdf8);
+        ringMat.color.setHex(0x2a87e0);
         for (const l of world.eveningLights) l.intensity = 0;
       } else {
-        skyColor.setHex(0x3a4f7a);
-        scene.fog = new THREE.FogExp2(0x3a4f7a, 0.0068);
-        scene.environmentIntensity = 0.65;
-        renderer.toneMappingExposure = 1.12;
-        hemiLight.color.setHex(0xbcd4ff);
-        hemiLight.groundColor.setHex(0x364d2a);
-        hemiLight.intensity = 1.08;
-        sunLight.color.setHex(0xffc285);
-        sunLight.intensity = 1.85;
-        sunLight.position.set(-22, 24, 14);
-        mats.grass.color.setHex(0x95bc68);
-        mats.grassBlades.color.setHex(0xa8cf76);
-        mats.dirtPath.color.setHex(0x353c48);
+        skyColor.setHex(0x99a6ae);
+        scene.fog = new THREE.FogExp2(0xa5b1b8, 0.0085);
+        scene.environmentIntensity = 0.72;
+        renderer.toneMappingExposure = 1.06;
+        hemiLight.color.setHex(0xdbe2e8);
+        hemiLight.groundColor.setHex(0x3b473a);
+        hemiLight.intensity = 1.05;
+        sunLight.color.setHex(0xffdcb8);
+        sunLight.intensity = 2.05;
+        sunLight.position.set(-24, 18, 12);
+        mats.grass.color.setHex(0x637d53);
+        mats.grassBlades.color.setHex(0x6d895d);
+        mats.dirtPath.color.setHex(0x252b31);
         mats.dirtPath.emissive.setHex(0x000000);
-        mats.water.color.setHex(0x3aa0db);
-        mats.water.emissive.setHex(0x0c4a6e);
-        mats.water.emissiveIntensity = 0.25;
-        mats.windowGlow.emissiveIntensity = 2.15;
-        ringMat.color.setHex(0xfbbf24);
-        for (const l of world.eveningLights) l.intensity = 2.6;
+        mats.water.color.setHex(0x5b707a);
+        mats.water.emissive.setHex(0x1d2d35);
+        mats.water.emissiveIntensity = 0.18;
+        mats.windowGlow.emissiveIntensity = 2.1;
+        ringMat.color.setHex(0xffba5c);
+        for (const l of world.eveningLights) l.intensity = 2.8;
       }
     };
 
@@ -973,11 +973,14 @@ export function VillageScene({
           world.rider.neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
           world.rider.tailPivot.rotation.x = Math.sin(elapsed * 2.6) * 0.08;
           world.rider.riderMounted.rotation.x *= 1 - settle;
+        } else if (era === 'afternoon') {
+          world.modernCar.chassis.position.y = Math.sin(elapsed * 2.2) * 0.004;
+          world.modernCar.chassis.rotation.x *= 1 - settle;
+          world.modernCar.chassis.rotation.z *= 1 - settle;
         } else {
-          const car = era === 'afternoon' ? world.modernCar : world.eveningCar;
-          car.chassis.position.y = Math.sin(elapsed * 2.2) * 0.004;
-          car.chassis.rotation.x *= 1 - settle;
-          car.chassis.rotation.z *= 1 - settle;
+          world.eveningCar.chassis.position.y = 0.24 + Math.sin(elapsed * 2.8) * 0.055;
+          world.eveningCar.chassis.rotation.x *= 1 - settle;
+          world.eveningCar.chassis.rotation.z *= 1 - settle;
         }
       };
 
@@ -1122,73 +1125,80 @@ export function VillageScene({
             world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.1;
             world.rider.tailPivot.rotation.x = 0.25 + Math.sin(gallopPhase * 1.1) * 0.2;
             world.rider.riderMounted.rotation.x = 0.12 + Math.cos(gallopPhase) * 0.045;
-          } else {
-            const car = era === 'afternoon' ? world.modernCar : world.eveningCar;
-            for (const wheel of car.wheels) {
+          } else if (era === 'afternoon') {
+            for (const wheel of world.modernCar.wheels) {
               wheel.rotation.x += step * 4.5;
             }
-            car.chassis.position.y = Math.sin(elapsed * 20) * 0.012;
-            car.chassis.rotation.x = -0.025;
-            car.chassis.rotation.z = THREE.MathUtils.clamp(-yawDiff * 0.14, -0.14, 0.14);
+            world.modernCar.chassis.position.y = Math.sin(elapsed * 20) * 0.012;
+            world.modernCar.chassis.rotation.x = -0.025;
+            world.modernCar.chassis.rotation.z = THREE.MathUtils.clamp(-yawDiff * 0.14, -0.14, 0.14);
+          } else {
+            world.eveningCar.chassis.position.y = 0.28 + Math.sin(elapsed * 3.4) * 0.045;
+            world.eveningCar.chassis.rotation.x = -0.045;
+            world.eveningCar.chassis.rotation.z = THREE.MathUtils.clamp(-yawDiff * 0.28, -0.24, 0.24);
           }
         }
       } else {
         animateVehicleIdle();
       }
 
-      // 6. Animate roaming animals (grazing sheep & woodland deer)
-      for (let i = 0; i < world.animals.length; i++) {
-        const a = world.animals[i];
-        if (a.pauseTimer > 0) {
-          a.pauseTimer -= dt;
-          // Lower head gently to graze
-          a.headPivot.rotation.x = 0.45 + Math.sin(elapsed * 3.4 + a.phase) * 0.12;
-          for (const leg of a.legs) leg.rotation.x *= 0.85;
-          if (a.pauseTimer <= 0) {
-            for (let attempt = 0; attempt < 6; attempt++) {
-              const ang = Math.random() * Math.PI * 2;
-              const rad = 0.6 + Math.random() * a.roamRadius;
-              const nx = a.homeX + Math.cos(ang) * rad;
-              const nz = a.homeZ + Math.sin(ang) * rad;
-              if (isSafeAnimalSpot(nx, nz)) {
-                a.targetX = nx;
-                a.targetZ = nz;
-                break;
+      // 6. Animate roaming animals (grazing sheep, cows & woodland deer - Day Village only)
+      if (era === 'day') {
+        for (let i = 0; i < world.animals.length; i++) {
+          const a = world.animals[i];
+          if (a.pauseTimer > 0) {
+            a.pauseTimer -= dt;
+            // Lower head gently to graze
+            a.headPivot.rotation.x = 0.45 + Math.sin(elapsed * 3.4 + a.phase) * 0.12;
+            for (const leg of a.legs) leg.rotation.x *= 0.85;
+            if (a.pauseTimer <= 0) {
+              for (let attempt = 0; attempt < 6; attempt++) {
+                const ang = Math.random() * Math.PI * 2;
+                const rad = 0.6 + Math.random() * a.roamRadius;
+                const nx = a.homeX + Math.cos(ang) * rad;
+                const nz = a.homeZ + Math.sin(ang) * rad;
+                if (isSafeAnimalSpot(nx, nz, era)) {
+                  a.targetX = nx;
+                  a.targetZ = nz;
+                  break;
+                }
               }
             }
-          }
-        } else {
-          const adx = a.targetX - a.root.position.x;
-          const adz = a.targetZ - a.root.position.z;
-          const adist = Math.hypot(adx, adz);
-          if (adist < 0.12) {
-            a.pauseTimer = 1.6 + Math.random() * 2.4;
           } else {
-            const step = Math.min(adist, a.speed * dt);
-            a.root.position.x += (adx / adist) * step;
-            a.root.position.z += (adz / adist) * step;
-            a.root.position.y = getTerrainHeight(a.root.position.x, a.root.position.z);
+            const adx = a.targetX - a.root.position.x;
+            const adz = a.targetZ - a.root.position.z;
+            const adist = Math.hypot(adx, adz);
+            if (adist < 0.12) {
+              a.pauseTimer = 1.6 + Math.random() * 2.4;
+            } else {
+              const step = Math.min(adist, a.speed * dt);
+              a.root.position.x += (adx / adist) * step;
+              a.root.position.z += (adz / adist) * step;
+              a.root.position.y = getTerrainHeight(a.root.position.x, a.root.position.z);
 
-            const targetYaw = Math.atan2(adx, adz);
-            let yDiff = targetYaw - a.root.rotation.y;
-            while (yDiff > Math.PI) yDiff -= Math.PI * 2;
-            while (yDiff < -Math.PI) yDiff += Math.PI * 2;
-            a.root.rotation.y += yDiff * Math.min(1, dt * 6);
+              const targetYaw = Math.atan2(adx, adz);
+              let yDiff = targetYaw - a.root.rotation.y;
+              while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+              while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+              a.root.rotation.y += yDiff * Math.min(1, dt * 6);
 
-            a.headPivot.rotation.x *= 0.9;
-            a.phase += dt * (a.speed * 10);
-            const swing = Math.sin(a.phase) * 0.48;
-            a.legs[0].rotation.x = swing;
-            a.legs[3].rotation.x = swing;
-            a.legs[1].rotation.x = -swing;
-            a.legs[2].rotation.x = -swing;
+              a.headPivot.rotation.x *= 0.9;
+              a.phase += dt * (a.speed * 10);
+              const swing = Math.sin(a.phase) * 0.48;
+              a.legs[0].rotation.x = swing;
+              a.legs[3].rotation.x = swing;
+              a.legs[1].rotation.x = -swing;
+              a.legs[2].rotation.x = -swing;
+            }
           }
         }
       }
 
-      // 7. Animate swimming fish & paddling ducks along the winding stream
+      // 7. Animate swimming fish & paddling ducks (ducks Day Village only)
       for (let i = 0; i < world.fish.length; i++) {
         const f = world.fish[i];
+        if (f.isDuck && era !== 'day') continue;
+
         f.t += f.direction * f.speed * dt;
         if (f.t >= 0.94) {
           f.t = 0.94;
@@ -1218,22 +1228,94 @@ export function VillageScene({
         }
       }
 
-      // 7b. Animate soaring town birds wheeling overhead
-      for (let i = 0; i < world.birds.length; i++) {
-        const b = world.birds[i];
-        b.angle += b.speed * dt * ambientRate;
-        const bx = b.centerX + Math.cos(b.angle) * b.radius;
-        const bz = b.centerZ + Math.sin(b.angle) * b.radius;
-        const by = b.altitude + Math.sin(elapsed * 1.4 + b.flapPhase) * 0.45;
-        b.root.position.set(bx, by, bz);
+      // 7b. Animate soaring town birds wheeling overhead (Day Village only)
+      if (era === 'day') {
+        for (let i = 0; i < world.birds.length; i++) {
+          const b = world.birds[i];
+          b.angle += b.speed * dt * ambientRate;
+          const bx = b.centerX + Math.cos(b.angle) * b.radius;
+          const bz = b.centerZ + Math.sin(b.angle) * b.radius;
+          const by = b.altitude + Math.sin(elapsed * 1.4 + b.flapPhase) * 0.45;
+          b.root.position.set(bx, by, bz);
 
-        const tx = -Math.sin(b.angle) * b.speed;
-        const tz = Math.cos(b.angle) * b.speed;
-        b.root.rotation.y = Math.atan2(tx, tz);
+          const tx = -Math.sin(b.angle) * b.speed;
+          const tz = Math.cos(b.angle) * b.speed;
+          b.root.rotation.y = Math.atan2(tx, tz);
 
-        const flap = Math.sin(elapsed * 8.5 + b.flapPhase) * 0.58;
-        b.leftWing.rotation.z = flap;
-        b.rightWing.rotation.z = -flap;
+          const flap = Math.sin(elapsed * 8.5 + b.flapPhase) * 0.58;
+          b.leftWing.rotation.z = flap;
+          b.rightWing.rotation.z = -flap;
+        }
+      }
+
+      // 7c. Animate River Port Cranes, Cargo Ships / Wooden Canoes & Fishermen Activities
+      for (const c of world.ports.cranes) {
+        if (c.era !== era) continue;
+        c.pivot.rotation.y = -0.35 + Math.sin(elapsed * 0.48 * ambientRate + c.phase) * 0.72;
+        c.hoist.position.y = 1.82 + Math.cos(elapsed * 0.96 * ambientRate + c.phase) * 0.24;
+      }
+
+      const animatePortActor = (actor: {
+        kind: 'rod' | 'net' | 'sort' | 'paddle';
+        torso: THREE.Group;
+        leftArm: THREE.Group;
+        rightArm: THREE.Group;
+        prop?: THREE.Object3D;
+        phase: number;
+      }) => {
+        if (actor.kind === 'rod') {
+          actor.torso.rotation.x = 0.08 + Math.sin(elapsed * 1.6 + actor.phase) * 0.06;
+          actor.rightArm.rotation.x = -0.78 + Math.sin(elapsed * 2.1 + actor.phase) * 0.14;
+          actor.leftArm.rotation.x = -0.45 + Math.cos(elapsed * 1.6 + actor.phase) * 0.08;
+          if (actor.prop) actor.prop.rotation.x = Math.sin(elapsed * 2.1 + actor.phase) * 0.09;
+        } else if (actor.kind === 'net') {
+          const castWave = Math.sin(elapsed * 2.0 + actor.phase);
+          actor.torso.rotation.x = 0.18 + castWave * 0.22;
+          actor.leftArm.rotation.x = -0.72 + castWave * 0.45;
+          actor.rightArm.rotation.x = -0.72 + castWave * 0.45;
+          if (actor.prop) actor.prop.position.y = Math.max(-0.08, -castWave * 0.12);
+        } else if (actor.kind === 'sort') {
+          const bend = Math.abs(Math.sin(elapsed * 2.3 + actor.phase));
+          actor.torso.rotation.x = 0.16 + bend * 0.26;
+          actor.leftArm.rotation.x = -0.58 - bend * 0.25;
+          actor.rightArm.rotation.x = -0.62 - Math.cos(elapsed * 2.3 + actor.phase) * 0.22;
+        } else {
+          // 'paddle' rowing stroke in wooden canoe
+          const row = Math.sin(elapsed * 4.2 + actor.phase);
+          actor.torso.rotation.x = 0.12 + Math.cos(elapsed * 4.2 + actor.phase) * 0.12;
+          actor.rightArm.rotation.x = -0.6 + row * 0.44;
+          actor.leftArm.rotation.x = -0.5 + row * 0.36;
+          if (actor.prop) actor.prop.rotation.x = row * 0.44;
+        }
+      };
+
+      for (const f of world.ports.fishermen) {
+        if (f.era !== era) continue;
+        animatePortActor(f);
+      }
+
+      for (const v of world.ports.vessels) {
+        if (v.era !== era) continue;
+        v.t += v.direction * v.speed * dt * ambientRate;
+        if (v.t >= v.tMax) {
+          v.t = v.tMax;
+          v.direction = -1;
+        } else if (v.t <= v.tMin) {
+          v.t = v.tMin;
+          v.direction = 1;
+        }
+        world.streamCurve.getPointAt(v.t, _fishPos);
+        world.streamCurve.getTangentAt(v.t, _fishTan);
+        const nx = -_fishTan.z;
+        const nz = _fishTan.x;
+        const bob = Math.sin(elapsed * 2.2 + v.phase) * 0.015;
+        v.root.position.set(_fishPos.x + nx * v.lateralOffset, 0.045 + bob, _fishPos.z + nz * v.lateralOffset);
+        v.root.rotation.y =
+          v.era === 'day'
+            ? Math.atan2(_fishTan.x * v.direction, _fishTan.z * v.direction)
+            : Math.atan2(-_fishTan.z * v.direction, _fishTan.x * v.direction);
+        v.root.rotation.z = Math.sin(elapsed * 1.8 + v.phase) * 0.025;
+        if (v.paddler) animatePortActor(v.paddler);
       }
 
       // 8. Render scene

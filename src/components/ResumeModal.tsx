@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Copy, ExternalLink, Mail, Phone, Printer, Search, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Mail, Phone, Printer, Search, X } from 'lucide-react';
 import { PROFILE, VILLAGE_STOPS } from '../data/villageData';
 import { EraTheme } from '../utils/townTheme';
 
@@ -10,7 +10,183 @@ interface ResumeModalProps {
   theme: EraTheme;
 }
 
-type TrackFilter = 'all' | 'bi-experience' | 'data-analyst' | 'market-intel';
+type TrackFilter = 'all' | 'bi-experience' | 'market-intel' | 'data-analyst';
+
+interface CvClientEngagement {
+  client: string;
+  detail: string;
+}
+
+interface CvExperienceItem {
+  id: string;
+  track: Exclude<TrackFilter, 'all'>;
+  stopId: string;
+  stopLabel: string;
+  role: string;
+  company: string;
+  period: string;
+  bullets: string[];
+  clientEngagements?: CvClientEngagement[];
+}
+
+interface CvSkillGroup {
+  category: string;
+  items: string;
+}
+
+const RESUME_PDF_URL = `${import.meta.env.BASE_URL}assets/aistudio/Boyega_Resume_cb62e6a9.pdf`;
+const RESUME_PDF_FILENAME = 'Aare_Adegboyega_Waris_Resume.pdf';
+
+const FULL_CV_EXPERIENCE: CvExperienceItem[] = [
+  {
+    id: 'izifin',
+    track: 'bi-experience',
+    stopId: 'bi-experience',
+    stopLabel: 'BI Analytics',
+    role: 'Business Intelligence & Data Analyst',
+    company: 'IziFin Technologies',
+    period: 'Sep 2026 – Present (Hybrid)',
+    bullets: [
+      'Lead business intelligence delivery for internal operations and client organizations across fintech, retail, and healthcare, translating business requirements into analytical solutions, management reports, and performance dashboards.',
+      'Developed customer segmentation and RFM-based lending analytics to support collections and recovery initiatives, contributing to the recovery of approximately ₦100 million in bad loans in less than three months.',
+      'Coordinated the delivery of data warehouse, ETL, and dashboard solutions for a lending fintech with monthly outstanding portfolio balances exceeding ₦1 billion, working with data and software engineers to improve access to reliable portfolio information.',
+      'Build and maintain business performance dashboards for management, product, marketing, sales, and operations teams, tracking key performance indicators and translating business trends into actionable insights.',
+      'Develop loan portfolio and credit performance analytics for lending clients, monitoring 30+, 60+, and 90+ Days Past Due (DPD), default rates, loan application decisions, rejection rates and reasons, and monthly loan and interest performance.',
+      'Use advanced SQL to extract, transform, analyze, and reconcile data from existing data warehouses and relational databases, performing data quality checks to support lending analysis, operational investigations, and accurate reporting.',
+      'Automate recurring reports and analytical workflows, while coordinating batch and streaming data pipeline implementations across AWS and GCP to improve reporting efficiency and data accessibility.',
+      'Facilitate BI training and stakeholder enablement for client teams, contributing to an estimated 90% improvement in data literacy among team leads, while collaborating with in-house data teams and business stakeholders to deliver analytical solutions.',
+    ],
+    clientEngagements: [
+      {
+        client: 'Sparkle Microfinance Bank Limited',
+        detail:
+          'Developed loan portfolio monitoring dashboards covering delinquency analysis, default rates, loan application decisions, rejection rates and reasons, and monthly loan and interest performance.',
+      },
+      {
+        client: 'Oxygen Microfinance Bank',
+        detail:
+          'Provided embedded business intelligence and data analytics support, delivering loan performance monitoring and reporting solutions to improve portfolio visibility and support operational decision-making.',
+      },
+      {
+        client: 'Retail & Healthcare Clients',
+        detail:
+          "Delivered business performance dashboards to monitor business activity, transaction volumes, service adoption, and revenue generation. Supported reporting and commission tracking across IziFin's BNPL and Mimic services.",
+      },
+    ],
+  },
+  {
+    id: 'unikem',
+    track: 'market-intel',
+    stopId: 'market-intel',
+    stopLabel: 'Market Intel',
+    role: 'Market Intelligence & Research Analyst',
+    company: 'Unikem & Unicane Industries Ltd',
+    period: 'Aug 2026 – Sep 2026 (Contract)',
+    bullets: [
+      'Conducted market research at the Nigerian Ports Authority (NPA), gathering market and industry information to support commercial planning and decision-making.',
+      'Monitored competitor pricing and analysed the landing costs of raw materials used in ethanol and CO₂ production, providing insights to support procurement and pricing decisions.',
+      'Tracked competitor plant developments, including facilities under construction, monitoring project progress and providing updates on industry expansion activities.',
+      'Researched emerging market trends and evaluated potential business opportunities to support market expansion and commercial growth.',
+      'Consolidated market intelligence findings into reports and updates to support management and commercial decision-making.',
+    ],
+  },
+  {
+    id: 'golemon',
+    track: 'data-analyst',
+    stopId: 'data-analyst',
+    stopLabel: 'Data Analyst',
+    role: 'Data & Product Analyst',
+    company: 'GoLemon Tech',
+    period: 'Jan 2024 – July 2026 (Remote)',
+    bullets: [
+      'Partnered with Product, Engineering, Growth, and Customer Experience teams to define KPI frameworks and analyze pricing performance, customer behavior, demand forecasting, conversion, and customer experience.',
+      'Conducted product, customer, pricing, market, and competitor analysis to identify trends, uncover growth opportunities, and support product strategy and business decisions.',
+      'Built predictive demand forecasting models that reduced stock-outs by 15% and informed pricing and inventory strategies.',
+      'Developed interactive dashboards in Metabase and Looker Studio, enabling stakeholders to monitor product, operational, commercial, and business KPIs in real time.',
+      'Designed, executed, and evaluated A/B, A/B/C, and multivariate experiments, increasing in-app conversion by 12%.',
+      'Built reusable SQL and Python workflows and a near-real-time analytics pipeline integrating MongoDB, Metabase, and Google Sheets, reducing reporting latency from 30 minutes to under 5 minutes while improving reporting reliability.',
+      'Performed customer segmentation, behavioral analysis, and user journey analysis, increasing Average Order Value by 9% and supporting personalized pricing and customer engagement strategies.',
+      'Presented actionable insights and recommendations to Product, Growth, and business stakeholders, influencing roadmap prioritization, pricing optimization, and commercial strategy.',
+      'Partnered with Engineering to validate APIs using Postman, improving data quality and supporting reliable product releases.',
+    ],
+  },
+  {
+    id: 'yetroselane',
+    track: 'data-analyst',
+    stopId: 'data-analyst',
+    stopLabel: 'Data Analyst',
+    role: 'Data Analyst',
+    company: 'Yetroselane Fashion Limited',
+    period: 'Aug 2022 – Sep 2023 (Hybrid)',
+    bullets: [
+      'Developed interactive Power BI dashboards tracking customer behavior, revenue, campaign performance, operational KPIs, and business performance, enabling data-driven decision-making.',
+      'Designed advanced SQL queries and automated reporting workflows, improving reporting efficiency by 80% while increasing data accuracy and accessibility.',
+      'Performed customer behavior analysis, anomaly detection, and trend analysis to identify churn drivers, contributing to a 15% reduction in customer churn.',
+      'Delivered actionable business intelligence through revenue, campaign, and market performance analysis, influencing commercial strategy and supporting 20% year-over-year revenue growth.',
+    ],
+  },
+  {
+    id: 'brilliant-coats',
+    track: 'data-analyst',
+    stopId: 'data-analyst',
+    stopLabel: 'Data Analyst',
+    role: 'Data Analyst',
+    company: 'Brilliant Coats Industry',
+    period: 'Dec 2019 – May 2022 (On-site)',
+    bullets: [
+      'Developed Python (Prophet) forecasting models to optimize inventory planning, reducing overstock costs by 12% and improving demand forecasting accuracy.',
+      'Performed statistical analysis, root cause analysis, and anomaly detection to identify operational inefficiencies, improving process efficiency by 10%.',
+      'Developed Power BI dashboards integrating SAP ERP data, enabling real-time operational reporting, KPI monitoring, and data-driven decision-making.',
+    ],
+  },
+];
+
+const FULL_CV_SKILLS: CvSkillGroup[] = [
+  {
+    category: 'Data Analysis & Modeling',
+    items:
+      'Statistical Analysis, Predictive Modeling, Forecasting, Customer Segmentation, RFM Analysis, Credit & Lending Analytics, Portfolio Monitoring',
+  },
+  {
+    category: 'Product & Business Analytics',
+    items:
+      'Product Analytics, Business Intelligence, KPI Development, A/B Testing, Pricing Analytics, Revenue Analysis, Customer & Transaction Analytics',
+  },
+  {
+    category: 'Programming & Databases',
+    items:
+      'Python, Advanced SQL, MongoDB, ETL, Data Extraction & Transformation, Data Reconciliation, Data Quality Assurance, API Testing & Validation (Postman)',
+  },
+  {
+    category: 'BI & Data Visualization',
+    items:
+      'Power BI, Metabase, Looker Studio, Dashboard Development, KPI Reporting, Executive Reporting, Portfolio Performance Dashboards, Data Storytelling',
+  },
+  {
+    category: 'Cloud & Data Operations',
+    items:
+      'AWS, GCP, Data Pipeline Coordination, Batch & Streaming Data Workflows, Reporting Automation, Data Warehouse Operations',
+  },
+  {
+    category: 'Stakeholder Collaboration',
+    items:
+      'Cross-functional Collaboration, Product & Engineering Partnership, Client-facing Analytics, Embedded BI Consulting, Stakeholder Management, BI Training & Data Literacy',
+  },
+];
+
+const FULL_CV_CERTIFICATIONS: string[] = [
+  'Machine Learning Specialization – DeepLearning.AI (Stanford)',
+  'Microsoft Power BI Data Analyst Professional',
+  'Microsoft Azure Machine Learning for Data Scientists',
+  'Google Analytics (GA4) Certification',
+  'Google Business Intelligence Professional',
+  'Report Automation in Modern Excel - dbrownconsulting',
+];
+
+const FULL_CV_EDUCATION: string[] = [
+  'Master of Information Technology (MIT) – Miva Open University, Lagos State, Nigeria.',
+  'BSc, Zoology – University of Ilorin, Kwara State, Nigeria.',
+];
 
 export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModalProps) {
   const [trackFilter, setTrackFilter] = useState<TrackFilter>('all');
@@ -28,69 +204,63 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
 
   const stopMap = useMemo(() => new Map(VILLAGE_STOPS.map((s) => [s.id, s])), []);
   const summaryStop = stopMap.get('summary');
-  const techStop = stopMap.get('tech-core');
-  const educationStop = stopMap.get('education');
-  const certsStop = stopMap.get('certifications');
-  const skillsStop = stopMap.get('skills');
   const hobbiesStop = stopMap.get('hobbies');
 
-  const experienceTracks = useMemo(() => {
-    const order: ('bi-experience' | 'market-intel' | 'data-analyst')[] = [
-      'bi-experience',
-      'market-intel',
-      'data-analyst',
-    ];
+  const filteredExperience = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return order
-      .filter((id) => trackFilter === 'all' || trackFilter === id)
-      .map((id) => stopMap.get(id))
-      .filter((s): s is NonNullable<typeof s> => Boolean(s))
-      .map((stop) => ({
-        stop,
-        entries: (stop.entries ?? []).filter((entry) => {
-          if (!q) return true;
-          return `${entry.heading} ${entry.meta ?? ''} ${entry.detail}`.toLowerCase().includes(q);
-        }),
-      }))
-      .filter((g) => g.entries.length > 0);
-  }, [stopMap, trackFilter, query]);
+    return FULL_CV_EXPERIENCE.filter((item) => {
+      if (trackFilter !== 'all' && item.track !== trackFilter) return false;
+      if (!q) return true;
+      const haystack = [
+        item.role,
+        item.company,
+        item.period,
+        ...item.bullets,
+        ...(item.clientEngagements?.map((c) => `${c.client} ${c.detail}`) ?? []),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [trackFilter, query]);
 
   const plainTextResume = useMemo(() => {
     const lines: string[] = [
-      `${PROFILE.name} — ${PROFILE.role}`,
-      `${PROFILE.location}`,
-      `Phone: ${PROFILE.phone} | Email: ${PROFILE.email} | LinkedIn: ${PROFILE.linkedin}`,
-      '',
-      'SUMMARY',
-      summaryStop?.summaryText ?? '',
+      PROFILE.name,
+      `${PROFILE.phone} • ${PROFILE.email} • ${PROFILE.linkedin}`,
       '',
       'EXPERIENCE',
     ];
-    for (const id of ['bi-experience', 'market-intel', 'data-analyst'] as const) {
-      const s = stopMap.get(id);
-      if (!s?.entries) continue;
-      lines.push(`[${s.title}]`);
-      for (const e of s.entries) {
-        lines.push(`- ${e.heading}${e.meta ? ` (${e.meta})` : ''}: ${e.detail}`);
+    for (const exp of FULL_CV_EXPERIENCE) {
+      lines.push(`${exp.role}, ${exp.company}`);
+      lines.push(exp.period);
+      for (const b of exp.bullets) {
+        lines.push(`• ${b}`);
+      }
+      if (exp.clientEngagements?.length) {
+        lines.push('Selected Client Engagements');
+        for (const c of exp.clientEngagements) {
+          lines.push(`• ${c.client}: ${c.detail}`);
+        }
       }
       lines.push('');
     }
-    if (educationStop?.entries) {
-      lines.push('EDUCATION');
-      educationStop.entries.forEach((e) => lines.push(`- ${e.heading} — ${e.meta ?? ''}: ${e.detail}`));
-      lines.push('');
+    lines.push('SKILLS');
+    for (const s of FULL_CV_SKILLS) {
+      lines.push(`${s.category}: ${s.items}`);
     }
-    if (certsStop?.entries) {
-      lines.push('CERTIFICATIONS');
-      certsStop.entries.forEach((e) => lines.push(`- ${e.heading} (${e.detail})`));
-      lines.push('');
+    lines.push('');
+    lines.push('CERTIFICATIONS');
+    for (const cert of FULL_CV_CERTIFICATIONS) {
+      lines.push(cert);
     }
-    if (skillsStop?.skillBars) {
-      lines.push('SKILLS');
-      skillsStop.skillBars.forEach((b) => lines.push(`- ${b.label} (${b.value}): ${b.sublabel ?? ''}`));
+    lines.push('');
+    lines.push('EDUCATION');
+    for (const edu of FULL_CV_EDUCATION) {
+      lines.push(edu);
     }
     return lines.join('\n');
-  }, [summaryStop, stopMap, educationStop, certsStop, skillsStop]);
+  }, []);
 
   if (!isOpen) return null;
 
@@ -142,11 +312,20 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             <button
               type="button"
               onClick={() => window.print()}
-              className={`inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / PDF</span>
+              <span>Print</span>
             </button>
+
+            <a
+              href={RESUME_PDF_URL}
+              download={RESUME_PDF_FILENAME}
+              className={`inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
+            </a>
 
             <button
               type="button"
@@ -216,13 +395,13 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-neutral-700">
-              <a href={`mailto:${PROFILE.email}`} className="inline-flex items-center gap-1.5 hover:underline">
-                <Mail className="w-3.5 h-3.5" />
-                {PROFILE.email}
-              </a>
               <a href={`tel:${PROFILE.phone}`} className="inline-flex items-center gap-1.5 font-mono tabular-nums hover:underline">
                 <Phone className="w-3.5 h-3.5" />
                 {PROFILE.phone}
+              </a>
+              <a href={`mailto:${PROFILE.email}`} className="inline-flex items-center gap-1.5 hover:underline">
+                <Mail className="w-3.5 h-3.5" />
+                {PROFILE.email}
               </a>
               <a
                 href={PROFILE.linkedin}
@@ -235,35 +414,25 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             </div>
           </header>
 
-          {/* Summary & Impact KPIs */}
-          {summaryStop && (
-            <section className="space-y-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wider text-neutral-500 font-semibold">
-                Executive Summary
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-700 leading-relaxed">
-                {summaryStop.summaryText}
-              </p>
-              {summaryStop.highlights && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                  {summaryStop.highlights.map((h) => (
-                    <div key={h.label} className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5">
-                      <div className={`font-display text-base sm:text-lg font-bold ${theme.accentText} tabular-nums`}>
-                        {h.value}
-                      </div>
-                      <div className="text-[11px] text-neutral-600 mt-0.5">{h.label}</div>
-                    </div>
-                  ))}
+          {/* Key Highlights Strip */}
+          {summaryStop?.highlights && (
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {summaryStop.highlights.map((h) => (
+                <div key={h.label} className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5">
+                  <div className={`font-display text-base sm:text-lg font-bold ${theme.accentText} tabular-nums`}>
+                    {h.value}
+                  </div>
+                  <div className="text-[11px] text-neutral-600 mt-0.5">{h.label}</div>
                 </div>
-              )}
+              ))}
             </section>
           )}
 
-          {/* Experience Tracks */}
+          {/* Full Experience Section */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-mono text-[11px] uppercase tracking-wider text-neutral-500 font-semibold">
-                Career Experience
+            <div className="flex items-center justify-between border-b border-neutral-200 pb-1.5">
+              <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+                Experience
               </h2>
               {query && (
                 <button
@@ -279,124 +448,111 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               )}
             </div>
 
-            {experienceTracks.length === 0 ? (
+            {filteredExperience.length === 0 ? (
               <p className="text-xs sm:text-sm text-neutral-500 py-4 text-center border border-dashed border-neutral-200 rounded-xl">
                 No roles matched &ldquo;{query}&rdquo;. Try clearing the search filter.
               </p>
             ) : (
               <div className="space-y-4">
-                {experienceTracks.map(({ stop, entries }) => (
-                  <div key={stop.id} className="space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-neutral-100 pb-1">
-                      <h3 className="font-display text-sm font-semibold text-neutral-900">
-                        {stop.title}
-                      </h3>
+                {filteredExperience.map((exp) => (
+                  <article key={exp.id} className="rounded-xl border border-neutral-200 px-4 py-3.5 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1">
+                      <div>
+                        <h3 className="font-display text-sm sm:text-[15px] font-bold text-neutral-900">
+                          {exp.role}, {exp.company}
+                        </h3>
+                        <p className="text-xs italic text-neutral-600 mt-0.5">{exp.period}</p>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           onClose();
-                          onJumpToStop(stop.id);
+                          onJumpToStop(exp.stopId);
                         }}
-                        className={`no-print text-[11px] font-medium ${theme.accentText} hover:underline`}
+                        className={`no-print text-[11px] font-medium ${theme.accentText} hover:underline shrink-0 text-left sm:text-right`}
                       >
-                        Visit in 3D Town →
+                        Visit {exp.stopLabel} in 3D Town →
                       </button>
                     </div>
-                    <div className="space-y-2">
-                      {entries.map((entry) => (
-                        <article key={entry.heading} className="rounded-xl border border-neutral-200 px-3.5 py-2.5">
-                          <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5">
-                            <h4 className="font-display text-xs sm:text-sm font-semibold text-neutral-900">
-                              {entry.heading}
-                            </h4>
-                            {entry.meta && (
-                              <span className="font-mono text-[11px] text-neutral-500 shrink-0">
-                                {entry.meta}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs sm:text-[13px] text-neutral-700 leading-relaxed mt-1">
-                            {entry.detail}
-                          </p>
-                        </article>
+
+                    <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-[13px] text-neutral-700 leading-relaxed">
+                      {exp.bullets.map((bullet, idx) => (
+                        <li key={idx}>{bullet}</li>
                       ))}
-                    </div>
-                  </div>
+                    </ul>
+
+                    {exp.clientEngagements && exp.clientEngagements.length > 0 && (
+                      <div className="pt-2 border-t border-neutral-100 space-y-1.5">
+                        <h4 className="font-display text-xs font-bold text-neutral-900">
+                          Selected Client Engagements
+                        </h4>
+                        <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-[13px] text-neutral-700 leading-relaxed">
+                          {exp.clientEngagements.map((clientItem) => (
+                            <li key={clientItem.client}>
+                              <strong className="font-semibold text-neutral-900">{clientItem.client}:</strong>{' '}
+                              {clientItem.detail}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </article>
                 ))}
               </div>
             )}
           </section>
 
-          {/* Technical Core & Skills + Education & Certifications */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <section className="space-y-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wider text-neutral-500 font-semibold">
-                Core Capabilities &amp; Stack
+          {/* Full Skills Section */}
+          <section className="space-y-3">
+            <div className="border-b border-neutral-200 pb-1.5">
+              <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+                Skills
               </h2>
-              {techStop?.entries && (
-                <div className="space-y-2">
-                  {techStop.entries.map((e) => (
-                    <div key={e.heading} className="rounded-xl border border-neutral-200 px-3.5 py-2.5">
-                      <div className="font-display text-xs font-semibold text-neutral-900">{e.heading}</div>
-                      <p className="text-xs text-neutral-600 leading-relaxed mt-0.5">{e.detail}</p>
-                    </div>
+            </div>
+            <div className="rounded-xl border border-neutral-200 px-4 py-3.5 space-y-2.5">
+              {FULL_CV_SKILLS.map((group) => (
+                <p key={group.category} className="text-xs sm:text-[13px] text-neutral-700 leading-relaxed">
+                  <strong className="font-semibold text-neutral-900">{group.category}:</strong> {group.items}
+                </p>
+              ))}
+            </div>
+          </section>
+
+          {/* Certifications & Education Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <section className="space-y-2.5">
+              <div className="border-b border-neutral-200 pb-1.5">
+                <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+                  Certifications
+                </h2>
+              </div>
+              <div className="rounded-xl border border-neutral-200 px-4 py-3">
+                <ul className="space-y-1.5 text-xs sm:text-[13px] text-neutral-800">
+                  {FULL_CV_CERTIFICATIONS.map((cert) => (
+                    <li key={cert} className="border-b border-neutral-100 last:border-0 pb-1.5 last:pb-0">
+                      {cert}
+                    </li>
                   ))}
-                </div>
-              )}
-              {skillsStop?.skillBars && (
-                <div className="rounded-xl border border-neutral-200 px-3.5 py-3 space-y-2">
-                  {skillsStop.skillBars.map((b) => (
-                    <div key={b.label} className="space-y-1">
-                      <div className="flex items-baseline justify-between gap-2 text-xs">
-                        <span className="font-medium text-neutral-900">{b.label}</span>
-                        <span className={`font-mono font-semibold tabular-nums ${theme.accentText}`}>
-                          {b.value}
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-neutral-100 overflow-hidden">
-                        <div className={`h-full rounded-full ${theme.accentBg}`} style={{ width: `${b.percent}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                </ul>
+              </div>
             </section>
 
-            <section className="space-y-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wider text-neutral-500 font-semibold">
-                Education &amp; Certifications
-              </h2>
-              {educationStop?.entries && (
-                <div className="space-y-2">
-                  {educationStop.entries.map((e) => (
-                    <div key={e.heading} className="rounded-xl border border-neutral-200 px-3.5 py-2.5">
-                      <div className="font-display text-xs sm:text-sm font-semibold text-neutral-900">
-                        {e.heading}
-                      </div>
-                      {e.meta && <div className="font-mono text-[11px] text-neutral-500">{e.meta}</div>}
-                      <p className="text-xs text-neutral-600 mt-1 leading-relaxed">{e.detail}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {certsStop?.entries && (
-                <div className="rounded-xl border border-neutral-200 px-3.5 py-3">
-                  <div className="font-display text-xs font-semibold text-neutral-900 mb-2">
-                    Verified Credentials
-                  </div>
-                  <ul className="space-y-1.5 text-xs">
-                    {certsStop.entries.map((c) => (
-                      <li key={c.heading} className="flex items-baseline justify-between gap-2 border-b border-neutral-100 last:border-0 pb-1 last:pb-0">
-                        <span className="text-neutral-800 font-medium">{c.heading}</span>
-                        <span className="font-mono text-[11px] text-neutral-500 shrink-0">{c.detail}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
+            <section className="space-y-2.5">
+              <div className="border-b border-neutral-200 pb-1.5">
+                <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+                  Education
+                </h2>
+              </div>
+              <div className="rounded-xl border border-neutral-200 px-4 py-3 space-y-2">
+                {FULL_CV_EDUCATION.map((edu) => (
+                  <p key={edu} className="text-xs sm:text-[13px] text-neutral-800 leading-relaxed">
+                    {edu}
+                  </p>
+                ))}
+              </div>
 
               {hobbiesStop?.links && (
-                <div className="rounded-xl border border-neutral-200 px-3.5 py-3 space-y-1.5">
+                <div className="rounded-xl border border-neutral-200 px-4 py-3 space-y-1.5">
                   <div className="font-display text-xs font-semibold text-neutral-900">
                     Publications &amp; Side Projects
                   </div>
