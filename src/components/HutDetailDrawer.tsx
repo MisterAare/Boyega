@@ -6,43 +6,75 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileText,
   Mail,
   MessageSquare,
+  Pause,
   Phone,
+  Play,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
 import { OUTER_HUTS, PROFILE, VILLAGE_STOPS, VillageStop } from '../data/villageData';
+import { EraTheme } from '../utils/townTheme';
 
 const EXPERIENCE_STOPS_ORDER = ['bi-experience', 'data-analyst', 'market-intel'] as const;
 
 interface HutDetailDrawerProps {
   stop: VillageStop | null;
+  theme: EraTheme;
   isExperienceOverview: boolean;
+  isTourActive: boolean;
+  visitedIds: Set<string>;
+  onToggleTour: () => void;
   onSetExperienceOverview: (val: boolean) => void;
   onClose: () => void;
   onWalkToStop: (stopId: string) => void;
   onOpenContactModal: () => void;
+  onOpenResumeModal: () => void;
 }
 
 export function HutDetailDrawer({
   stop,
+  theme,
   isExperienceOverview,
+  isTourActive,
+  visitedIds,
+  onToggleTour,
   onSetExperienceOverview,
   onClose,
   onWalkToStop,
   onOpenContactModal,
+  onOpenResumeModal,
 }: HutDetailDrawerProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const currentIdx = stop ? OUTER_HUTS.findIndex((h) => h.id === stop.id) : -1;
+  const prevHut =
+    currentIdx >= 0
+      ? OUTER_HUTS[(currentIdx - 1 + OUTER_HUTS.length) % OUTER_HUTS.length]
+      : OUTER_HUTS[OUTER_HUTS.length - 1];
+  const nextHut =
+    currentIdx >= 0 ? OUTER_HUTS[(currentIdx + 1) % OUTER_HUTS.length] : OUTER_HUTS[0];
 
   useEffect(() => {
     if (!stop) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        onWalkToStop(prevHut.id);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        onWalkToStop(nextHut.id);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stop, onClose]);
+  }, [stop, onClose, onWalkToStop, prevHut.id, nextHut.id]);
 
   if (!stop) return null;
 
@@ -55,14 +87,6 @@ export function HutDetailDrawer({
     VILLAGE_STOPS.find((s) => s.id === id),
   ).filter((s): s is VillageStop => Boolean(s));
 
-  const currentIdx = OUTER_HUTS.findIndex((h) => h.id === stop.id);
-  const prevHut =
-    currentIdx >= 0
-      ? OUTER_HUTS[(currentIdx - 1 + OUTER_HUTS.length) % OUTER_HUTS.length]
-      : OUTER_HUTS[OUTER_HUTS.length - 1];
-  const nextHut =
-    currentIdx >= 0 ? OUTER_HUTS[(currentIdx + 1) % OUTER_HUTS.length] : OUTER_HUTS[0];
-
   const handleCopyEmail = () => {
     if (navigator.clipboard) {
       navigator.clipboard.writeText(PROFILE.email).catch(() => {});
@@ -74,32 +98,40 @@ export function HutDetailDrawer({
   return (
     <aside
       aria-label={`${showCombinedExperience ? 'All Experience' : stop.title} details`}
-      className="fixed z-30 left-2 right-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-h-[60dvh] sm:left-auto sm:top-[4.75rem] sm:right-4 sm:bottom-4 sm:w-[356px] md:w-[392px] lg:w-[420px] sm:max-h-none flex flex-col bg-[#FAFDF8] border border-[#D8E2D0] rounded-2xl shadow-2xl overflow-hidden"
+      className={`no-print fixed z-30 left-2.5 right-2.5 bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-h-[58dvh] sm:left-auto sm:top-[4.65rem] sm:right-4 sm:bottom-4 sm:w-[364px] md:w-[400px] lg:w-[432px] sm:max-h-none flex flex-col ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl overflow-hidden`}
     >
       {/* Mobile Sheet Handle */}
-      <div className="sm:hidden pt-2 pb-0.5 flex justify-center bg-white shrink-0">
-        <span className="w-10 h-1 rounded-full bg-[#D5E0CD]" />
+      <div className={`sm:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
+        <span className="w-9 h-1 rounded-full bg-neutral-300" />
       </div>
 
       {/* Header */}
-      <div className="px-4 sm:px-5 pt-2.5 sm:pt-4 pb-3 border-b border-[#E5ECE0] bg-white shrink-0">
+      <div className={`px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b ${theme.border} ${theme.panelBg} shrink-0`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <span
-                className={`inline-flex items-center justify-center rounded-full font-mono text-[11px] font-semibold text-white shrink-0 tabular-nums ${
-                  showCombinedExperience ? 'px-2 h-6 bg-[#2F6B2D]' : 'w-6 h-6'
-                } ${!showCombinedExperience ? (stop.isContactHub ? 'bg-[#C86D3B]' : 'bg-[#2F6B2D]') : ''}`}
+                className={`inline-flex items-center justify-center rounded-md font-mono text-[11px] font-semibold text-white shrink-0 tabular-nums ${
+                  showCombinedExperience ? `px-1.5 h-6 ${theme.accentBg}` : 'w-6 h-6'
+                } ${
+                  !showCombinedExperience
+                    ? stop.isContactHub
+                      ? theme.hubBg
+                      : theme.accentBg
+                    : ''
+                }`}
               >
                 {showCombinedExperience ? '03–05' : stop.code}
               </span>
-              <span className="text-[11px] font-medium text-[#52604D] truncate">
+              <span className={`text-[11px] font-medium ${theme.mutedInk} truncate`}>
                 {showCombinedExperience
                   ? 'BI Analytics · Data Analyst · Market Intel'
                   : stop.discipline}
               </span>
             </div>
-            <h2 className="font-display text-base sm:text-lg md:text-xl font-semibold text-[#172114] mt-1 leading-snug text-balance">
+            <h2
+              className={`font-display text-base sm:text-lg md:text-xl font-semibold ${theme.ink} mt-1 leading-snug text-balance`}
+            >
               {showCombinedExperience ? 'Career Experience' : stop.title}
             </h2>
           </div>
@@ -107,35 +139,61 @@ export function HutDetailDrawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close house details"
-            className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE5D5] flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
+            aria-label="Close stop details"
+            className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Experience Track Switcher (shows BI, Data Analyst & Market Intel together or individually) */}
+        {/* Auto-Tour slim status strip when active */}
+        {isTourActive && (
+          <div
+            className={`mt-2.5 px-2.5 py-1.5 rounded-lg ${theme.softBg} border ${theme.border} flex items-center justify-between gap-2 text-[11px]`}
+          >
+            <span className={`font-medium ${theme.ink} truncate`}>
+              Guided tour active · Auto-advancing stops
+            </span>
+            <button
+              type="button"
+              onClick={onToggleTour}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium ${theme.accentBg} text-white shrink-0`}
+            >
+              <Pause className="w-3 h-3" />
+              Pause
+            </button>
+          </div>
+        )}
+
+        {/* Experience Track Switcher */}
         {isExperienceStop && (
           <div
             role="tablist"
             aria-label="Experience tracks"
-            className="mt-2.5 flex items-center gap-1 p-1 rounded-xl bg-[#EFF5EA] border border-[#DCE5D5] overflow-x-auto"
+            className={`mt-2.5 grid grid-cols-4 gap-1 p-1 rounded-xl ${theme.softBg} border ${theme.border}`}
           >
             <button
               type="button"
               role="tab"
               aria-selected={showCombinedExperience}
               onClick={() => onSetExperienceOverview(true)}
-              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-1.5 sm:px-2 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap text-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 showCombinedExperience
-                  ? 'bg-[#172114] text-white shadow-sm'
-                  : 'text-[#2D3B29] hover:text-[#172114]'
+                  ? `${theme.accentBg} text-white shadow-sm`
+                  : `${theme.ink} opacity-80 hover:opacity-100`
               }`}
             >
-              All Roles
+              <span className="sm:hidden">All</span>
+              <span className="hidden sm:inline">All Roles</span>
             </button>
             {experienceStops.map((exp) => {
               const isSelected = !showCombinedExperience && stop.id === exp.id;
+              const compactLabel =
+                exp.id === 'bi-experience'
+                  ? 'BI'
+                  : exp.id === 'data-analyst'
+                    ? 'Analyst'
+                    : 'Market';
               return (
                 <button
                   key={exp.id}
@@ -148,13 +206,14 @@ export function HutDetailDrawer({
                       onWalkToStop(exp.id);
                     }
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  className={`px-1.5 sm:px-2 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap text-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     isSelected
-                      ? 'bg-[#172114] text-white shadow-sm'
-                      : 'text-[#2D3B29] hover:text-[#172114]'
+                      ? `${theme.accentBg} text-white shadow-sm`
+                      : `${theme.ink} opacity-80 hover:opacity-100`
                   }`}
                 >
-                  {exp.shortLabel}
+                  <span className="sm:hidden">{compactLabel}</span>
+                  <span className="hidden sm:inline">{exp.shortLabel}</span>
                 </button>
               );
             })}
@@ -165,7 +224,7 @@ export function HutDetailDrawer({
       {/* Scrollable Body */}
       <div className="drawer-scroll flex-1 overflow-y-auto px-4 sm:px-5 py-3.5 sm:py-4 space-y-3.5 sm:space-y-4">
         {stop.summaryText && (
-          <p className="text-xs sm:text-sm leading-relaxed text-[#2D3B29]">{stop.summaryText}</p>
+          <p className={`text-xs sm:text-sm leading-relaxed ${theme.ink}`}>{stop.summaryText}</p>
         )}
 
         {stop.highlights && (
@@ -179,12 +238,14 @@ export function HutDetailDrawer({
             {stop.highlights.map((h) => (
               <div
                 key={h.label}
-                className="rounded-xl bg-white border border-[#E2EAD9] px-3 py-2.5"
+                className={`rounded-xl ${theme.panelBg} border ${theme.border} px-3 py-2.5`}
               >
-                <div className="font-display text-sm sm:text-base font-bold text-[#2F6B2D] break-words tabular-nums">
+                <div
+                  className={`font-display text-sm sm:text-base font-bold ${theme.accentText} break-words tabular-nums`}
+                >
                   {h.value}
                 </div>
-                <div className="text-[11px] text-[#52604D] mt-0.5 leading-snug">{h.label}</div>
+                <div className={`text-[11px] ${theme.mutedInk} mt-0.5 leading-snug`}>{h.label}</div>
               </div>
             ))}
           </div>
@@ -194,31 +255,33 @@ export function HutDetailDrawer({
           <div className="space-y-2 pt-0.5">
             <a
               href={`tel:${PROFILE.phone}`}
-              className="flex items-center justify-between gap-3 rounded-xl bg-white border border-[#E2EAD9] px-3.5 py-2.5 hover:border-[#2F6B2D] transition-colors"
+              className={`flex items-center justify-between gap-3 rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-2.5 transition-colors hover:border-current ${theme.ink}`}
             >
-              <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#172114]">
-                <Phone className="w-4 h-4 text-[#2F6B2D]" />
-                <span className="font-mono tabular-nums">{PROFILE.phone}</span>
+              <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium min-w-0">
+                <Phone className={`w-4 h-4 ${theme.accentText} shrink-0`} />
+                <span className="font-mono tabular-nums truncate">{PROFILE.phone}</span>
               </span>
-              <span className="text-xs text-[#2F6B2D] font-medium">Call</span>
+              <span className={`text-xs ${theme.accentText} font-medium shrink-0`}>Call</span>
             </a>
 
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-[#E2EAD9] px-3.5 py-2.5">
+            <div
+              className={`flex items-center justify-between gap-2 rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-2.5`}
+            >
               <a
                 href={`mailto:${PROFILE.email}`}
-                className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#172114] truncate hover:text-[#2F6B2D]"
+                className={`inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium ${theme.ink} truncate hover:underline`}
               >
-                <Mail className="w-4 h-4 text-[#2F6B2D] shrink-0" />
+                <Mail className={`w-4 h-4 ${theme.accentText} shrink-0`} />
                 <span className="truncate">{PROFILE.email}</span>
               </a>
               <button
                 type="button"
                 onClick={handleCopyEmail}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#52604D] hover:text-[#172114] shrink-0 px-2 py-1 rounded-md hover:bg-[#F0F5EC]"
+                className={`inline-flex items-center gap-1 text-xs font-medium ${theme.mutedInk} hover:${theme.ink} shrink-0 px-2 py-1 rounded-md ${theme.softHover}`}
               >
                 {copiedEmail ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-[#2F6B2D]" />
+                    <Check className={`w-3.5 h-3.5 ${theme.accentText}`} />
                     Copied
                   </>
                 ) : (
@@ -245,12 +308,12 @@ export function HutDetailDrawer({
                         onWalkToStop(expStop.id);
                       }
                     }}
-                    className="text-left group inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] rounded-md"
+                    className={`text-left group inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} rounded-md`}
                   >
-                    <span className="font-mono text-[11px] font-semibold text-[#2F6B2D] tabular-nums">
+                    <span className={`font-mono text-[11px] font-semibold ${theme.accentText} tabular-nums`}>
                       {expStop.code}.
                     </span>
-                    <span className="font-display text-xs sm:text-sm font-semibold text-[#172114] group-hover:text-[#2F6B2D] transition-colors">
+                    <span className={`font-display text-xs sm:text-sm font-semibold ${theme.ink} group-hover:underline`}>
                       {expStop.title}
                     </span>
                   </button>
@@ -259,17 +322,17 @@ export function HutDetailDrawer({
                 {expStop.entries?.map((entry) => (
                   <div
                     key={entry.heading}
-                    className="rounded-xl bg-white border border-[#E2EAD9] px-3.5 py-2.5 sm:py-3"
+                    className={`rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-2.5 sm:py-3`}
                   >
-                    <h3 className="font-display text-xs sm:text-sm font-semibold text-[#172114] leading-snug">
+                    <h3 className={`font-display text-xs sm:text-sm font-semibold ${theme.ink} leading-snug`}>
                       {entry.heading}
                     </h3>
                     {entry.meta && (
-                      <p className="text-[10px] sm:text-[11px] font-mono text-[#5B6B56] mt-0.5">
+                      <p className={`text-[10px] sm:text-[11px] font-mono ${theme.mutedInk} mt-0.5`}>
                         {entry.meta}
                       </p>
                     )}
-                    <p className="text-xs sm:text-[13px] text-[#354430] leading-relaxed mt-1.5">
+                    <p className={`text-xs sm:text-[13px] ${theme.ink} opacity-85 leading-relaxed mt-1.5`}>
                       {entry.detail}
                     </p>
                   </div>
@@ -283,17 +346,17 @@ export function HutDetailDrawer({
               {stop.entries.map((entry) => (
                 <div
                   key={entry.heading}
-                  className="rounded-xl bg-white border border-[#E2EAD9] px-3.5 py-2.5 sm:py-3"
+                  className={`rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-2.5 sm:py-3`}
                 >
-                  <h3 className="font-display text-xs sm:text-sm font-semibold text-[#172114] leading-snug">
+                  <h3 className={`font-display text-xs sm:text-sm font-semibold ${theme.ink} leading-snug`}>
                     {entry.heading}
                   </h3>
                   {entry.meta && (
-                    <p className="text-[10px] sm:text-[11px] font-mono text-[#5B6B56] mt-0.5">
+                    <p className={`text-[10px] sm:text-[11px] font-mono ${theme.mutedInk} mt-0.5`}>
                       {entry.meta}
                     </p>
                   )}
-                  <p className="text-xs sm:text-[13px] text-[#354430] leading-relaxed mt-1.5">
+                  <p className={`text-xs sm:text-[13px] ${theme.ink} opacity-85 leading-relaxed mt-1.5`}>
                     {entry.detail}
                   </p>
                 </div>
@@ -307,18 +370,18 @@ export function HutDetailDrawer({
             {stop.skillBars.map((bar) => (
               <div
                 key={bar.label}
-                className="rounded-xl bg-white border border-[#E2EAD9] px-3.5 py-2.5"
+                className={`rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-2.5`}
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-display text-xs sm:text-sm font-semibold text-[#172114]">
+                  <span className={`font-display text-xs sm:text-sm font-semibold ${theme.ink}`}>
                     {bar.label}
                   </span>
-                  <span className="font-mono text-xs font-semibold text-[#2F6B2D] tabular-nums">
+                  <span className={`font-mono text-xs font-semibold ${theme.accentText} tabular-nums`}>
                     {bar.value}
                   </span>
                 </div>
                 {bar.sublabel && (
-                  <p className="text-[11px] text-[#52604D] mt-0.5">{bar.sublabel}</p>
+                  <p className={`text-[11px] ${theme.mutedInk} mt-0.5`}>{bar.sublabel}</p>
                 )}
                 <div
                   role="progressbar"
@@ -326,10 +389,10 @@ export function HutDetailDrawer({
                   aria-valuenow={bar.percent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  className="mt-2 h-2 w-full rounded-full bg-[#E8EFE2] overflow-hidden"
+                  className={`mt-2 h-2 w-full rounded-full ${theme.softBg} overflow-hidden`}
                 >
                   <div
-                    className="h-full rounded-full bg-[#3A7D38] transition-all duration-300"
+                    className={`h-full rounded-full ${theme.accentBg} transition-all duration-300`}
                     style={{ width: `${bar.percent}%` }}
                   />
                 </div>
@@ -346,11 +409,13 @@ export function HutDetailDrawer({
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group block rounded-xl bg-white border border-[#DCE5D5] hover:border-[#2F6B2D] px-3.5 py-3 shadow-sm hover:shadow-md transition-all"
+                className={`group block rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-3 shadow-sm hover:shadow-md transition-all`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <span className="w-8 h-8 rounded-lg bg-[#EFF5EA] text-[#2F6B2D] inline-flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#2F6B2D] group-hover:text-white transition-colors">
+                    <span
+                      className={`w-8 h-8 rounded-lg ${theme.softBg} ${theme.accentText} inline-flex items-center justify-center shrink-0 mt-0.5 transition-colors`}
+                    >
                       {idx === 0 ? (
                         <BookOpen className="w-4 h-4" />
                       ) : (
@@ -358,20 +423,22 @@ export function HutDetailDrawer({
                       )}
                     </span>
                     <div className="min-w-0">
-                      <h3 className="font-display text-sm sm:text-[15px] font-semibold text-[#172114] group-hover:text-[#2F6B2D] transition-colors">
+                      <h3 className={`font-display text-sm sm:text-[15px] font-semibold ${theme.ink} group-hover:underline`}>
                         {item.title}
                       </h3>
-                      <p className="text-[11px] font-mono text-[#5B6B56] truncate">
+                      <p className={`text-[11px] font-mono ${theme.mutedInk} truncate`}>
                         {item.subtitle}
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#172114] group-hover:bg-[#2F6B2D] text-white text-[11px] font-medium shrink-0 transition-colors">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg ${theme.softBg} ${theme.accentText} text-[11px] font-semibold shrink-0 transition-colors`}
+                  >
                     <span>{item.ctaLabel}</span>
                     <ExternalLink className="w-3 h-3" />
                   </span>
                 </div>
-                <p className="text-xs sm:text-[13px] text-[#354430] leading-relaxed mt-2">
+                <p className={`text-xs sm:text-[13px] ${theme.ink} opacity-85 leading-relaxed mt-2`}>
                   {item.description}
                 </p>
               </a>
@@ -386,20 +453,31 @@ export function HutDetailDrawer({
               href={PROFILE.linkedin}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 min-w-[165px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#172114] text-white text-xs sm:text-sm font-medium hover:bg-[#2F6B2D] transition-colors"
+              className={`flex-1 min-w-[155px] inline-flex items-center justify-center gap-2 px-3.5 min-h-[40px] rounded-xl ${theme.accentBg} ${theme.accentHoverBg} text-white text-xs sm:text-sm font-medium transition-colors`}
             >
-              View Full Experience
+              View LinkedIn
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
+          )}
+
+          {(stop.isSummary || stop.briefId || stop.id === 'skills' || stop.id === 'education') && (
+            <button
+              type="button"
+              onClick={onOpenResumeModal}
+              className={`inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[40px] rounded-xl text-xs sm:text-sm font-medium ${theme.softBg} ${theme.ink} border ${theme.border} ${theme.softHover} transition-colors`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              CV / Print
+            </button>
           )}
 
           <button
             type="button"
             onClick={onOpenContactModal}
-            className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-colors ${
-              stop.briefId
-                ? 'bg-[#EFF5EA] text-[#172114] border border-[#D4E1CC] hover:bg-[#E2EDD9]'
-                : 'flex-1 bg-[#172114] text-white hover:bg-[#2F6B2D]'
+            className={`inline-flex items-center justify-center gap-2 px-3.5 min-h-[40px] rounded-xl text-xs sm:text-sm font-medium transition-colors ${
+              stop.briefId || stop.isSummary || stop.id === 'skills' || stop.id === 'education'
+                ? `${theme.softBg} ${theme.ink} border ${theme.border} ${theme.softHover}`
+                : `flex-1 ${theme.accentBg} ${theme.accentHoverBg} text-white`
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5" />
@@ -411,7 +489,7 @@ export function HutDetailDrawer({
               href={PROFILE.linkedin}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#EFF5EA] text-[#172114] border border-[#D4E1CC] text-xs sm:text-sm font-medium hover:bg-[#E2EDD9] transition-colors"
+              className={`inline-flex items-center justify-center gap-2 px-3.5 min-h-[40px] rounded-xl ${theme.softBg} ${theme.ink} border ${theme.border} text-xs sm:text-sm font-medium ${theme.softHover} transition-colors`}
             >
               LinkedIn
               <ExternalLink className="w-3.5 h-3.5" />
@@ -420,27 +498,50 @@ export function HutDetailDrawer({
         </div>
       </div>
 
-      {/* House-to-house Tour Footer */}
-      <div className="px-3 sm:px-4 py-2 sm:py-2.5 border-t border-[#E5ECE0] bg-white flex items-center justify-between gap-2 shrink-0">
+      {/* Stop-to-Stop Tour Footer */}
+      <div
+        className={`px-3 sm:px-4 py-2 border-t ${theme.border} ${theme.panelBg} flex items-center justify-between gap-2 shrink-0`}
+      >
         <button
           type="button"
           onClick={() => onWalkToStop(prevHut.id)}
-          className="inline-flex items-center gap-1.5 px-2.5 min-h-[40px] rounded-lg text-xs font-medium text-[#2D3B29] hover:bg-[#EFF5EA] transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
+          title={`Previous: ${prevHut.title} (Left Arrow)`}
+          className={`inline-flex items-center gap-1.5 px-2.5 min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
           <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate max-w-[85px] sm:max-w-[115px]">{prevHut.shortLabel}</span>
+          <span className="truncate max-w-[76px] sm:max-w-[105px]">{prevHut.shortLabel}</span>
         </button>
 
-        <span className="text-[11px] font-mono text-[#6B7A65] tabular-nums shrink-0">
-          {currentIdx >= 0 ? `${currentIdx + 1} / ${OUTER_HUTS.length}` : 'Hub'}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleTour}
+            title={isTourActive ? 'Pause guided tour' : 'Start auto-tour'}
+            aria-label={isTourActive ? 'Pause guided tour' : 'Start guided tour'}
+            className={`w-7 h-7 rounded-md inline-flex items-center justify-center border ${theme.border} ${
+              isTourActive ? `${theme.accentBg} text-white` : `${theme.softBg} ${theme.ink} ${theme.softHover}`
+            } transition-colors`}
+          >
+            {isTourActive ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+          </button>
+          <span className={`text-[11px] font-mono ${theme.mutedInk} tabular-nums`}>
+            {showCombinedExperience
+              ? '3 Tracks'
+              : currentIdx >= 0
+                ? `${currentIdx + 1}/${OUTER_HUTS.length}`
+                : 'Hub'}
+            {' · '}
+            {visitedIds.size}/{VILLAGE_STOPS.length}
+          </span>
+        </div>
 
         <button
           type="button"
           onClick={() => onWalkToStop(nextHut.id)}
-          className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-lg text-xs font-medium text-[#172114] bg-[#EFF5EA] hover:bg-[#E0ECD7] transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
+          title={`Next: ${nextHut.title} (Right Arrow)`}
+          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softBg} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
-          <span className="truncate max-w-[100px] sm:max-w-[135px]">Next: {nextHut.shortLabel}</span>
+          <span className="truncate max-w-[88px] sm:max-w-[120px]">Next: {nextHut.shortLabel}</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>

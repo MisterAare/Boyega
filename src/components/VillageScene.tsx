@@ -1,10 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { VILLAGE_STOPS, VillageStop } from '../data/villageData';
-import { buildVillageWorld, getTerrainHeight, STABLE_CAMP } from '../village/builders';
-import { createVillageMaterials } from '../village/materials';
+import {
+  ERA_CAMPS,
+  ERA_PLAZA_EDGES,
+  ERA_ROAD_EDGES,
+  getStopPlacement,
+  RoadSegment,
+  TownEra,
+  VILLAGE_STOPS,
+  VillageStop,
+} from '../data/villageData';
+import { BuiltVillage, buildVillageWorld, getTerrainHeight } from '../village/builders';
+import { createVillageMaterials, VillageMaterials } from '../village/materials';
+import { ERA_THEMES } from '../utils/townTheme';
 
 export interface SceneControlsHandle {
   zoomIn: () => void;
@@ -15,15 +26,17 @@ export interface SceneControlsHandle {
 }
 
 interface VillageSceneProps {
+  activeEra: TownEra;
   activeStopId: string | null;
   walkingTargetId: string | null;
+  visitedIds: Set<string>;
   onSelectStop: (stopId: string) => void;
   onArriveStop: (stopId: string) => void;
   onControlsReady: (handle: SceneControlsHandle) => void;
 }
 
-const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 21.8, 23.5);
-const DEFAULT_TARGET = new THREE.Vector3(0, 0.4, -0.2);
+const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 32.5, 35.5);
+const DEFAULT_TARGET = new THREE.Vector3(0.4, 0.4, -1.0);
 
 function getResponsiveCamScale(w: number, h: number): number {
   const aspect = w / Math.max(1, h);
@@ -36,27 +49,199 @@ function getResponsiveCamScale(w: number, h: number): number {
   return 1.0;
 }
 
-function segmentNearPoint(
+interface RoadNode {
+  x: number;
+  z: number;
+  neighbors: { key: string; cost: number }[];
+}
+
+interface RoadGraph {
+  nodes: Map<string, RoadNode>;
+  edges: RoadSegment[];
+}
+
+const nodeKey = (x: number, z: number) => `${x.toFixed(2)},${z.toFixed(2)}`;
+
+function buildRoadGraph(era: TownEra): RoadGraph {
+  const edges = [...ERA_ROAD_EDGES[era], ...ERA_PLAZA_EDGES[era]];
+  const nodes = new Map<string, RoadNode>();
+
+  const ensureNode = (x: number, z: number) => {
+    const k = nodeKey(x, z);
+    let node = nodes.get(k);
+    if (!node) {
+      node = { x, z, neighbors: [] };
+      nodes.set(k, node);
+    }
+    return { key: k, node };
+  };
+
+  for (const [ax, az, bx, bz] of edges) {
+    const a = ensureNode(ax, az);
+    const b = ensureNode(bx, bz);
+    const cost = Math.hypot(bx - ax, bz - az);
+    if (cost < 0.001) continue;
+    a.node.neighbors.push({ key: b.key, cost });
+    b.node.neighbors.push({ key: a.key, cost });
+  }
+
+  return { nodes, edges };
+}
+
+const ROAD_GRAPHS: Record<TownEra, RoadGraph> = {
+  day: buildRoadGraph('day'),
+  afternoon: buildRoadGraph('afternoon'),
+  evening: buildRoadGraph('evening'),
+};
+
+function closestPointOnSegment(
   ax: number,
   az: number,
   bx: number,
   bz: number,
   px: number,
   pz: number,
-): number {
+): { x: number; z: number; dist: number } {
   const vx = bx - ax;
   const vz = bz - az;
   const wx = px - ax;
   const wz = pz - az;
   const lenSq = vx * vx + vz * vz;
-  if (lenSq <= 0.0001) return Math.hypot(wx, wz);
-  const t = THREE.MathUtils.clamp((wx * vx + wz * vz) / lenSq, 0, 1);
-  return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
+  const t = lenSq <= 0.0001 ? 0 : THREE.MathUtils.clamp((wx * vx + wz * vz) / lenSq, 0, 1);
+  const cx = ax + t * vx;
+  const cz = az + t * vz;
+  return { x: cx, z: cz, dist: Math.hypot(px - cx, pz - cz) };
+}
+
+function computeRoadRoute(
+  era: TownEra,
+  fromX: number,
+  fromZ: number,
+  destX: number,
+  destZ: number,
+): THREE.Vector2[] {
+  const graph = ROAD_GRAPHS[era];
+  const out: THREE.Vector2[] = [];
+
+  let bestStartEdge: RoadSegment | null = null;
+  let bestStartProj = { x: fromX, z: fromZ, dist: Infinity };
+  let bestEndEdge: RoadSegment | null = null;
+  let bestEndDist = Infinity;
+
+  for (const seg of graph.edges) {
+    const p1 = closestPointOnSegment(seg[0], seg[1], seg[2], seg[3], fromX, fromZ);
+    if (p1.dist < bestStartProj.dist) {
+      bestStartProj = p1;
+      bestStartEdge = seg;
+    }
+    const p2 = closestPointOnSegment(seg[0], seg[1], seg[2], seg[3], destX, destZ);
+    if (p2.dist < bestEndDist) {
+      bestEndDist = p2.dist;
+      bestEndEdge = seg;
+    }
+  }
+
+  if (bestStartProj.dist > 0.28) {
+    out.push(new THREE.Vector2(bestStartProj.x, bestStartProj.z));
+  }
+
+  if (bestStartEdge && bestEndEdge && bestStartEdge === bestEndEdge && bestEndDist < 0.45) {
+    out.push(new THREE.Vector2(destX, destZ));
+    return out;
+  }
+
+  let endKey = '';
+  let endMinDist = Infinity;
+  for (const [k, node] of graph.nodes) {
+    const d = Math.hypot(node.x - destX, node.z - destZ);
+    if (d < endMinDist) {
+      endMinDist = d;
+      endKey = k;
+    }
+  }
+  if (!endKey || !bestStartEdge) {
+    out.push(new THREE.Vector2(destX, destZ));
+    return out;
+  }
+
+  const startAKey = nodeKey(bestStartEdge[0], bestStartEdge[1]);
+  const startBKey = nodeKey(bestStartEdge[2], bestStartEdge[3]);
+
+  const dist = new Map<string, number>();
+  const prev = new Map<string, string | null>();
+  const unvisited = new Set<string>(graph.nodes.keys());
+
+  for (const k of unvisited) dist.set(k, Infinity);
+
+  const dA = Math.hypot(bestStartProj.x - bestStartEdge[0], bestStartProj.z - bestStartEdge[1]);
+  const dB = Math.hypot(bestStartProj.x - bestStartEdge[2], bestStartProj.z - bestStartEdge[3]);
+  dist.set(startAKey, dA);
+  prev.set(startAKey, null);
+  if (dB < (dist.get(startBKey) ?? Infinity)) {
+    dist.set(startBKey, dB);
+    prev.set(startBKey, null);
+  }
+
+  while (unvisited.size > 0) {
+    let curr: string | null = null;
+    let bestD = Infinity;
+    for (const k of unvisited) {
+      const dk = dist.get(k) ?? Infinity;
+      if (dk < bestD) {
+        bestD = dk;
+        curr = k;
+      }
+    }
+    if (!curr || bestD === Infinity || curr === endKey) break;
+    unvisited.delete(curr);
+
+    const node = graph.nodes.get(curr);
+    if (!node) continue;
+    for (const edge of node.neighbors) {
+      if (!unvisited.has(edge.key)) continue;
+      const alt = bestD + edge.cost;
+      if (alt < (dist.get(edge.key) ?? Infinity)) {
+        dist.set(edge.key, alt);
+        prev.set(edge.key, curr);
+      }
+    }
+  }
+
+  const chain: string[] = [];
+  let trace: string | null | undefined = endKey;
+  while (trace) {
+    chain.push(trace);
+    trace = prev.get(trace);
+  }
+  chain.reverse();
+
+  let lastX = out.length > 0 ? out[out.length - 1].x : fromX;
+  let lastZ = out.length > 0 ? out[out.length - 1].y : fromZ;
+
+  for (const k of chain) {
+    const n = graph.nodes.get(k);
+    if (!n) continue;
+    if (Math.hypot(n.x - lastX, n.z - lastZ) > 0.22) {
+      out.push(new THREE.Vector2(n.x, n.z));
+      lastX = n.x;
+      lastZ = n.z;
+    }
+  }
+
+  if (Math.hypot(destX - lastX, destZ - lastZ) > 0.15) {
+    out.push(new THREE.Vector2(destX, destZ));
+  } else if (out.length === 0) {
+    out.push(new THREE.Vector2(destX, destZ));
+  }
+
+  return out;
 }
 
 export function VillageScene({
+  activeEra,
   activeStopId,
   walkingTargetId,
+  visitedIds,
   onSelectStop,
   onArriveStop,
   onControlsReady,
@@ -73,6 +258,19 @@ export function VillageScene({
 
   const walkingIdRef = useRef<string | null>(walkingTargetId);
   walkingIdRef.current = walkingTargetId;
+
+  const activeEraRef = useRef<TownEra>(activeEra);
+  activeEraRef.current = activeEra;
+
+  const theme = ERA_THEMES[activeEra];
+
+  const eraRuntimeRef = useRef<{
+    applyEra: (era: TownEra) => void;
+  } | null>(null);
+
+  useEffect(() => {
+    eraRuntimeRef.current?.applyEra(activeEra);
+  }, [activeEra]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -129,14 +327,14 @@ export function VillageScene({
     const scene = new THREE.Scene();
     const skyColor = new THREE.Color(0x7ca936);
     scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(0x7ca936, 0.015);
+    scene.fog = new THREE.FogExp2(0x7ca936, 0.0105);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
     scene.environmentIntensity = 0.55;
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 120);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 165);
     const initialScale = getResponsiveCamScale(width, height);
     camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(initialScale);
 
@@ -144,8 +342,8 @@ export function VillageScene({
     controls.target.copy(DEFAULT_TARGET);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 10.5;
-    controls.maxDistance = 42;
+    controls.minDistance = 12.0;
+    controls.maxDistance = 68;
     controls.minPolarAngle = 0.45;
     controls.maxPolarAngle = 1.08;
     controls.panSpeed = 0.9;
@@ -165,13 +363,13 @@ export function VillageScene({
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfff1d0, 2.25);
-    sunLight.position.set(16, 24, 14);
+    sunLight.position.set(22, 32, 18);
     if (useShadows) {
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
       sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 65;
-      const d = 20;
+      sunLight.shadow.camera.far = 95;
+      const d = 34;
       sunLight.shadow.camera.left = -d;
       sunLight.shadow.camera.right = d;
       sunLight.shadow.camera.top = d;
@@ -181,8 +379,8 @@ export function VillageScene({
     }
     scene.add(sunLight);
 
-    const mats = createVillageMaterials(renderer.capabilities.getMaxAnisotropy());
-    const world = buildVillageWorld(scene, mats, useShadows);
+    const mats: VillageMaterials = createVillageMaterials(renderer.capabilities.getMaxAnisotropy());
+    const world: BuiltVillage = buildVillageWorld(scene, mats, useShadows);
 
     // Pre-allocated vectors for zero-GC updates
     const _proj = new THREE.Vector3();
@@ -192,6 +390,18 @@ export function VillageScene({
     const _pointer = new THREE.Vector2();
     const _fishPos = new THREE.Vector3();
     const _fishTan = new THREE.Vector3();
+
+    // Pre-allocated pool for zero-GC label collision decluttering
+    const _pinEntries = VILLAGE_STOPS.map((stop) => ({
+      stop,
+      sx: 0,
+      sy: 0,
+      z: 0,
+      visible: false,
+      dimmed: false,
+      priority: 0,
+    }));
+    const _placedPins: { sx: number; sy: number }[] = [];
 
     const stopMap = new Map<string, VillageStop>(VILLAGE_STOPS.map((s) => [s.id, s]));
     const waypoints: THREE.Vector2[] = [];
@@ -210,10 +420,38 @@ export function VillageScene({
     let cameraAutoGlide = false;
     let hoveredStopId: string | null = null;
 
-    const fireYaw = Math.atan2(
-      STABLE_CAMP.firePos[0] - STABLE_CAMP.seatPos[0],
-      STABLE_CAMP.firePos[1] - STABLE_CAMP.seatPos[1],
+    let fireYaw = Math.atan2(
+      ERA_CAMPS.day.firePos[0] - ERA_CAMPS.day.seatPos[0],
+      ERA_CAMPS.day.firePos[1] - ERA_CAMPS.day.seatPos[1],
     );
+
+    const getVehicleRoot = (era: TownEra) =>
+      era === 'day'
+        ? world.rider.root
+        : era === 'afternoon'
+          ? world.modernCar.root
+          : world.eveningCar.root;
+
+    const setDriverVisible = (era: TownEra, visible: boolean) => {
+      world.rider.riderMounted.visible = era === 'day' && visible;
+      world.modernCar.driver.visible = era === 'afternoon' && visible;
+      world.eveningCar.driver.visible = era === 'evening' && visible;
+    };
+
+    const isSafeAnimalSpot = (x: number, z: number, era: TownEra = activeEraRef.current) => {
+      if (Math.hypot(x, z) < 2.6) return false;
+      const camp = ERA_CAMPS[era];
+      if (Math.hypot(x - camp.stableCenter[0], z - camp.stableCenter[1]) < 3.4) return false;
+      if (Math.hypot(x - camp.firePos[0], z - camp.firePos[1]) < 2.2) return false;
+      const streamZ = 15.6 - Math.max(0, x + 3) * 0.36;
+      if (Math.abs(z - streamZ) < 2.2) return false;
+      for (const s of VILLAGE_STOPS) {
+        const p = getStopPlacement(s, era);
+        const minDist = s.architecture === 'castle' ? 4.4 : 3.2;
+        if (Math.hypot(x - p.position[0], z - p.position[1]) < minDist) return false;
+      }
+      return true;
+    };
 
     const onControlStart = () => {
       cameraAutoGlide = false;
@@ -225,42 +463,248 @@ export function VillageScene({
       fromZ: number,
       destX: number,
       destZ: number,
-      avoidWell: boolean,
+      era: TownEra,
     ) => {
-      if (avoidWell && segmentNearPoint(fromX, fromZ, destX, destZ, 0, 0) < 1.55) {
-        const midX = (fromX + destX) * 0.5;
-        const midZ = (fromZ + destZ) * 0.5;
-        const dx = destX - fromX;
-        const dz = destZ - fromZ;
-        const len = Math.hypot(dx, dz) || 1;
-        const sideSign = midX * dz - midZ * dx >= 0 ? 1 : -1;
-        waypoints.push(
-          new THREE.Vector2((-dz / len) * 2.25 * sideSign, (dx / len) * 2.25 * sideSign),
-        );
+      const roadWaypoints = computeRoadRoute(era, fromX, fromZ, destX, destZ);
+      for (const wp of roadWaypoints) {
+        waypoints.push(wp);
       }
-      waypoints.push(new THREE.Vector2(destX, destZ));
     };
 
-    const frameStopCamera = (stop: VillageStop) => {
+    const frameStopCamera = (stop: VillageStop, era: TownEra = activeEraRef.current) => {
+      const p = getStopPlacement(stop, era);
       const vw = container.clientWidth || window.innerWidth;
       if (vw < 640) {
-        // Keep selected hut/castle clearly in upper half above mobile bottom sheet
-        _camDesiredTarget.set(stop.position[0] * 0.58, 0.4, stop.position[1] * 0.58 + 3.1);
+        // Mobile: shift target south so building sits in upper 42% above the bottom sheet
+        _camDesiredTarget.set(
+          THREE.MathUtils.clamp(p.position[0], -20.0, 20.0),
+          0.4,
+          THREE.MathUtils.clamp(p.position[1] + 4.4, -19.5, 17.5),
+        );
       } else if (vw < 1024) {
-        // Tablet: clear horizontal shift away from side drawer
-        _camDesiredTarget.set(stop.position[0] * 0.5 + 2.45, 0.4, stop.position[1] * 0.5);
+        // Tablet: shift target east so building stays centered in left viewport beside drawer
+        _camDesiredTarget.set(
+          THREE.MathUtils.clamp(p.position[0] + 3.4, -20.5, 20.5),
+          0.4,
+          THREE.MathUtils.clamp(p.position[1] + 0.5, -19.5, 17.5),
+        );
       } else {
-        // Desktop: generous clear framing left of drawer
-        _camDesiredTarget.set(stop.position[0] * 0.48 + 3.2, 0.4, stop.position[1] * 0.48);
+        // Desktop: shift target east so building stays clear of right-hand detail drawer
+        _camDesiredTarget.set(
+          THREE.MathUtils.clamp(p.position[0] + 4.3, -20.5, 20.5),
+          0.4,
+          THREE.MathUtils.clamp(p.position[1] + 0.4, -19.5, 17.5),
+        );
       }
       cameraAutoGlide = true;
     };
+
+    const applyEra = (era: TownEra) => {
+      // 1. Toggle distinct era props, roads, bridges, and buildings
+      for (const obj of world.eraContainers.day) obj.visible = false;
+      for (const obj of world.eraContainers.afternoon) obj.visible = false;
+      for (const obj of world.eraContainers.evening) obj.visible = false;
+      for (const obj of world.eraContainers[era]) obj.visible = true;
+
+      // 2. Reposition & orient every stop to this era's town layout
+      for (const stop of VILLAGE_STOPS) {
+        const grp = world.hutGroups.get(stop.id);
+        if (!grp) continue;
+        const p = getStopPlacement(stop, era);
+        grp.position.set(p.position[0], 0, p.position[1]);
+        grp.rotation.y = p.rotationY;
+      }
+
+      // 3. Relocate Stable / Carports & Campfire Hearth
+      const camp = ERA_CAMPS[era];
+      world.stableAnchor.position.set(camp.stableCenter[0], 0, camp.stableCenter[1]);
+      world.stableAnchor.rotation.y = camp.stallYaw;
+      world.campGroup.position.set(camp.firePos[0], 0, camp.firePos[1]);
+      world.benchGroup.position.set(camp.seatPos[0], 0, camp.seatPos[1]);
+      fireYaw = Math.atan2(camp.firePos[0] - camp.seatPos[0], camp.firePos[1] - camp.seatPos[1]);
+      world.benchGroup.rotation.y = fireYaw;
+
+      // 4. Sync active vehicle (Horse / Modern Car / Evening Car) with current explorer state
+      const prevPos =
+        world.rider.root.visible
+          ? world.rider.root.position.clone()
+          : world.modernCar.root.visible
+            ? world.modernCar.root.position.clone()
+            : world.eveningCar.root.visible
+              ? world.eveningCar.root.position.clone()
+              : new THREE.Vector3(camp.stallPos[0], 0, camp.stallPos[1]);
+
+      world.rider.root.visible = false;
+      world.modernCar.root.visible = false;
+      world.eveningCar.root.visible = false;
+      world.rider.root.position.set(ERA_CAMPS.day.stallPos[0], 0, ERA_CAMPS.day.stallPos[1]);
+      world.modernCar.root.position.set(
+        ERA_CAMPS.afternoon.stallPos[0],
+        0,
+        ERA_CAMPS.afternoon.stallPos[1],
+      );
+      world.eveningCar.root.position.set(
+        ERA_CAMPS.evening.stallPos[0],
+        0,
+        ERA_CAMPS.evening.stallPos[1],
+      );
+
+      const activeVehicle = getVehicleRoot(era);
+      activeVehicle.visible = true;
+
+      if (explorerState === 'camp_cooking') {
+        world.manOnFoot.root.position.set(camp.seatPos[0], 0, camp.seatPos[1]);
+        world.manOnFoot.root.rotation.y = fireYaw;
+        activeVehicle.position.set(camp.stallPos[0], 0, camp.stallPos[1]);
+        activeVehicle.rotation.y = camp.stallYaw;
+        setDriverVisible(era, false);
+      } else if (explorerState === 'walking_to_horse' || explorerState === 'walking_to_fire') {
+        activeVehicle.position.set(camp.stallPos[0], 0, camp.stallPos[1]);
+        activeVehicle.rotation.y = camp.stallYaw;
+        setDriverVisible(era, false);
+        world.manOnFoot.root.position.set(camp.mountPos[0], 0, camp.mountPos[1]);
+      } else if (explorerState === 'at_hut') {
+        const st = currentTargetId ? stopMap.get(currentTargetId) : null;
+        if (st) {
+          const p = getStopPlacement(st, era);
+          activeVehicle.position.set(p.doorPosition[0], 0, p.doorPosition[1]);
+          activeVehicle.rotation.y = Math.atan2(
+            p.position[0] - p.doorPosition[0],
+            p.position[1] - p.doorPosition[1],
+          );
+          setDriverVisible(era, true);
+          frameStopCamera(st, era);
+        }
+      } else if (explorerState === 'riding') {
+        activeVehicle.position.set(prevPos.x, 0, prevPos.z);
+        setDriverVisible(era, true);
+        const st = currentTargetId ? stopMap.get(currentTargetId) : null;
+        if (st) {
+          const p = getStopPlacement(st, era);
+          waypoints.length = 0;
+          pushRideRoute(
+            activeVehicle.position.x,
+            activeVehicle.position.z,
+            p.doorPosition[0],
+            p.doorPosition[1],
+            era,
+          );
+          frameStopCamera(st, era);
+        }
+      } else if (explorerState === 'returning_to_stable') {
+        activeVehicle.position.set(prevPos.x, 0, prevPos.z);
+        setDriverVisible(era, true);
+        waypoints.length = 0;
+        pushRideRoute(
+          activeVehicle.position.x,
+          activeVehicle.position.z,
+          camp.mountPos[0],
+          camp.mountPos[1],
+          era,
+        );
+        waypoints.push(new THREE.Vector2(camp.stallPos[0], camp.stallPos[1]));
+      }
+
+      // 5. Nudge any animal overlapping relocated buildings onto nearest safe park ground
+      for (const a of world.animals) {
+        if (!isSafeAnimalSpot(a.root.position.x, a.root.position.z, era)) {
+          for (let ring = 1; ring <= 8; ring++) {
+            let moved = false;
+            for (let k = 0; k < 12; k++) {
+              const ang = (k / 12) * Math.PI * 2;
+              const nx = a.homeX + Math.cos(ang) * ring * 1.4;
+              const nz = a.homeZ + Math.sin(ang) * ring * 1.4;
+              if (Math.hypot(nx, nz) < 23 && isSafeAnimalSpot(nx, nz, era)) {
+                a.root.position.set(nx, getTerrainHeight(nx, nz), nz);
+                a.targetX = nx;
+                a.targetZ = nz;
+                moved = true;
+                break;
+              }
+            }
+            if (moved) break;
+          }
+        }
+      }
+
+      // 6. Distinct atmosphere, lighting, sky & terrain shader palette per era
+      const ringMat = world.selectionRing.material as THREE.MeshBasicMaterial;
+      if (era === 'day') {
+        skyColor.setHex(0x7ca936);
+        scene.fog = new THREE.FogExp2(0x7ca936, 0.0105);
+        scene.environmentIntensity = 0.55;
+        renderer.toneMappingExposure = 1.06;
+        hemiLight.color.setHex(0xd9f2ff);
+        hemiLight.groundColor.setHex(0x456b1d);
+        hemiLight.intensity = 0.92;
+        sunLight.color.setHex(0xfff1d0);
+        sunLight.intensity = 2.25;
+        sunLight.position.set(22, 32, 18);
+        mats.grass.color.setHex(0xffffff);
+        mats.grassBlades.color.setHex(0xffffff);
+        mats.dirtPath.color.setHex(0xa89268);
+        mats.dirtPath.emissive.setHex(0x000000);
+        mats.water.color.setHex(0x4cc4ff);
+        mats.water.emissive.setHex(0x000000);
+        mats.water.emissiveIntensity = 0;
+        mats.windowGlow.emissiveIntensity = 1.45;
+        ringMat.color.setHex(0xfff3b0);
+        for (const l of world.eveningLights) l.intensity = 0;
+      } else if (era === 'afternoon') {
+        skyColor.setHex(0x8bc4e8);
+        scene.fog = new THREE.FogExp2(0x9bd0ee, 0.0068);
+        scene.environmentIntensity = 0.65;
+        renderer.toneMappingExposure = 1.08;
+        hemiLight.color.setHex(0xdbeafe);
+        hemiLight.groundColor.setHex(0x4a6928);
+        hemiLight.intensity = 1.02;
+        sunLight.color.setHex(0xffdfb0);
+        sunLight.intensity = 2.45;
+        sunLight.position.set(28, 22, 16);
+        mats.grass.color.setHex(0xd4ebc0);
+        mats.grassBlades.color.setHex(0xe8f5cf);
+        mats.dirtPath.color.setHex(0x48515e);
+        mats.dirtPath.emissive.setHex(0x000000);
+        mats.water.color.setHex(0x38bdf8);
+        mats.water.emissive.setHex(0x000000);
+        mats.water.emissiveIntensity = 0;
+        mats.windowGlow.emissiveIntensity = 1.35;
+        ringMat.color.setHex(0x38bdf8);
+        for (const l of world.eveningLights) l.intensity = 0;
+      } else {
+        skyColor.setHex(0x3a4f7a);
+        scene.fog = new THREE.FogExp2(0x3a4f7a, 0.0068);
+        scene.environmentIntensity = 0.65;
+        renderer.toneMappingExposure = 1.12;
+        hemiLight.color.setHex(0xbcd4ff);
+        hemiLight.groundColor.setHex(0x364d2a);
+        hemiLight.intensity = 1.08;
+        sunLight.color.setHex(0xffc285);
+        sunLight.intensity = 1.85;
+        sunLight.position.set(-22, 24, 14);
+        mats.grass.color.setHex(0x95bc68);
+        mats.grassBlades.color.setHex(0xa8cf76);
+        mats.dirtPath.color.setHex(0x353c48);
+        mats.dirtPath.emissive.setHex(0x000000);
+        mats.water.color.setHex(0x3aa0db);
+        mats.water.emissive.setHex(0x0c4a6e);
+        mats.water.emissiveIntensity = 0.25;
+        mats.windowGlow.emissiveIntensity = 2.15;
+        ringMat.color.setHex(0xfbbf24);
+        for (const l of world.eveningLights) l.intensity = 2.6;
+      }
+    };
+
+    eraRuntimeRef.current = { applyEra };
+    applyEra(activeEraRef.current);
 
     const startRideTo = (stopId: string) => {
       const stop = stopMap.get(stopId);
       if (!stop) return;
 
-      frameStopCamera(stop);
+      const era = activeEraRef.current;
+      const p = getStopPlacement(stop, era);
+      frameStopCamera(stop, era);
 
       if (explorerState === 'camp_cooking' || explorerState === 'walking_to_fire') {
         pendingStopId = stopId;
@@ -276,19 +720,20 @@ export function VillageScene({
         return;
       }
 
-      // Already mounted on horse ('riding' | 'at_hut' | 'returning_to_stable')
+      // Already mounted or driving ('riding' | 'at_hut' | 'returning_to_stable')
       pendingStopId = null;
       currentTargetId = stopId;
-      world.rider.riderMounted.visible = true;
+      setDriverVisible(era, true);
       world.manOnFoot.root.visible = false;
 
+      const activeVehicle = getVehicleRoot(era);
       waypoints.length = 0;
       pushRideRoute(
-        world.rider.root.position.x,
-        world.rider.root.position.z,
-        stop.doorPosition[0],
-        stop.doorPosition[1],
-        !stop.isContactHub,
+        activeVehicle.position.x,
+        activeVehicle.position.z,
+        p.doorPosition[0],
+        p.doorPosition[1],
+        era,
       );
       explorerState = 'riding';
     };
@@ -306,17 +751,20 @@ export function VillageScene({
         return;
       }
 
-      // Currently mounted ('riding' | 'at_hut' | 'returning_to_stable')
+      const era = activeEraRef.current;
+      const camp = ERA_CAMPS[era];
+      const activeVehicle = getVehicleRoot(era);
+
       if (explorerState !== 'returning_to_stable') {
         waypoints.length = 0;
         pushRideRoute(
-          world.rider.root.position.x,
-          world.rider.root.position.z,
-          STABLE_CAMP.mountPos[0],
-          STABLE_CAMP.mountPos[1],
-          true,
+          activeVehicle.position.x,
+          activeVehicle.position.z,
+          camp.mountPos[0],
+          camp.mountPos[1],
+          era,
         );
-        waypoints.push(new THREE.Vector2(STABLE_CAMP.stallPos[0], STABLE_CAMP.stallPos[1]));
+        waypoints.push(new THREE.Vector2(camp.stallPos[0], camp.stallPos[1]));
         explorerState = 'returning_to_stable';
       }
 
@@ -431,27 +879,18 @@ export function VillageScene({
       }
     };
 
-    const isSafeAnimalSpot = (x: number, z: number) => {
-      if (Math.hypot(x, z) < 2.2) return false;
-      if (Math.hypot(x - -3.55, z - 0.15) < 2.65) return false;
-      const streamZ = 11.1 - Math.max(0, x + 2) * 0.36;
-      if (Math.abs(z - streamZ) < 1.8) return false;
-      for (const s of VILLAGE_STOPS) {
-        const minDist = s.architecture === 'castle' ? 3.45 : 2.25;
-        if (Math.hypot(x - s.position[0], z - s.position[1]) < minDist) return false;
-      }
-      return true;
-    };
-
     const tick = (now: number) => {
       if (disposed) return;
       const dt = Math.min((now - lastTime) / 1000, 0.08);
       lastTime = now;
       const elapsed = now * 0.001;
+      const era = activeEraRef.current;
+      const camp = ERA_CAMPS[era];
+      const activeVehicle = getVehicleRoot(era);
 
       // 1. Clamp pan bounds
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -11.5, 11.5);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -10.5, 10.5);
+      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -21.0, 21.0);
+      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20.0, 18.0);
       controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.0);
 
       // 2. Gentle auto-camera glide when selecting a hut
@@ -470,11 +909,11 @@ export function VillageScene({
       // 3. Ambient village & nature animations
       const ambientRate = prefersReducedMotion ? 0.25 : 1.0;
       mats.windTime.value = elapsed * ambientRate;
-      if (world.windmillBlades) {
-        world.windmillBlades.rotation.z -= dt * 0.9 * ambientRate;
+      for (const blades of world.windmillBlades) {
+        blades.rotation.z -= dt * 0.95 * ambientRate;
       }
-      if (world.waterwheel) {
-        world.waterwheel.rotation.x += dt * 1.15 * ambientRate;
+      for (const wheel of world.waterwheels) {
+        wheel.rotation.x += dt * 1.15 * ambientRate;
       }
       if (mats.water.map) {
         mats.water.map.offset.x = (elapsed * 0.14 * ambientRate) % 1;
@@ -497,13 +936,14 @@ export function VillageScene({
           2.25 + Math.sin(elapsed * 13) * 0.35 + Math.cos(elapsed * 21) * 0.15;
       }
 
-      // 4. Selection ring highlight
+      // 4. Selection ring highlight (tracks active era building location)
       const ringTargetId = walkingIdRef.current || activeIdRef.current || hoveredStopId;
       if (ringTargetId) {
         const st = stopMap.get(ringTargetId);
         if (st) {
+          const p = getStopPlacement(st, era);
           world.selectionRing.visible = true;
-          world.selectionRing.position.set(st.position[0], 0.045, st.position[1]);
+          world.selectionRing.position.set(p.position[0], 0.045, p.position[1]);
           const baseScale = st.architecture === 'castle' ? 1.48 : 1;
           const pulse = (1 + Math.sin(elapsed * 3.5) * 0.045) * baseScale;
           world.selectionRing.scale.set(pulse, pulse, 1);
@@ -512,25 +952,33 @@ export function VillageScene({
         world.selectionRing.visible = false;
       }
 
-      // 5. Explorer & Horse state machine (Camp cooking <-> Mount -> Ride <-> Return to stable -> Dismount & Cook)
+      // 5. Explorer & Era Vehicle state machine (Horse in Day | Modern Car in Afternoon | Evening Car in Evening)
       const rotateToward = (obj: THREE.Object3D, targetYaw: number, turnSpeed: number) => {
         let diff = targetYaw - obj.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         obj.rotation.y += diff * Math.min(1, dt * turnSpeed);
+        return diff;
       };
 
-      const animateHorseIdle = () => {
+      const animateVehicleIdle = () => {
         const settle = Math.min(1, dt * 10);
-        world.rider.frontLeftLeg.rotation.x *= 1 - settle;
-        world.rider.frontRightLeg.rotation.x *= 1 - settle;
-        world.rider.backLeftLeg.rotation.x *= 1 - settle;
-        world.rider.backRightLeg.rotation.x *= 1 - settle;
-        world.rider.horseBody.rotation.x *= 1 - settle;
-        world.rider.horseBody.position.y = Math.sin(elapsed * 2.1) * 0.012;
-        world.rider.neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
-        world.rider.tailPivot.rotation.x = Math.sin(elapsed * 2.6) * 0.08;
-        world.rider.riderMounted.rotation.x *= 1 - settle;
+        if (era === 'day') {
+          world.rider.frontLeftLeg.rotation.x *= 1 - settle;
+          world.rider.frontRightLeg.rotation.x *= 1 - settle;
+          world.rider.backLeftLeg.rotation.x *= 1 - settle;
+          world.rider.backRightLeg.rotation.x *= 1 - settle;
+          world.rider.horseBody.rotation.x *= 1 - settle;
+          world.rider.horseBody.position.y = Math.sin(elapsed * 2.1) * 0.012;
+          world.rider.neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
+          world.rider.tailPivot.rotation.x = Math.sin(elapsed * 2.6) * 0.08;
+          world.rider.riderMounted.rotation.x *= 1 - settle;
+        } else {
+          const car = era === 'afternoon' ? world.modernCar : world.eveningCar;
+          car.chassis.position.y = Math.sin(elapsed * 2.2) * 0.004;
+          car.chassis.rotation.x *= 1 - settle;
+          car.chassis.rotation.z *= 1 - settle;
+        }
       };
 
       const stepManWalkToward = (tx: number, tz: number, speed: number): boolean => {
@@ -565,10 +1013,10 @@ export function VillageScene({
       if (explorerState === 'camp_cooking') {
         world.manOnFoot.root.visible = true;
         world.manOnFoot.spoon.visible = true;
-        world.rider.riderMounted.visible = false;
+        setDriverVisible(era, false);
         rotateToward(world.manOnFoot.root, fireYaw, 10);
-        rotateToward(world.rider.root, STABLE_CAMP.stallYaw, 8);
-        animateHorseIdle();
+        rotateToward(activeVehicle, camp.stallYaw, 8);
+        animateVehicleIdle();
 
         // Seated by campfire, stirring stew pot
         world.manOnFoot.body.position.y = -0.17;
@@ -579,41 +1027,37 @@ export function VillageScene({
         world.manOnFoot.rightArm.rotation.z = 0.14 + Math.cos(elapsed * 3.8) * 0.12;
         world.manOnFoot.head.rotation.x = 0.16 + Math.sin(elapsed * 1.9) * 0.05;
       } else if (explorerState === 'walking_to_horse') {
-        animateHorseIdle();
-        const arrivedHorse = stepManWalkToward(
-          STABLE_CAMP.mountPos[0],
-          STABLE_CAMP.mountPos[1],
-          4.8,
-        );
-        if (arrivedHorse) {
+        animateVehicleIdle();
+        const arrivedMount = stepManWalkToward(camp.mountPos[0], camp.mountPos[1], 5.0);
+        if (arrivedMount) {
           world.manOnFoot.root.visible = false;
-          world.rider.riderMounted.visible = true;
+          setDriverVisible(era, true);
 
           const destStop = pendingStopId ? stopMap.get(pendingStopId) : null;
           if (destStop) {
+            const p = getStopPlacement(destStop, era);
             currentTargetId = destStop.id;
             pendingStopId = null;
             waypoints.length = 0;
-            // Step out of the open stable entrance first before galloping across clearing
-            waypoints.push(new THREE.Vector2(STABLE_CAMP.mountPos[0], STABLE_CAMP.mountPos[1]));
+            waypoints.push(new THREE.Vector2(camp.mountPos[0], camp.mountPos[1]));
             pushRideRoute(
-              STABLE_CAMP.mountPos[0],
-              STABLE_CAMP.mountPos[1],
-              destStop.doorPosition[0],
-              destStop.doorPosition[1],
-              !destStop.isContactHub,
+              camp.mountPos[0],
+              camp.mountPos[1],
+              p.doorPosition[0],
+              p.doorPosition[1],
+              era,
             );
             explorerState = 'riding';
           } else {
             world.manOnFoot.root.visible = true;
-            world.rider.riderMounted.visible = false;
+            setDriverVisible(era, false);
             explorerState = 'walking_to_fire';
           }
         }
       } else if (explorerState === 'walking_to_fire') {
-        rotateToward(world.rider.root, STABLE_CAMP.stallYaw, 8);
-        animateHorseIdle();
-        const arrivedBench = stepManWalkToward(STABLE_CAMP.seatPos[0], STABLE_CAMP.seatPos[1], 4.4);
+        rotateToward(activeVehicle, camp.stallYaw, 8);
+        animateVehicleIdle();
+        const arrivedBench = stepManWalkToward(camp.seatPos[0], camp.seatPos[1], 4.6);
         if (arrivedBench) {
           explorerState = 'camp_cooking';
         }
@@ -622,16 +1066,16 @@ export function VillageScene({
         waypoints.length > 0
       ) {
         const wp = waypoints[0];
-        const rx = world.rider.root.position.x;
-        const rz = world.rider.root.position.z;
+        const rx = activeVehicle.position.x;
+        const rz = activeVehicle.position.z;
         const dx = wp.x - rx;
         const dz = wp.y - rz;
         const dist = Math.hypot(dx, dz);
 
-        const rideSpeed = 7.8; // Controlled fast gallop between huts
-        if (dist <= 0.18) {
-          world.rider.root.position.x = wp.x;
-          world.rider.root.position.z = wp.y;
+        const rideSpeed = era === 'day' ? 10.5 : 13.4;
+        if (dist <= 0.2) {
+          activeVehicle.position.x = wp.x;
+          activeVehicle.position.z = wp.y;
           waypoints.shift();
 
           if (waypoints.length === 0) {
@@ -641,18 +1085,19 @@ export function VillageScene({
               if (arrivedId) {
                 const st = stopMap.get(arrivedId);
                 if (st) {
-                  world.rider.root.rotation.y = Math.atan2(
-                    st.position[0] - world.rider.root.position.x,
-                    st.position[1] - world.rider.root.position.z,
+                  const p = getStopPlacement(st, era);
+                  activeVehicle.rotation.y = Math.atan2(
+                    p.position[0] - activeVehicle.position.x,
+                    p.position[1] - activeVehicle.position.z,
                   );
                 }
                 callbacksRef.current.onArriveStop(arrivedId);
               }
             } else {
-              // Arrived back inside stable -> dismount and walk to campfire log seat
-              world.rider.root.rotation.y = STABLE_CAMP.stallYaw;
-              world.rider.riderMounted.visible = false;
-              world.manOnFoot.root.position.set(STABLE_CAMP.mountPos[0], 0, STABLE_CAMP.mountPos[1]);
+              // Arrived back inside stable / carport -> exit & walk to fire seat
+              activeVehicle.rotation.y = camp.stallYaw;
+              setDriverVisible(era, false);
+              world.manOnFoot.root.position.set(camp.mountPos[0], 0, camp.mountPos[1]);
               world.manOnFoot.spoon.visible = false;
               world.manOnFoot.body.position.y = 0;
               world.manOnFoot.root.visible = true;
@@ -661,26 +1106,34 @@ export function VillageScene({
           }
         } else {
           const step = Math.min(dist, rideSpeed * dt);
-          world.rider.root.position.x += (dx / dist) * step;
-          world.rider.root.position.z += (dz / dist) * step;
+          activeVehicle.position.x += (dx / dist) * step;
+          activeVehicle.position.z += (dz / dist) * step;
 
-          rotateToward(world.rider.root, Math.atan2(dx, dz), 13);
+          const yawDiff = rotateToward(activeVehicle, Math.atan2(dx, dz), era === 'day' ? 13 : 10);
 
-          // Brisk canter / gallop
-          gallopPhase += dt * 15.0;
-          world.rider.frontLeftLeg.rotation.x = Math.sin(gallopPhase) * 0.72;
-          world.rider.frontRightLeg.rotation.x = Math.sin(gallopPhase + 0.55) * 0.72;
-          world.rider.backLeftLeg.rotation.x = Math.sin(gallopPhase + Math.PI) * 0.68;
-          world.rider.backRightLeg.rotation.x = Math.sin(gallopPhase + Math.PI + 0.55) * 0.68;
-
-          world.rider.horseBody.position.y = Math.abs(Math.sin(gallopPhase)) * 0.075;
-          world.rider.horseBody.rotation.x = Math.cos(gallopPhase) * 0.055;
-          world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.1;
-          world.rider.tailPivot.rotation.x = 0.25 + Math.sin(gallopPhase * 1.1) * 0.2;
-          world.rider.riderMounted.rotation.x = 0.12 + Math.cos(gallopPhase) * 0.045;
+          if (era === 'day') {
+            gallopPhase += dt * 16.5;
+            world.rider.frontLeftLeg.rotation.x = Math.sin(gallopPhase) * 0.72;
+            world.rider.frontRightLeg.rotation.x = Math.sin(gallopPhase + 0.55) * 0.72;
+            world.rider.backLeftLeg.rotation.x = Math.sin(gallopPhase + Math.PI) * 0.68;
+            world.rider.backRightLeg.rotation.x = Math.sin(gallopPhase + Math.PI + 0.55) * 0.68;
+            world.rider.horseBody.position.y = Math.abs(Math.sin(gallopPhase)) * 0.075;
+            world.rider.horseBody.rotation.x = Math.cos(gallopPhase) * 0.055;
+            world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.1;
+            world.rider.tailPivot.rotation.x = 0.25 + Math.sin(gallopPhase * 1.1) * 0.2;
+            world.rider.riderMounted.rotation.x = 0.12 + Math.cos(gallopPhase) * 0.045;
+          } else {
+            const car = era === 'afternoon' ? world.modernCar : world.eveningCar;
+            for (const wheel of car.wheels) {
+              wheel.rotation.x += step * 4.5;
+            }
+            car.chassis.position.y = Math.sin(elapsed * 20) * 0.012;
+            car.chassis.rotation.x = -0.025;
+            car.chassis.rotation.z = THREE.MathUtils.clamp(-yawDiff * 0.14, -0.14, 0.14);
+          }
         }
       } else {
-        animateHorseIdle();
+        animateVehicleIdle();
       }
 
       // 6. Animate roaming animals (grazing sheep & woodland deer)
@@ -733,7 +1186,7 @@ export function VillageScene({
         }
       }
 
-      // 7. Animate swimming fish along the turquoise stream
+      // 7. Animate swimming fish & paddling ducks along the winding stream
       for (let i = 0; i < world.fish.length; i++) {
         const f = world.fish[i];
         f.t += f.direction * f.speed * dt;
@@ -751,30 +1204,58 @@ export function VillageScene({
         const lat = f.lateralOffset + Math.sin(elapsed * 1.4 + f.phase) * 0.14;
         const nx = -_fishTan.z;
         const nz = _fishTan.x;
-        const hop = Math.max(0, Math.sin(elapsed * 1.35 + f.phase * 2.1) - 0.9) * 1.1;
 
-        f.root.position.set(_fishPos.x + nx * lat, 0.055 + hop, _fishPos.z + nz * lat);
-        f.root.rotation.y = Math.atan2(_fishTan.x * f.direction, _fishTan.z * f.direction);
-        f.tailPivot.rotation.y = Math.sin(elapsed * 13 + f.phase) * 0.46;
+        if (f.isDuck) {
+          const bob = Math.sin(elapsed * 3.1 + f.phase) * 0.016;
+          f.root.position.set(_fishPos.x + nx * lat, 0.055 + bob, _fishPos.z + nz * lat);
+          f.root.rotation.y = Math.atan2(_fishTan.x * f.direction, _fishTan.z * f.direction);
+          f.tailPivot.rotation.x = Math.sin(elapsed * 5.2 + f.phase) * 0.18;
+        } else {
+          const hop = Math.max(0, Math.sin(elapsed * 1.35 + f.phase * 2.1) - 0.9) * 1.1;
+          f.root.position.set(_fishPos.x + nx * lat, 0.055 + hop, _fishPos.z + nz * lat);
+          f.root.rotation.y = Math.atan2(_fishTan.x * f.direction, _fishTan.z * f.direction);
+          f.tailPivot.rotation.y = Math.sin(elapsed * 13 + f.phase) * 0.46;
+        }
+      }
+
+      // 7b. Animate soaring town birds wheeling overhead
+      for (let i = 0; i < world.birds.length; i++) {
+        const b = world.birds[i];
+        b.angle += b.speed * dt * ambientRate;
+        const bx = b.centerX + Math.cos(b.angle) * b.radius;
+        const bz = b.centerZ + Math.sin(b.angle) * b.radius;
+        const by = b.altitude + Math.sin(elapsed * 1.4 + b.flapPhase) * 0.45;
+        b.root.position.set(bx, by, bz);
+
+        const tx = -Math.sin(b.angle) * b.speed;
+        const tz = Math.cos(b.angle) * b.speed;
+        b.root.rotation.y = Math.atan2(tx, tz);
+
+        const flap = Math.sin(elapsed * 8.5 + b.flapPhase) * 0.58;
+        b.leftWing.rotation.z = flap;
+        b.rightWing.rotation.z = -flap;
       }
 
       // 8. Render scene
       renderer.render(scene, camera);
 
-      // 9. Project hut labels onto DOM buttons without React re-renders
+      // 9. Project hut labels onto DOM buttons with 2D collision decluttering
       const viewW = renderer.domElement.clientWidth || width;
       const viewH = renderer.domElement.clientHeight || height;
-      const topSafeY = viewW < 640 ? 64 : 72;
-      for (const stop of VILLAGE_STOPS) {
-        const el = labelElsRef.current[stop.id];
-        if (!el) continue;
+      const topSafeY = viewW < 640 ? 68 : 74;
+      const drawerOpen = Boolean(activeIdRef.current);
+      const bottomSafeY = drawerOpen && viewW < 640 ? viewH * 0.42 : viewH - (viewW < 640 ? 84 : 78);
+      const desktopDrawerWidth = viewW >= 1024 ? 448 : viewW >= 768 ? 416 : 380;
 
-        _proj.set(stop.position[0], stop.labelHeight, stop.position[1]);
+      for (let i = 0; i < _pinEntries.length; i++) {
+        const entry = _pinEntries[i];
+        const stop = entry.stop;
+        const p = getStopPlacement(stop, era);
+        _proj.set(p.position[0], stop.labelHeight, p.position[1]);
         _proj.project(camera);
 
         if (_proj.z > 1 || _proj.z < -1) {
-          el.style.opacity = '0';
-          el.style.pointerEvents = 'none';
+          entry.visible = false;
           continue;
         }
 
@@ -784,19 +1265,73 @@ export function VillageScene({
         const outOfView =
           rawSx < 18 || rawSx > viewW - 18 || rawSy < 36 || rawSy > viewH - 12;
 
-        if (outOfView) {
+        const hiddenBehindDrawer =
+          drawerOpen &&
+          (viewW < 640
+            ? rawSy > viewH * 0.43
+            : rawSx > viewW - desktopDrawerWidth - 28 && rawSy > 64);
+
+        if (outOfView || hiddenBehindDrawer) {
+          entry.visible = false;
+          continue;
+        }
+
+        entry.visible = true;
+        entry.dimmed = false;
+        entry.sx = THREE.MathUtils.clamp(rawSx, 50, viewW - 50);
+        entry.sy = THREE.MathUtils.clamp(rawSy, topSafeY, Math.max(topSafeY + 10, bottomSafeY));
+        entry.z = _proj.z;
+        const isFocus =
+          activeIdRef.current === stop.id ||
+          walkingIdRef.current === stop.id ||
+          hoveredStopId === stop.id;
+        entry.priority = isFocus ? 2 : 1;
+      }
+
+      // Sort copy-free via index ranking: higher priority & nearer pins claim anchor spots first
+      _placedPins.length = 0;
+      const minX = viewW < 640 ? 86 : 104;
+      const minY = viewW < 640 ? 28 : 30;
+
+      for (let pass = 2; pass >= 1; pass--) {
+        for (let i = 0; i < _pinEntries.length; i++) {
+          const entry = _pinEntries[i];
+          if (!entry.visible || entry.priority !== pass) continue;
+
+          // Check against already-placed pins and nudge cleanly vertically if colliding
+          for (let k = 0; k < _placedPins.length; k++) {
+            const prev = _placedPins[k];
+            if (Math.abs(entry.sx - prev.sx) < minX && Math.abs(entry.sy - prev.sy) < minY) {
+              const tryDown = prev.sy + minY;
+              const tryUp = prev.sy - minY;
+              if (tryDown <= bottomSafeY) {
+                entry.sy = tryDown;
+              } else if (tryUp >= topSafeY) {
+                entry.sy = tryUp;
+              } else {
+                entry.dimmed = true;
+              }
+            }
+          }
+          _placedPins.push({ sx: entry.sx, sy: entry.sy });
+        }
+      }
+
+      for (let i = 0; i < _pinEntries.length; i++) {
+        const entry = _pinEntries[i];
+        const el = labelElsRef.current[entry.stop.id];
+        if (!el) continue;
+
+        if (!entry.visible) {
           el.style.opacity = '0';
           el.style.pointerEvents = 'none';
           continue;
         }
 
-        // Gently keep pins below top navbar edge if near header
-        const sy = Math.max(topSafeY, rawSy);
-        const sx = THREE.MathUtils.clamp(rawSx, 44, viewW - 44);
-
-        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        el.style.opacity = '1';
+        el.style.transform = `translate3d(${entry.sx.toFixed(1)}px, ${entry.sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        el.style.opacity = entry.dimmed ? '0.68' : '1';
         el.style.pointerEvents = 'auto';
+        el.style.zIndex = entry.priority === 2 ? '15' : '10';
       }
 
       afterDraw(tick);
@@ -806,6 +1341,7 @@ export function VillageScene({
 
     return () => {
       disposed = true;
+      eraRuntimeRef.current = null;
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.removeEventListener('start', onControlStart);
@@ -829,28 +1365,34 @@ export function VillageScene({
   }, []);
 
   return (
-    <div className="relative w-full h-full overflow-hidden select-none">
+    <div className="no-print relative w-full h-full overflow-hidden select-none">
       {/* Isolated WebGL canvas container */}
       <div ref={mountRef} className="w-full h-full" />
 
       {contextLost && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center p-6 bg-[#6F9E2E]">
-          <div className="max-w-sm rounded-2xl bg-[#FAFDF8] border border-[#D8E2D0] p-5 text-center shadow-lg">
-            <p className="font-display text-base font-semibold text-[#172114]">
-              3D Village Viewport Paused
+        <div
+          className="absolute inset-0 z-10 flex items-center justify-center p-6"
+          style={{ backgroundColor: theme.backdropBg }}
+        >
+          <div
+            className={`max-w-sm rounded-2xl ${theme.surfaceBg} border ${theme.border} p-5 text-center shadow-lg`}
+          >
+            <p className={`font-display text-base font-semibold ${theme.ink}`}>
+              3D Town Viewport Paused
             </p>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#354430]">
-              Use the top Huts menu to explore every section of the portfolio.
+            <p className={`mt-1.5 text-xs sm:text-sm ${theme.mutedInk}`}>
+              Use the top Stops directory to explore every section of the portfolio.
             </p>
           </div>
         </div>
       )}
 
-      {/* World-projected floating hut labels */}
+      {/* World-projected floating stop labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {VILLAGE_STOPS.map((stop) => {
           const isActive = activeStopId === stop.id;
           const isRidingHere = walkingTargetId === stop.id;
+          const isVisited = visitedIds.has(stop.id);
           return (
             <button
               key={stop.id}
@@ -859,24 +1401,30 @@ export function VillageScene({
               }}
               type="button"
               onClick={() => callbacksRef.current.onSelectStop(stop.id)}
-              aria-label={`Ride to ${stop.title}`}
+              aria-label={`Travel to ${stop.title}`}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-full pl-1 pr-2.5 py-1 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[11px] sm:text-xs font-medium shadow-md border transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg pl-1 pr-2 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[11px] sm:text-xs font-medium shadow-md border transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 isActive || isRidingHere
-                  ? 'bg-[#172114] text-white border-[#172114] shadow-lg'
-                  : 'bg-white/95 text-[#172114] border-[#DCE5D5] hover:bg-[#FAFDF8] hover:border-[#3F7D34]'
+                  ? `${theme.accentBg} text-white border-transparent shadow-lg`
+                  : `${theme.panelBg} ${theme.ink} ${theme.border} ${theme.softHover}`
               }`}
             >
               <span
-                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full inline-flex items-center justify-center font-mono text-[9px] sm:text-[10px] font-semibold tabular-nums ${
+                className={`w-4 h-4 sm:w-5 sm:h-5 rounded inline-flex items-center justify-center font-mono text-[9px] sm:text-[10px] font-semibold tabular-nums ${
                   isActive || isRidingHere
-                    ? 'bg-[#63A346] text-white'
+                    ? 'bg-white/20 text-white'
                     : stop.isContactHub
-                      ? 'bg-[#C86D3B] text-white'
-                      : 'bg-[#172114] text-white'
+                      ? `${theme.hubBg} text-white`
+                      : isVisited
+                        ? `${theme.softBg} ${theme.accentText}`
+                        : `${theme.accentBg} text-white`
                 }`}
               >
-                {stop.code}
+                {isVisited && !isActive && !isRidingHere ? (
+                  <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                ) : (
+                  stop.code
+                )}
               </span>
               <span>{stop.shortLabel}</span>
             </button>

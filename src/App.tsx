@@ -1,25 +1,82 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Compass, Minus, Navigation, Plus } from 'lucide-react';
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Compass,
+  FileText,
+  MapPin,
+  Minus,
+  Navigation,
+  Pause,
+  Play,
+  Plus,
+  Sun,
+  Sunset,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { ContactModal } from './components/ContactModal';
 import { HutDetailDrawer } from './components/HutDetailDrawer';
+import { ResumeModal } from './components/ResumeModal';
 import { SceneControlsHandle, VillageScene } from './components/VillageScene';
-import { OUTER_HUTS, PROFILE, VILLAGE_STOPS } from './data/villageData';
+import {
+  OUTER_HUTS,
+  PROFILE,
+  resolveTownEra,
+  TownEra,
+  TownModePreference,
+  VILLAGE_STOPS,
+} from './data/villageData';
+import { townAudio } from './utils/ambientAudio';
+import { ERA_THEMES } from './utils/townTheme';
 
 const EXPERIENCE_IDS = new Set(['data-analyst', 'bi-experience', 'market-intel']);
+const TOUR_ORDER = [...OUTER_HUTS.map((h) => h.id), 'contact'];
 
 export function App() {
+  const [modePref, setModePref] = useState<TownModePreference>('auto');
+  const [autoEra, setAutoEra] = useState<TownEra>(() => resolveTownEra('auto'));
   const [activeStopId, setActiveStopId] = useState<string | null>(null);
   const [walkingTargetId, setWalkingTargetId] = useState<string | null>(null);
   const [experienceOverview, setExperienceOverview] = useState(false);
+  const [visitedIds, setVisitedIds] = useState<Set<string>>(() => new Set());
   const [hasInteracted, setHasInteracted] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
+  const [isResumeOpen, setIsResumeOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isTourActive, setIsTourActive] = useState(false);
+  const [isHudCollapsed, setIsHudCollapsed] = useState(false);
+  const [audioEnabled, setAudioEnabled] = useState(false);
+
+  const activeEra: TownEra = modePref === 'auto' ? autoEra : modePref;
+  const theme = ERA_THEMES[activeEra];
+
+  useEffect(() => {
+    if (modePref !== 'auto') return;
+    setAutoEra(resolveTownEra('auto'));
+    const timer = window.setInterval(() => {
+      setAutoEra(resolveTownEra('auto'));
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [modePref]);
+
+  useEffect(() => {
+    if (audioEnabled) {
+      townAudio.tuneForEra(activeEra);
+    }
+  }, [activeEra, audioEnabled]);
+
+  useEffect(() => {
+    return () => townAudio.dispose();
+  }, []);
 
   const sceneControlsRef = useRef<SceneControlsHandle | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const stopMap = useMemo(() => new Map(VILLAGE_STOPS.map((s) => [s.id, s])), []);
-
   const activeStop = activeStopId ? stopMap.get(activeStopId) ?? null : null;
   const walkingStop = walkingTargetId ? stopMap.get(walkingTargetId) ?? null : null;
 
@@ -45,18 +102,29 @@ export function App() {
     sceneControlsRef.current = handle;
   }, []);
 
-  const handleSelectStop = useCallback((stopId: string) => {
+  const travelToStop = useCallback((stopId: string, preserveTour = false) => {
     setHasInteracted(true);
     setIsMenuOpen(false);
+    if (!preserveTour) {
+      setIsTourActive(false);
+    }
     setExperienceOverview(false);
     setActiveStopId(null);
     setWalkingTargetId(stopId);
     sceneControlsRef.current?.walkTo(stopId);
   }, []);
 
+  const handleSelectStop = useCallback(
+    (stopId: string) => {
+      travelToStop(stopId, false);
+    },
+    [travelToStop],
+  );
+
   const handleSelectExperience = useCallback(() => {
     setHasInteracted(true);
     setIsMenuOpen(false);
+    setIsTourActive(false);
     setExperienceOverview(true);
     if (activeStopId && EXPERIENCE_IDS.has(activeStopId)) {
       return;
@@ -69,60 +137,137 @@ export function App() {
   const handleArriveStop = useCallback((stopId: string) => {
     setWalkingTargetId(null);
     setActiveStopId(stopId);
+    setVisitedIds((prev) => {
+      if (prev.has(stopId)) return prev;
+      const next = new Set(prev);
+      next.add(stopId);
+      return next;
+    });
+    townAudio.playArrivalChime();
   }, []);
 
   const handleResetView = useCallback(() => {
+    setIsTourActive(false);
     setActiveStopId(null);
     setWalkingTargetId(null);
     setExperienceOverview(false);
     sceneControlsRef.current?.resetView();
   }, []);
 
+  const handleToggleTour = useCallback(() => {
+    setHasInteracted(true);
+    setIsMenuOpen(false);
+    setIsTourActive((wasActive) => {
+      if (wasActive) return false;
+      if (!activeStopId && !walkingTargetId) {
+        const firstUnvisited = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
+        setExperienceOverview(false);
+        setWalkingTargetId(firstUnvisited);
+        sceneControlsRef.current?.walkTo(firstUnvisited);
+      }
+      return true;
+    });
+  }, [activeStopId, walkingTargetId, visitedIds]);
+
+  // Auto-advance guided tour once arrived at a stop (6.8s reading dwell per stop)
+  useEffect(() => {
+    if (!isTourActive || walkingTargetId || isContactOpen || isResumeOpen) return;
+    const dwellTimer = window.setTimeout(() => {
+      const currentIdx = activeStopId ? TOUR_ORDER.indexOf(activeStopId) : -1;
+      const nextId = TOUR_ORDER[(currentIdx + 1) % TOUR_ORDER.length];
+      travelToStop(nextId, true);
+    }, 6800);
+    return () => window.clearTimeout(dwellTimer);
+  }, [isTourActive, walkingTargetId, activeStopId, isContactOpen, isResumeOpen, travelToStop]);
+
+  // Global keyboard shortcuts (1-3 era switch, 0 auto, H hide HUD, Space tour)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isContactOpen || isResumeOpen) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === '0') setModePref('auto');
+      else if (e.key === '1') setModePref('day');
+      else if (e.key === '2') setModePref('afternoon');
+      else if (e.key === '3') setModePref('evening');
+      else if (e.key.toLowerCase() === 'h') setIsHudCollapsed((v) => !v);
+      else if (e.code === 'Space') {
+        e.preventDefault();
+        handleToggleTour();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isContactOpen, isResumeOpen, handleToggleTour]);
+
+  const handleToggleAudio = () => {
+    const next = !audioEnabled;
+    townAudio.setEnabled(next, activeEra);
+    setAudioEnabled(next);
+  };
+
+  const progressPct = Math.round((visitedIds.size / VILLAGE_STOPS.length) * 100);
+
   return (
-    <div className="relative w-full h-[100dvh] overflow-hidden bg-[#6F9E2E]">
-      {/* Full-Viewport 3D Sunlit Village */}
+    <div
+      className="relative w-full h-[100dvh] overflow-hidden transition-colors duration-500"
+      style={{ backgroundColor: theme.backdropBg }}
+    >
+      {/* Full-Viewport 3D Interactive Town */}
       <VillageScene
+        activeEra={activeEra}
         activeStopId={activeStopId}
         walkingTargetId={walkingTargetId}
+        visitedIds={visitedIds}
         onSelectStop={handleSelectStop}
         onArriveStop={handleArriveStop}
         onControlsReady={handleControlsReady}
       />
 
-      {/* Top Navigation Overlay */}
-      <header className="pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-4 pt-[max(0.65rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
-        {/* Brand Identity Badge */}
+      {/* Single-Row Top Navigation Header */}
+      <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-4 pt-[max(0.65rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+        {/* Brand Identity Lockup */}
         <button
           type="button"
           onClick={handleResetView}
-          className="pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 bg-white/95 border border-[#DCE5D5] rounded-full pl-1 pr-3 sm:pl-1.5 sm:pr-3.5 py-1 shadow-md hover:border-[#3F7D34] transition-colors min-w-0 max-w-[49vw] sm:max-w-[300px] md:max-w-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
+          title="Return to central town overview"
+          className={`pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-3 py-1.5 shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[48vw] sm:max-w-[290px] lg:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
-          <span className="w-8 h-8 rounded-full bg-[#172114] text-white font-display text-xs font-bold inline-flex items-center justify-center shrink-0">
+          <span
+            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${theme.accentBg} text-white font-display text-xs font-bold inline-flex items-center justify-center shrink-0`}
+          >
             {PROFILE.initials}
           </span>
           <span className="text-left leading-tight min-w-0">
-            <span className="block font-display text-xs sm:text-sm font-semibold text-[#172114] truncate">
+            <span className={`block font-display text-xs sm:text-sm font-semibold ${theme.ink} truncate`}>
               {PROFILE.name}
             </span>
-            <span className="hidden md:block text-[11px] text-[#52604D] whitespace-nowrap">
+            <span className={`hidden lg:block text-[11px] ${theme.mutedInk} whitespace-nowrap`}>
               {PROFILE.role}
             </span>
           </span>
         </button>
 
-        {/* Quick Hut Navigation Bar */}
+        {/* Unified Right Action Navigation */}
         <div ref={menuRef} className="pointer-events-auto relative flex items-center shrink-0">
           <nav
-            aria-label="Village navigation"
-            className="inline-flex items-center bg-white/95 border border-[#DCE5D5] rounded-full p-1 shadow-md gap-0.5"
+            aria-label="Town directory navigation"
+            className={`inline-flex items-center ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-md gap-0.5`}
           >
             <button
               type="button"
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
-              className="inline-flex items-center gap-1 px-2.5 sm:px-3 min-h-[34px] sm:min-h-[36px] rounded-full text-xs sm:text-[13px] font-medium text-[#172114] hover:bg-[#EFF5EA] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[34px] sm:min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
-              <span>Huts</span>
+              <MapPin className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
+              <span>Stops</span>
+              <span
+                className={`hidden min-[380px]:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded ${theme.softBg} ${theme.accentText} tabular-nums`}
+              >
+                {visitedIds.size}/{VILLAGE_STOPS.length}
+              </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`}
               />
@@ -131,10 +276,8 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectStop('summary')}
-              className={`hidden md:inline-flex items-center px-3 min-h-[36px] rounded-full text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
-                activeStopId === 'summary'
-                  ? 'bg-[#172114] text-white'
-                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+              className={`hidden md:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                activeStopId === 'summary' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
               Summary
@@ -143,11 +286,11 @@ export function App() {
             <button
               type="button"
               onClick={handleSelectExperience}
-              className={`hidden md:inline-flex items-center px-3 min-h-[36px] rounded-full text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
+              className={`hidden md:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 (activeStopId && EXPERIENCE_IDS.has(activeStopId)) ||
                 (walkingTargetId && EXPERIENCE_IDS.has(walkingTargetId))
-                  ? 'bg-[#172114] text-white'
-                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+                  ? `${theme.accentBg} text-white`
+                  : `${theme.ink} ${theme.softHover}`
               }`}
             >
               Experience
@@ -156,10 +299,8 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectStop('skills')}
-              className={`hidden lg:inline-flex items-center px-3 min-h-[36px] rounded-full text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
-                activeStopId === 'skills'
-                  ? 'bg-[#172114] text-white'
-                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+              className={`hidden lg:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                activeStopId === 'skills' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
               Skills
@@ -168,10 +309,8 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectStop('hobbies')}
-              className={`hidden lg:inline-flex items-center px-3 min-h-[36px] rounded-full text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
-                activeStopId === 'hobbies'
-                  ? 'bg-[#172114] text-white'
-                  : 'text-[#2D3B29] hover:bg-[#EFF5EA]'
+              className={`hidden lg:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                activeStopId === 'hobbies' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
               Hobbies
@@ -179,45 +318,100 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                setIsResumeOpen(true);
+              }}
+              title="Open Printable Resume / CV"
+              className={`inline-flex items-center gap-1 px-2.5 min-h-[34px] sm:min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>CV</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectStop('contact')}
-              className={`inline-flex items-center px-3 min-h-[34px] sm:min-h-[36px] rounded-full text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
+              className={`inline-flex items-center px-2.5 sm:px-3 min-h-[34px] sm:min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 activeStopId === 'contact'
-                  ? 'bg-[#C86D3B] text-white'
-                  : 'bg-[#EFF5EA] text-[#172114] hover:bg-[#E1ECD9]'
+                  ? `${theme.hubBg} text-white`
+                  : `${theme.softBg} ${theme.ink} ${theme.softHover}`
               }`}
             >
               Contact
             </button>
           </nav>
 
-          {/* All Huts Dropdown Menu */}
+          {/* Organized Town Directory Dropdown */}
           {isMenuOpen && (
-            <div className="absolute top-full right-0 mt-2 w-72 max-w-[calc(100vw-1.25rem)] max-h-[68dvh] overflow-y-auto bg-[#FAFDF8] border border-[#DCE5D5] rounded-2xl shadow-xl p-1.5 z-40">
+            <div
+              className={`absolute top-full right-0 mt-2 w-76 max-w-[calc(100vw-1.25rem)] max-h-[72dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-2 z-40 space-y-1`}
+            >
+              {/* Exploration Progress & Auto-Tour CTA */}
+              <div className={`px-2.5 py-2 rounded-xl ${theme.softBg} border ${theme.border} mb-1.5`}>
+                <div className="flex items-center justify-between text-[11px] mb-1.5">
+                  <span className={`font-medium ${theme.ink}`}>Town Exploration</span>
+                  <span className={`font-mono font-semibold ${theme.accentText} tabular-nums`}>
+                    {visitedIds.size} / {VILLAGE_STOPS.length} ({progressPct}%)
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${theme.accentBg} transition-all duration-300`}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleTour}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[32px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors`}
+                  >
+                    {isTourActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    <span>{isTourActive ? 'Pause Tour' : 'Start Guided Tour'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      setIsResumeOpen(true);
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 min-h-[32px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Print CV</span>
+                  </button>
+                </div>
+              </div>
+
               {OUTER_HUTS.map((hut) => {
                 const isSelected = activeStopId === hut.id || walkingTargetId === hut.id;
+                const isVisited = visitedIds.has(hut.id);
                 return (
                   <button
                     key={hut.id}
                     type="button"
                     onClick={() => handleSelectStop(hut.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 min-h-[42px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
-                      isSelected
-                        ? 'bg-[#172114] text-white'
-                        : 'text-[#172114] hover:bg-[#EFF5EA]'
+                    className={`w-full flex items-center gap-2.5 px-2.5 min-h-[40px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                      isSelected ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
                     }`}
                   >
                     <span
-                      className={`w-5 h-5 rounded-full inline-flex items-center justify-center font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
-                        isSelected ? 'bg-[#63A346] text-white' : 'bg-[#E5ECE0] text-[#172114]'
+                      className={`w-6 h-6 rounded-lg inline-flex items-center justify-center font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : isVisited
+                            ? `${theme.softBg} ${theme.accentText}`
+                            : 'bg-neutral-200/80 text-neutral-700'
                       }`}
                     >
-                      {hut.code}
+                      {isVisited && !isSelected ? <Check className="w-3 h-3" /> : hut.code}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium truncate">{hut.title}</span>
                       <span
                         className={`block text-[10px] truncate ${
-                          isSelected ? 'text-[#B9CEAF]' : 'text-[#5B6B56]'
+                          isSelected ? 'text-white/80' : theme.mutedInk
                         }`}
                       >
                         {hut.discipline}
@@ -227,17 +421,19 @@ export function App() {
                 );
               })}
 
-              <div className="my-1 border-t border-[#E5ECE0]" />
+              <div className={`my-1 border-t ${theme.border}`} />
               <button
                 type="button"
                 onClick={() => handleSelectStop('contact')}
-                className={`w-full flex items-center gap-2.5 px-3 min-h-[42px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D] ${
+                className={`w-full flex items-center gap-2.5 px-2.5 min-h-[40px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                   activeStopId === 'contact' || walkingTargetId === 'contact'
-                    ? 'bg-[#C86D3B] text-white'
-                    : 'text-[#172114] hover:bg-[#EFF5EA]'
+                    ? `${theme.hubBg} text-white`
+                    : `${theme.ink} ${theme.softHover}`
                 }`}
               >
-                <span className="w-5 h-5 rounded-full inline-flex items-center justify-center font-mono text-[10px] font-semibold bg-[#C86D3B] text-white shrink-0">
+                <span
+                  className={`w-6 h-6 rounded-lg inline-flex items-center justify-center font-mono text-[10px] font-semibold ${theme.hubBg} text-white shrink-0`}
+                >
                   W
                 </span>
                 <span className="min-w-0 flex-1">
@@ -246,10 +442,10 @@ export function App() {
                     className={`block text-[10px] truncate ${
                       activeStopId === 'contact' || walkingTargetId === 'contact'
                         ? 'text-white/85'
-                        : 'text-[#5B6B56]'
+                        : theme.mutedInk
                     }`}
                   >
-                    Central Wishing Well · Direct Channels
+                    Central Plaza · Direct Channels
                   </span>
                 </span>
               </button>
@@ -258,82 +454,232 @@ export function App() {
         </div>
       </header>
 
-      {/* Bottom-Left Camera Zoom & Reset Controls */}
+      {/* Travel Status Notification & Unified Collapsible Bottom Control Dock */}
       <div
-        className={`fixed z-20 left-2.5 sm:left-4 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-1.5 transition-opacity ${
-          activeStop ? 'hidden sm:flex' : 'flex'
+        className={`no-print pointer-events-none fixed z-20 bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-2.5 sm:inset-x-4 flex flex-col items-center gap-2 transition-all ${
+          activeStop
+            ? 'hidden sm:flex sm:pr-[376px] md:pr-[412px] lg:pr-[444px]'
+            : 'flex'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => sceneControlsRef.current?.zoomIn()}
-          aria-label="Zoom in"
-          className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 border border-[#DCE5D5] shadow-md flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
-        >
-          <Plus className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => sceneControlsRef.current?.zoomOut()}
-          aria-label="Zoom out"
-          className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 border border-[#DCE5D5] shadow-md flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
-        >
-          <Minus className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={handleResetView}
-          aria-label="Reset camera view"
-          title="Reset camera view"
-          className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-white/95 border border-[#DCE5D5] shadow-md flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B2D]"
-        >
-          <Compass className="w-4 h-4" />
-        </button>
-      </div>
+        {/* Riding / Driving Toast OR Gentle First-Time Prompt */}
+        {walkingStop ? (
+          <div
+            className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-3.5 pr-1.5 py-1.5 shadow-xl flex items-center gap-2.5 text-xs sm:text-sm max-w-[92vw]`}
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {theme.transportVerb} to {walkingStop.title}...
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => handleArriveStop(walkingStop.id)}
+              className="px-2.5 min-h-[28px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              Open Now
+            </button>
+          </div>
+        ) : (
+          !hasInteracted &&
+          !activeStop &&
+          !isHudCollapsed && (
+            <div
+              className={`pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.ink} rounded-xl px-3.5 py-1.5 shadow-md text-[11px] sm:text-xs font-medium text-center`}
+            >
+              <span className="sm:hidden">Tap any building to explore · Drag to pan</span>
+              <span className="hidden sm:inline whitespace-nowrap">
+                Click any stop to explore · Drag to pan · Scroll to zoom · Space for tour
+              </span>
+            </div>
+          )
+        )}
 
-      {/* Riding Status Toast or First-Time Prompt (never overlaps bottom-left zoom controls) */}
-      {walkingStop ? (
-        <div className="fixed z-20 bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-14 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:max-w-md bg-[#172114] text-white rounded-full pl-3.5 pr-1.5 py-1.5 shadow-xl flex items-center justify-between sm:justify-start gap-2.5 text-xs sm:text-sm">
-          <span className="inline-flex items-center gap-2 min-w-0">
-            <Navigation className="w-3.5 h-3.5 text-[#8ED666] shrink-0" />
-            <span className="truncate">Riding to {walkingStop.title}...</span>
-          </span>
+        {/* Collapsible Unified Control Dock */}
+        <div className="pointer-events-auto flex flex-col items-center max-w-full">
           <button
             type="button"
-            onClick={() => handleArriveStop(walkingStop.id)}
-            className="px-3 min-h-[28px] rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-medium transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            onClick={() => setIsHudCollapsed((v) => !v)}
+            aria-expanded={!isHudCollapsed}
+            title={isHudCollapsed ? 'Show town controls (H)' : 'Hide town controls (H)'}
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t-lg border border-b-0 ${theme.border} ${theme.panelBg} ${theme.mutedInk} hover:${theme.ink} text-[10px] font-medium shadow-sm transition-colors ${
+              isHudCollapsed ? 'rounded-b-lg border-b shadow-md py-1' : ''
+            }`}
           >
-            Open
+            {isHudCollapsed ? (
+              <>
+                <ChevronUp className="w-3 h-3" />
+                <span>Controls</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="w-3 h-3" />
+                <span>Hide</span>
+              </>
+            )}
           </button>
+
+          {!isHudCollapsed && (
+            <div
+              className={`flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-2xl p-1 sm:p-1.5 shadow-xl max-w-[94vw]`}
+            >
+              {/* Era Mode Switcher */}
+              <div
+                role="group"
+                aria-label="Town atmosphere mode"
+                className={`inline-flex items-center gap-0.5 rounded-xl ${theme.softBg} p-0.5`}
+              >
+                {(
+                  [
+                    { id: 'auto', label: 'Auto', Icon: Clock },
+                    { id: 'day', label: 'Day', Icon: Sun },
+                    { id: 'afternoon', label: 'Modern', Icon: Building2 },
+                    { id: 'evening', label: 'Evening', Icon: Sunset },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const isSelected = modePref === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setModePref(id)}
+                      aria-pressed={isSelected}
+                      title={
+                        id === 'auto'
+                          ? `Follow local time (${theme.label})`
+                          : `Switch to ${label} view`
+                      }
+                      className={`inline-flex items-center gap-1 px-2 sm:px-2.5 min-h-[30px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                        isSelected
+                          ? `${theme.accentBg} text-white shadow-sm`
+                          : `${theme.ink} ${theme.softHover}`
+                      }`}
+                    >
+                      <Icon className="w-3 h-3 shrink-0" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className={`hidden sm:block w-px h-5 ${theme.border} border-l`} />
+
+              {/* Guided Tour + Camera + Audio Controls */}
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleToggleTour}
+                  aria-pressed={isTourActive}
+                  title={isTourActive ? 'Pause guided tour (Space)' : 'Start guided tour (Space)'}
+                  className={`inline-flex items-center gap-1.5 px-2.5 min-h-[30px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                    isTourActive
+                      ? `${theme.accentBg} text-white`
+                      : `${theme.softBg} ${theme.ink} ${theme.softHover}`
+                  }`}
+                >
+                  {isTourActive ? (
+                    <Pause className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <Play className="w-3 h-3 shrink-0" />
+                  )}
+                  <span>{isTourActive ? 'Touring' : 'Tour'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => sceneControlsRef.current?.zoomIn()}
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  className={`w-[30px] h-[30px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => sceneControlsRef.current?.zoomOut()}
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  className={`w-[30px] h-[30px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResetView}
+                  aria-label="Reset camera view"
+                  title="Reset camera overview"
+                  className={`w-[30px] h-[30px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleAudio}
+                  aria-pressed={audioEnabled}
+                  aria-label={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
+                  title={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
+                  className={`w-[30px] h-[30px] rounded-lg inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                    audioEnabled
+                      ? `${theme.accentBg} text-white`
+                      : `${theme.softBg} ${theme.mutedInk} ${theme.softHover}`
+                  }`}
+                >
+                  {audioEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      ) : (
-        !hasInteracted &&
-        !activeStop && (
-          <div className="pointer-events-none fixed z-20 bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-14 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bg-white/95 border border-[#DCE5D5] text-[#172114] rounded-full px-3.5 sm:px-4 py-2 shadow-md text-[11px] sm:text-xs font-medium text-center leading-snug">
-            <span className="sm:hidden">Tap any hut or castle to ride · Drag to pan</span>
-            <span className="hidden sm:inline whitespace-nowrap">
-              Click any hut or castle to explore · Drag to pan · Scroll to zoom
-            </span>
-          </div>
-        )
-      )}
+      </div>
 
       {/* Slide-Over Detail Drawer upon Arrival */}
       <HutDetailDrawer
         stop={activeStop}
+        theme={theme}
         isExperienceOverview={experienceOverview}
+        isTourActive={isTourActive}
+        visitedIds={visitedIds}
+        onToggleTour={handleToggleTour}
         onSetExperienceOverview={setExperienceOverview}
         onClose={() => {
+          setIsTourActive(false);
           setActiveStopId(null);
           setExperienceOverview(false);
           sceneControlsRef.current?.returnToStable();
         }}
         onWalkToStop={handleSelectStop}
-        onOpenContactModal={() => setIsContactOpen(true)}
+        onOpenContactModal={() => {
+          setIsTourActive(false);
+          setIsContactOpen(true);
+        }}
+        onOpenResumeModal={() => {
+          setIsTourActive(false);
+          setIsResumeOpen(true);
+        }}
+      />
+
+      {/* Printable 1-Page Curriculum Vitae Modal */}
+      <ResumeModal
+        isOpen={isResumeOpen}
+        onClose={() => setIsResumeOpen(false)}
+        onJumpToStop={handleSelectStop}
+        theme={theme}
       />
 
       {/* Direct Message Modal */}
-      <ContactModal isOpen={isContactOpen} onClose={() => setIsContactOpen(false)} />
+      <ContactModal
+        isOpen={isContactOpen}
+        onClose={() => setIsContactOpen(false)}
+        theme={theme}
+      />
     </div>
   );
 }

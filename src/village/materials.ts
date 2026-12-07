@@ -39,6 +39,26 @@ export interface VillageMaterials {
   fishSilver: THREE.MeshStandardMaterial;
   fireFlame: THREE.MeshStandardMaterial;
   castIron: THREE.MeshStandardMaterial;
+  // Modern town materials (Afternoon)
+  modernConcrete: THREE.MeshStandardMaterial;
+  modernCharcoal: THREE.MeshStandardMaterial;
+  modernGlass: THREE.MeshStandardMaterial;
+  modernWood: THREE.MeshStandardMaterial;
+  modernCopper: THREE.MeshStandardMaterial;
+  modernSteel: THREE.MeshStandardMaterial;
+  carPaint: THREE.MeshStandardMaterial;
+  // Lantern-lit warm evening town materials (Evening)
+  eveningBrick: THREE.MeshStandardMaterial;
+  eveningSlate: THREE.MeshStandardMaterial;
+  eveningLimestone: THREE.MeshStandardMaterial;
+  eveningCarPaint: THREE.MeshStandardMaterial;
+  // Extra animals (Cows, Ducks, Birds)
+  cowHide: THREE.MeshStandardMaterial;
+  cowPatch: THREE.MeshStandardMaterial;
+  duckBody: THREE.MeshStandardMaterial;
+  duckHead: THREE.MeshStandardMaterial;
+  duckBeak: THREE.MeshStandardMaterial;
+  birdFeather: THREE.MeshStandardMaterial;
   windTime: { value: number };
   textures: THREE.Texture[];
   materials: THREE.Material[];
@@ -177,14 +197,14 @@ function makeMeadowTextures(maxAniso: number): {
   colorMap.colorSpace = THREE.SRGBColorSpace;
   colorMap.wrapS = THREE.RepeatWrapping;
   colorMap.wrapT = THREE.RepeatWrapping;
-  colorMap.repeat.set(9, 9);
+  colorMap.repeat.set(13, 13);
   colorMap.anisotropy = maxAniso;
   colorMap.needsUpdate = true;
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(9, 9);
+  bumpMap.repeat.set(13, 13);
   bumpMap.anisotropy = maxAniso;
   bumpMap.needsUpdate = true;
 
@@ -710,6 +730,113 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     metalness: 0.68,
   });
 
+  // Modern town materials (Afternoon)
+  const modernConcrete = new THREE.MeshStandardMaterial({
+    color: 0xebeef2,
+    roughness: 0.68,
+    metalness: 0.04,
+  });
+
+  const modernCharcoal = new THREE.MeshStandardMaterial({
+    color: 0x2a313b,
+    roughness: 0.42,
+    metalness: 0.35,
+  });
+
+  const modernGlass = new THREE.MeshStandardMaterial({
+    color: 0x62b6dc,
+    emissive: 0x155e75,
+    emissiveIntensity: 0.28,
+    roughness: 0.14,
+    metalness: 0.52,
+  });
+
+  const modernWood = new THREE.MeshStandardMaterial({
+    color: 0xb97a4b,
+    roughness: 0.58,
+    metalness: 0.03,
+  });
+
+  const modernCopper = new THREE.MeshStandardMaterial({
+    color: 0xc97b42,
+    roughness: 0.32,
+    metalness: 0.72,
+  });
+
+  const modernSteel = new THREE.MeshStandardMaterial({
+    color: 0x9aa6b5,
+    roughness: 0.28,
+    metalness: 0.78,
+  });
+
+  const carPaint = new THREE.MeshStandardMaterial({
+    color: 0xdc3b2c,
+    roughness: 0.22,
+    metalness: 0.58,
+  });
+
+  // Lantern-lit warm evening town materials (Evening)
+  const eveningBrick = new THREE.MeshStandardMaterial({
+    color: 0x8e4739,
+    roughness: 0.86,
+    metalness: 0.03,
+  });
+
+  const eveningSlate = new THREE.MeshStandardMaterial({
+    color: 0x2e3948,
+    roughness: 0.58,
+    metalness: 0.18,
+  });
+
+  const eveningLimestone = new THREE.MeshStandardMaterial({
+    color: 0xdcd4c6,
+    roughness: 0.78,
+    metalness: 0.02,
+  });
+
+  const eveningCarPaint = new THREE.MeshStandardMaterial({
+    color: 0x1e3a5f,
+    roughness: 0.2,
+    metalness: 0.62,
+  });
+
+  // Extra animal materials
+  const cowHide = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+
+  const cowPatch = new THREE.MeshStandardMaterial({
+    color: 0x3b271b,
+    roughness: 0.85,
+    metalness: 0.0,
+  });
+
+  const duckBody = new THREE.MeshStandardMaterial({
+    color: 0xf7f3e3,
+    roughness: 0.78,
+    metalness: 0.0,
+  });
+
+  const duckHead = new THREE.MeshStandardMaterial({
+    color: 0x166534,
+    roughness: 0.52,
+    metalness: 0.08,
+  });
+
+  const duckBeak = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    roughness: 0.45,
+    metalness: 0.04,
+  });
+
+  const birdFeather = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    roughness: 0.55,
+    metalness: 0.05,
+  });
+
   const textures = [
     meadow.colorMap,
     meadow.bumpMap,
@@ -766,6 +893,23 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     fishSilver,
     fireFlame,
     castIron,
+    modernConcrete,
+    modernCharcoal,
+    modernGlass,
+    modernWood,
+    modernCopper,
+    modernSteel,
+    carPaint,
+    eveningBrick,
+    eveningSlate,
+    eveningLimestone,
+    eveningCarPaint,
+    cowHide,
+    cowPatch,
+    duckBody,
+    duckHead,
+    duckBeak,
+    birdFeather,
   ];
 
   return {
@@ -807,6 +951,23 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     fishSilver,
     fireFlame,
     castIron,
+    modernConcrete,
+    modernCharcoal,
+    modernGlass,
+    modernWood,
+    modernCopper,
+    modernSteel,
+    carPaint,
+    eveningBrick,
+    eveningSlate,
+    eveningLimestone,
+    eveningCarPaint,
+    cowHide,
+    cowPatch,
+    duckBody,
+    duckHead,
+    duckBeak,
+    birdFeather,
     windTime,
     textures,
     materials,

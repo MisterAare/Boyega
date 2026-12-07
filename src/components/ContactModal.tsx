@@ -1,13 +1,15 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Check, Copy, Mail, Phone, Send, X } from 'lucide-react';
 import { PROFILE } from '../data/villageData';
+import { EraTheme } from '../utils/townTheme';
 
 interface ContactModalProps {
   isOpen: boolean;
   onClose: () => void;
+  theme: EraTheme;
 }
 
-export function ContactModal({ isOpen, onClose }: ContactModalProps) {
+export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('Business Intelligence & Dashboards');
@@ -15,6 +17,7 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
   const [status, setStatus] = useState<'idle' | 'error' | 'sent'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedBody, setCopiedBody] = useState(false);
+  const [copiedChannel, setCopiedChannel] = useState<'email' | 'phone' | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -57,24 +60,34 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
     setTimeout(() => setCopiedBody(false), 1800);
   };
 
+  const handleCopyChannel = (type: 'email' | 'phone', val: string) => {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(val).catch(() => {});
+    }
+    setCopiedChannel(type);
+    setTimeout(() => setCopiedChannel(null), 1600);
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#172114]/65"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="contact-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#FAFDF8] border border-[#D8E2D0] rounded-2xl shadow-2xl p-4 sm:p-6"
+        className={`w-full max-w-md max-h-[92dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-4 sm:p-6`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E5ECE0]">
-          <div>
-            <p className="text-xs text-[#52604D]">{PROFILE.name} · Direct Contact</p>
+        <div className={`flex items-start justify-between gap-4 pb-3.5 border-b ${theme.border}`}>
+          <div className="min-w-0">
+            <p className={`text-xs ${theme.mutedInk} truncate`}>
+              {PROFILE.name} · Direct Contact
+            </p>
             <h2
               id="contact-modal-title"
-              className="font-display text-xl font-semibold text-[#172114] mt-0.5"
+              className={`font-display text-xl font-semibold ${theme.ink} mt-0.5`}
             >
               Get in Touch
             </h2>
@@ -83,43 +96,70 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close contact form"
-            className="w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-[#DCE5D5] flex items-center justify-center text-[#172114] hover:bg-[#EFF5EA] transition-colors"
+            className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#52604D]">
-          <a
-            href={`mailto:${PROFILE.email}`}
-            className="inline-flex items-center gap-1.5 hover:text-[#172114] transition-colors"
-          >
-            <Mail className="w-3.5 h-3.5 text-[#2F6B2D]" />
-            {PROFILE.email}
-          </a>
-          <a
-            href={`tel:${PROFILE.phone}`}
-            className="inline-flex items-center gap-1.5 font-mono tabular-nums hover:text-[#172114] transition-colors"
-          >
-            <Phone className="w-3.5 h-3.5 text-[#2F6B2D]" />
-            {PROFILE.phone}
-          </a>
+        {/* Direct Contact Chips with instant Copy */}
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <div className={`flex items-center justify-between gap-2 rounded-xl ${theme.panelBg} border ${theme.border} px-3 py-2 min-w-0`}>
+            <a
+              href={`mailto:${PROFILE.email}`}
+              className={`inline-flex items-center gap-1.5 ${theme.ink} hover:underline truncate min-w-0`}
+            >
+              <Mail className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
+              <span className="truncate">{PROFILE.email}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => handleCopyChannel('email', PROFILE.email)}
+              aria-label="Copy email address"
+              className={`p-1 rounded ${theme.softHover} ${theme.mutedInk} shrink-0`}
+            >
+              {copiedChannel === 'email' ? (
+                <Check className={`w-3.5 h-3.5 ${theme.accentText}`} />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          <div className={`flex items-center justify-between gap-2 rounded-xl ${theme.panelBg} border ${theme.border} px-3 py-2 min-w-0`}>
+            <a
+              href={`tel:${PROFILE.phone}`}
+              className={`inline-flex items-center gap-1.5 font-mono tabular-nums ${theme.ink} hover:underline truncate min-w-0`}
+            >
+              <Phone className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
+              <span className="truncate">{PROFILE.phone}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => handleCopyChannel('phone', PROFILE.phone)}
+              aria-label="Copy phone number"
+              className={`p-1 rounded ${theme.softHover} ${theme.mutedInk} shrink-0`}
+            >
+              {copiedChannel === 'phone' ? (
+                <Check className={`w-3.5 h-3.5 ${theme.accentText}`} />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
         </div>
 
         {status === 'sent' ? (
           <div className="py-7 text-center space-y-3">
-            <div className="w-10 h-10 rounded-full bg-[#2F6B2D]/12 text-[#2F6B2D] flex items-center justify-center mx-auto">
+            <div className={`w-10 h-10 rounded-xl ${theme.softBg} ${theme.accentText} flex items-center justify-center mx-auto`}>
               <Check className="w-5 h-5" />
             </div>
-            <p className="font-display text-lg font-semibold text-[#172114]">
+            <p className={`font-display text-lg font-semibold ${theme.ink}`}>
               Email draft opened for {name}
             </p>
-            <p className="text-sm text-[#354430]">
+            <p className={`text-sm ${theme.mutedInk}`}>
               If your mail client did not open automatically, copy the note or email{' '}
-              <a
-                href={mailtoHref}
-                className="text-[#2F6B2D] hover:underline font-medium"
-              >
+              <a href={mailtoHref} className={`${theme.accentText} hover:underline font-medium`}>
                 {PROFILE.email}
               </a>
               .
@@ -128,9 +168,9 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
               <button
                 type="button"
                 onClick={handleCopyMessage}
-                className="inline-flex items-center gap-1.5 px-4 min-h-[40px] text-xs sm:text-sm font-medium text-[#172114] bg-[#EFF5EA] border border-[#D4E1CC] rounded-xl hover:bg-[#E2EDD9] transition-colors"
+                className={`inline-flex items-center gap-1.5 px-4 min-h-[40px] text-xs sm:text-sm font-medium ${theme.ink} ${theme.softBg} border ${theme.border} rounded-xl ${theme.softHover} transition-colors`}
               >
-                {copiedBody ? <Check className="w-3.5 h-3.5 text-[#2F6B2D]" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedBody ? <Check className={`w-3.5 h-3.5 ${theme.accentText}`} /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedBody ? 'Copied' : 'Copy Message'}
               </button>
               <button
@@ -142,7 +182,7 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
                   setMessage('');
                   onClose();
                 }}
-                className="px-4 min-h-[40px] text-xs sm:text-sm font-medium text-white bg-[#172114] rounded-xl hover:bg-[#2F6B2D] transition-colors"
+                className={`px-4 min-h-[40px] text-xs sm:text-sm font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} rounded-xl transition-colors`}
               >
                 Done
               </button>
@@ -151,77 +191,86 @@ export function ContactModal({ isOpen, onClose }: ContactModalProps) {
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-3.5" noValidate>
             <div>
-              <label htmlFor="modal-name" className="block text-xs font-medium text-[#172114] mb-1">
+              <label htmlFor="modal-name" className={`block text-xs font-medium ${theme.ink} mb-1`}>
                 Name
               </label>
               <input
                 id="modal-name"
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (status === 'error') setStatus('idle');
+                }}
                 placeholder="Your name"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#CFD9C7] rounded-xl focus:outline-none focus:border-[#2F6B2D]"
+                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               />
             </div>
 
             <div>
-              <label htmlFor="modal-email" className="block text-xs font-medium text-[#172114] mb-1">
+              <label htmlFor="modal-email" className={`block text-xs font-medium ${theme.ink} mb-1`}>
                 Email
               </label>
               <input
                 id="modal-email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (status === 'error') setStatus('idle');
+                }}
                 placeholder="you@company.com"
-                className="w-full px-3 py-2 text-sm bg-white border border-[#CFD9C7] rounded-xl focus:outline-none focus:border-[#2F6B2D]"
+                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               />
             </div>
 
             <div>
-              <label htmlFor="modal-topic" className="block text-xs font-medium text-[#172114] mb-1">
+              <label htmlFor="modal-topic" className={`block text-xs font-medium ${theme.ink} mb-1`}>
                 Focus Area
               </label>
               <select
                 id="modal-topic"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#CFD9C7] rounded-xl focus:outline-none focus:border-[#2F6B2D]"
+                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               >
                 <option value="Business Intelligence & Dashboards">
-                  Business Intelligence & Dashboards
+                  Business Intelligence &amp; Dashboards
                 </option>
-                <option value="Data Science & Forecasting">Data Science & Forecasting</option>
-                <option value="Data & Product Analytics">Data & Product Analytics</option>
+                <option value="Data Science & Forecasting">Data Science &amp; Forecasting</option>
+                <option value="Data & Product Analytics">Data &amp; Product Analytics</option>
                 <option value="Market Intelligence & Pricing">
-                  Market Intelligence & Pricing
+                  Market Intelligence &amp; Pricing
                 </option>
               </select>
             </div>
 
             <div>
-              <label htmlFor="modal-msg" className="block text-xs font-medium text-[#172114] mb-1">
+              <label htmlFor="modal-msg" className={`block text-xs font-medium ${theme.ink} mb-1`}>
                 Message
               </label>
               <textarea
                 id="modal-msg"
                 rows={3}
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
+                onChange={(e) => {
+                  setMessage(e.target.value);
+                  if (status === 'error') setStatus('idle');
+                }}
                 placeholder="Brief note..."
-                className="w-full px-3 py-2 text-sm bg-white border border-[#CFD9C7] rounded-xl focus:outline-none focus:border-[#2F6B2D]"
+                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               />
             </div>
 
             {status === 'error' && (
-              <p className="text-xs text-[#B91C1C]" role="alert">
+              <p className="text-xs text-[#B91C1C] font-medium" role="alert">
                 {errorMsg}
               </p>
             )}
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#172114] rounded-xl hover:bg-[#2F6B2D] transition-colors"
+              className={`w-full inline-flex items-center justify-center gap-2 px-4 min-h-[42px] text-sm font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <Send className="w-4 h-4" />
               Send Message
