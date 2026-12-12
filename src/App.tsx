@@ -283,16 +283,16 @@ export function App() {
       )}
 
       {/* Single-Row Top Navigation Header */}
-      <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-4 pt-[max(0.65rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
+      <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Brand Identity Lockup */}
         <button
           type="button"
           onClick={handleResetView}
           title="Return to central town overview"
-          className={`pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-3 py-1.5 shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[48vw] sm:max-w-[290px] lg:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+          className={`pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-2.5 sm:pr-3 py-1 sm:py-1.5 min-h-[40px] shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[44vw] sm:max-w-[290px] lg:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
           <span
-            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${theme.accentBg} text-white font-display text-xs font-bold inline-flex items-center justify-center shrink-0`}
+            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${theme.accentBg} text-white font-display text-[11px] sm:text-xs font-bold inline-flex items-center justify-center shrink-0`}
           >
             {PROFILE.initials}
           </span>
@@ -310,18 +310,18 @@ export function App() {
         <div ref={menuRef} className="pointer-events-auto relative flex items-center shrink-0">
           <nav
             aria-label="Town directory navigation"
-            className={`inline-flex items-center ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-md gap-0.5`}
+            className={`inline-flex items-center ${theme.panelBg} border ${theme.border} rounded-xl p-0.5 sm:p-1 shadow-md gap-0.5`}
           >
             <button
               type="button"
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[34px] sm:min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <MapPin className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
               <span>Stops</span>
               <span
-                className={`hidden min-[380px]:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded ${theme.softBg} ${theme.accentText} tabular-nums`}
+                className={`hidden min-[420px]:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded ${theme.softBg} ${theme.accentText} tabular-nums`}
               >
                 {visitedIds.size}/{VILLAGE_STOPS.length}
               </span>
@@ -400,7 +400,7 @@ export function App() {
                 setIsResumeOpen(true);
               }}
               title="Open Printable Resume / CV"
-              className={`inline-flex items-center gap-1 px-2.5 min-h-[34px] sm:min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <FileText className="w-3.5 h-3.5 shrink-0" />
               <span>CV</span>
@@ -409,7 +409,7 @@ export function App() {
             <button
               type="button"
               onClick={() => handleSelectStop('contact')}
-              className={`inline-flex items-center px-2.5 sm:px-3 min-h-[34px] sm:min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+              className={`inline-flex items-center px-2 sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 activeStopId === 'contact'
                   ? `${theme.hubBg} text-white`
                   : `${theme.softBg} ${theme.ink} ${theme.softHover}`
@@ -422,7 +422,7 @@ export function App() {
           {/* Organized Town Directory Dropdown */}
           {isMenuOpen && (
             <div
-              className={`absolute top-full right-0 mt-2 w-76 max-w-[calc(100vw-1.25rem)] max-h-[72dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-2 z-40 space-y-1`}
+              className={`fixed top-[calc(3.45rem+env(safe-area-inset-top))] inset-x-2 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-80 max-h-[74dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-2 z-40 space-y-1`}
             >
               {/* Exploration Progress & Auto-Tour CTA */}
               <div className={`px-2.5 py-2 rounded-xl ${theme.softBg} border ${theme.border} mb-1.5`}>
@@ -442,7 +442,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleToggleTour}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[32px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors`}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors`}
                   >
                     {isTourActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                     <span>{isTourActive ? 'Pause Tour' : 'Start Guided Tour'}</span>
@@ -453,7 +453,7 @@ export function App() {
                       setIsMenuOpen(false);
                       setIsResumeOpen(true);
                     }}
-                    className={`inline-flex items-center gap-1 px-2.5 min-h-[32px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors`}
+                    className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors`}
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Print CV</span>
@@ -469,7 +469,7 @@ export function App() {
                     key={hut.id}
                     type="button"
                     onClick={() => handleSelectStop(hut.id)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 min-h-[40px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                    className={`w-full flex items-center gap-2.5 px-2.5 min-h-[44px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                       isSelected ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
                     }`}
                   >
@@ -502,7 +502,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleSelectStop('contact')}
-                className={`w-full flex items-center gap-2.5 px-2.5 min-h-[40px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                className={`w-full flex items-center gap-2.5 px-2.5 min-h-[44px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                   activeStopId === 'contact' || walkingTargetId === 'contact'
                     ? `${theme.hubBg} text-white`
                     : `${theme.ink} ${theme.softHover}`
@@ -547,7 +547,7 @@ export function App() {
       ) : (
         /* Travel Status Notification & Unified Collapsible Bottom Control Dock */
         <div
-          className={`no-print pointer-events-none fixed z-20 bottom-[max(0.65rem,env(safe-area-inset-bottom))] inset-x-2.5 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-all ${
+          className={`no-print pointer-events-none fixed z-20 bottom-[max(0.5rem,env(safe-area-inset-bottom))] inset-x-2 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-all ${
             activeStop
               ? 'hidden sm:flex sm:pr-[384px] md:pr-[424px] lg:pr-[456px]'
               : 'flex'
@@ -556,7 +556,7 @@ export function App() {
           {/* Riding Toast OR Gentle First-Time Prompt */}
           {walkingStop ? (
             <div
-              className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-3 pr-1.5 py-1 shadow-lg flex items-center gap-1.5 text-xs max-w-[94vw]`}
+              className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-2.5 pr-1.5 py-1 shadow-lg flex items-center gap-1.5 text-xs max-w-[95vw]`}
             >
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <Navigation className="w-3.5 h-3.5 shrink-0" />
@@ -567,14 +567,15 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleSwitchCameraMode('pov')}
-                className="px-2 min-h-[26px] rounded-lg bg-[#A3E635] text-[#111518] hover:bg-[#BEF264] text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="px-2 min-h-[28px] rounded-lg bg-[#A3E635] text-[#111518] hover:bg-[#BEF264] text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Rider View
+                <span className="min-[400px]:hidden">Rider</span>
+                <span className="hidden min-[400px]:inline">Rider View</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleArriveStop(walkingStop.id)}
-                className="px-2 min-h-[26px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="px-2 min-h-[28px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 Open
               </button>
@@ -584,9 +585,9 @@ export function App() {
             !activeStop &&
             !isHudCollapsed && (
               <div
-                className={`pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.mutedInk} rounded-lg px-3 py-1 shadow-sm text-[11px] font-medium text-center`}
+                className={`pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.mutedInk} rounded-lg px-2.5 py-1 shadow-sm text-[11px] font-medium text-center max-w-[94vw]`}
               >
-                <span className="sm:hidden">Tap any building · Drag to pan</span>
+                <span className="sm:hidden">Tap any building · Pinch to zoom · Drag to pan</span>
                 <span className="hidden sm:inline whitespace-nowrap">
                   Click any stop to explore · Switch to Rider View to ride town streets
                 </span>
@@ -594,34 +595,34 @@ export function App() {
             )
           )}
 
-          {/* Collapsible Unified Control Dock */}
+          {/* Collapsible Unified Control Dock (single crisp row on mobile & desktop) */}
           {isHudCollapsed ? (
             <button
               type="button"
               onClick={() => setIsHudCollapsed(false)}
               aria-expanded={false}
               title="Show town controls (H)"
-              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 min-h-[30px] rounded-xl border ${theme.border} ${theme.panelBg} ${theme.ink} ${theme.softHover} text-[11px] font-medium shadow-md transition-colors`}
+              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-xl border ${theme.border} ${theme.panelBg} ${theme.ink} ${theme.softHover} text-[11px] font-medium shadow-md transition-colors`}
             >
               <ChevronUp className="w-3.5 h-3.5" />
               <span>Controls</span>
             </button>
           ) : (
             <div
-              className={`pointer-events-auto flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-xl max-w-[94vw]`}
+              className={`pointer-events-auto flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-xl max-w-[96vw] overflow-x-auto`}
             >
               {/* Camera Perspective Switcher (Overview vs Rider View) */}
               <div
                 role="group"
                 aria-label="Camera perspective"
-                className={`inline-flex items-center gap-0.5 rounded-lg ${theme.softBg} p-0.5`}
+                className={`inline-flex items-center gap-0.5 rounded-lg ${theme.softBg} p-0.5 shrink-0`}
               >
                 <button
                   type="button"
                   onClick={() => handleSwitchCameraMode('overview')}
                   aria-pressed={cameraMode === 'overview'}
                   title="Bird's-eye town overview (V)"
-                  className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`inline-flex items-center gap-1 px-2 min-h-[32px] sm:min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     cameraMode === 'overview'
                       ? `${theme.accentBg} text-white shadow-sm`
                       : `${theme.ink} ${theme.softHover}`
@@ -635,27 +636,28 @@ export function App() {
                   onClick={() => handleSwitchCameraMode('pov')}
                   aria-pressed={cameraMode === 'pov'}
                   title="Over-the-shoulder horseback rider view (V)"
-                  className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`inline-flex items-center gap-1 px-2 min-h-[32px] sm:min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     cameraMode === 'pov'
                       ? 'bg-[#65A30D] text-white shadow-sm'
                       : `${theme.ink} ${theme.softHover}`
                   }`}
                 >
                   <Navigation className="w-3 h-3 shrink-0" />
-                  <span>Rider View</span>
+                  <span className="min-[410px]:hidden">Rider</span>
+                  <span className="hidden min-[410px]:inline">Rider View</span>
                 </button>
               </div>
 
-              <span className={`hidden sm:block w-px h-4 ${theme.border} border-l`} />
+              <span className={`hidden sm:block w-px h-4 ${theme.border} border-l shrink-0`} />
 
               {/* Guided Tour + Camera + Audio + Collapse Controls */}
-              <div className="inline-flex items-center gap-1">
+              <div className="inline-flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={handleToggleTour}
                   aria-pressed={isTourActive}
                   title={isTourActive ? 'Pause guided tour (Space)' : 'Start guided tour (Space)'}
-                  className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`inline-flex items-center gap-1 px-2 min-h-[32px] sm:min-h-[28px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     isTourActive
                       ? `${theme.accentBg} text-white`
                       : `${theme.softBg} ${theme.ink} ${theme.softHover}`
@@ -674,7 +676,7 @@ export function App() {
                   onClick={() => sceneControlsRef.current?.zoomIn()}
                   aria-label="Zoom in"
                   title="Zoom in"
-                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`hidden min-[440px]:inline-flex w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -684,7 +686,7 @@ export function App() {
                   onClick={() => sceneControlsRef.current?.zoomOut()}
                   aria-label="Zoom out"
                   title="Zoom out"
-                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`hidden min-[440px]:inline-flex w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -694,7 +696,7 @@ export function App() {
                   onClick={handleResetView}
                   aria-label="Reset camera view"
                   title="Reset camera overview"
-                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`w-[32px] h-[32px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Compass className="w-3.5 h-3.5" />
                 </button>
@@ -705,7 +707,7 @@ export function App() {
                   aria-pressed={audioEnabled}
                   aria-label={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
                   title={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
-                  className={`w-[28px] h-[28px] rounded-lg inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`w-[32px] h-[32px] sm:w-[28px] sm:h-[28px] rounded-lg inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     audioEnabled
                       ? `${theme.accentBg} text-white`
                       : `${theme.softBg} ${theme.mutedInk} ${theme.softHover}`
@@ -723,7 +725,7 @@ export function App() {
                   onClick={() => setIsHudCollapsed(true)}
                   aria-label="Hide town controls"
                   title="Hide controls (H)"
-                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.mutedInk} hover:${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`w-[32px] h-[32px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.mutedInk} hover:${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>

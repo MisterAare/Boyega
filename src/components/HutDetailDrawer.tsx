@@ -115,7 +115,7 @@ export function HutDetailDrawer({
   return (
     <aside
       aria-label={`${showCombinedExperience ? 'All Experience' : stop.title} details`}
-      className={`no-print fixed z-30 left-2.5 right-2.5 bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-h-[60dvh] sm:left-auto sm:top-[4.55rem] sm:right-4 sm:bottom-4 sm:w-[372px] md:w-[412px] lg:w-[444px] sm:max-h-none flex flex-col ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl overflow-hidden`}
+      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[62dvh] sm:left-auto sm:top-[4.55rem] sm:right-4 sm:bottom-4 sm:w-[372px] md:w-[412px] lg:w-[444px] sm:max-h-none flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden`}
     >
       {/* Mobile Sheet Handle */}
       <div className={`sm:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
@@ -123,7 +123,7 @@ export function HutDetailDrawer({
       </div>
 
       {/* Header */}
-      <div className={`px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b ${theme.border} ${theme.panelBg} shrink-0`}>
+      <div className={`px-3.5 sm:px-5 pt-1.5 sm:pt-4 pb-2.5 sm:pb-3 border-b ${theme.border} ${theme.panelBg} shrink-0`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -281,23 +281,23 @@ export function HutDetailDrawer({
 
         {stop.highlights && (
           <div
-            className={`grid gap-2 ${
+            className={`grid gap-1.5 sm:gap-2 ${
               stop.highlights.length === 2
-                ? 'grid-cols-1 min-[400px]:grid-cols-2'
-                : 'grid-cols-1 min-[420px]:grid-cols-3'
+                ? 'grid-cols-2'
+                : 'grid-cols-1 min-[340px]:grid-cols-3'
             }`}
           >
             {stop.highlights.map((h) => (
               <div
                 key={h.label}
-                className={`rounded-xl ${theme.panelBg} border ${theme.border} px-3 py-2.5`}
+                className={`rounded-xl ${theme.panelBg} border ${theme.border} px-2.5 sm:px-3 py-2 sm:py-2.5`}
               >
                 <div
-                  className={`font-display text-sm sm:text-base font-bold ${theme.accentText} break-words tabular-nums`}
+                  className={`font-display text-xs sm:text-base font-bold ${theme.accentText} break-words tabular-nums`}
                 >
                   {h.value}
                 </div>
-                <div className={`text-[11px] ${theme.mutedInk} mt-0.5 leading-snug`}>{h.label}</div>
+                <div className={`text-[10px] sm:text-[11px] ${theme.mutedInk} mt-0.5 leading-snug`}>{h.label}</div>
               </div>
             ))}
           </div>
@@ -636,16 +636,16 @@ export function HutDetailDrawer({
 
       {/* Stop-to-Stop Tour Footer */}
       <div
-        className={`px-3 sm:px-4 py-2 border-t ${theme.border} ${theme.panelBg} flex items-center justify-between gap-2 shrink-0`}
+        className={`px-3 sm:px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:py-2 border-t ${theme.border} ${theme.panelBg} flex items-center justify-between gap-2 shrink-0`}
       >
         <button
           type="button"
           onClick={() => onWalkToStop(prevHut.id)}
           title={`Previous: ${prevHut.title} (Left Arrow)`}
-          className={`inline-flex items-center gap-1.5 px-2.5 min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+          className={`inline-flex items-center gap-1.5 px-2.5 min-h-[40px] sm:min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
           <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate max-w-[76px] sm:max-w-[105px]">{prevHut.shortLabel}</span>
+          <span className="truncate max-w-[80px] sm:max-w-[105px]">{prevHut.shortLabel}</span>
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -654,7 +654,7 @@ export function HutDetailDrawer({
             onClick={onToggleTour}
             title={isTourActive ? 'Pause guided tour' : 'Start auto-tour'}
             aria-label={isTourActive ? 'Pause guided tour' : 'Start guided tour'}
-            className={`w-7 h-7 rounded-md inline-flex items-center justify-center border ${theme.border} ${
+            className={`w-8 h-8 sm:w-7 sm:h-7 rounded-md inline-flex items-center justify-center border ${theme.border} ${
               isTourActive ? `${theme.accentBg} text-white` : `${theme.softBg} ${theme.ink} ${theme.softHover}`
             } transition-colors`}
           >
@@ -673,9 +673,9 @@ export function HutDetailDrawer({
           type="button"
           onClick={() => onWalkToStop(nextHut.id)}
           title={`Next: ${nextHut.title} (Right Arrow)`}
-          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softBg} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[40px] sm:min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softBg} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
-          <span className="truncate max-w-[88px] sm:max-w-[120px]">Next: {nextHut.shortLabel}</span>
+          <span className="truncate max-w-[92px] sm:max-w-[120px]">Next: {nextHut.shortLabel}</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>

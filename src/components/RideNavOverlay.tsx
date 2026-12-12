@@ -44,7 +44,7 @@ export function RideTopNavBanner({ telemetry }: RideTopNavBannerProps) {
   const { banner } = telemetry;
 
   return (
-    <div className="no-print pointer-events-none fixed top-[4.1rem] sm:top-[4.35rem] inset-x-3 z-20 flex justify-center">
+    <div className="no-print pointer-events-none fixed top-[calc(3.45rem+env(safe-area-inset-top))] sm:top-[4.35rem] inset-x-2 sm:inset-x-3 z-20 flex justify-center">
       <div className="pointer-events-auto flex items-center gap-2 w-full max-w-md bg-[#16191D] text-white border border-white/15 rounded-xl px-2.5 py-1 shadow-lg">
         <div className="w-6 h-6 rounded-lg bg-[#A3E635] inline-flex items-center justify-center shrink-0">
           <TurnIcon direction={banner.direction} />
@@ -275,7 +275,7 @@ export function RideTelemetryDock({
         </div>
 
         {/* Single Compact Controls Row: Pace + Actions */}
-        <div className="flex items-center justify-between gap-1.5">
+        <div className="flex items-center justify-between gap-1">
           <div
             role="group"
             aria-label="Ride pace"
@@ -289,7 +289,7 @@ export function RideTelemetryDock({
                   type="button"
                   onClick={() => onChangePace(opt.id)}
                   aria-pressed={selected}
-                  className={`px-2 min-h-[24px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  className={`px-1.5 sm:px-2 min-h-[28px] sm:min-h-[24px] rounded-md text-[10px] sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
                     selected
                       ? 'bg-neutral-900 text-white shadow-sm'
                       : 'text-neutral-600 hover:text-neutral-900'
@@ -301,20 +301,23 @@ export function RideTelemetryDock({
             })}
           </div>
 
-          <div className="flex items-center gap-1 ml-auto">
+          <div className="flex items-center gap-1 ml-auto shrink-0">
             <button
               type="button"
               onClick={onTogglePause}
-              className="inline-flex items-center justify-center gap-1 px-2 min-h-[26px] rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-900 text-[11px] font-semibold transition-colors whitespace-nowrap"
+              aria-label={telemetry.isPaused ? 'Resume ride' : 'Pause ride'}
+              className="inline-flex items-center justify-center gap-1 px-2 min-h-[28px] sm:min-h-[26px] rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-900 text-[11px] font-semibold transition-colors whitespace-nowrap"
             >
               {telemetry.isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-              <span>{telemetry.isPaused ? 'Resume' : 'Pause'}</span>
+              <span className="hidden min-[400px]:inline">
+                {telemetry.isPaused ? 'Resume' : 'Pause'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={onArriveNow}
-              className={`inline-flex items-center justify-center gap-1 px-2 min-h-[26px] rounded-lg ${theme.softBg} ${theme.accentText} ${theme.softHover} text-[11px] font-semibold transition-colors whitespace-nowrap`}
+              className={`inline-flex items-center justify-center gap-1 px-2 min-h-[28px] sm:min-h-[26px] rounded-lg ${theme.softBg} ${theme.accentText} ${theme.softHover} text-[11px] font-semibold transition-colors whitespace-nowrap`}
             >
               <SkipForward className="w-3 h-3" />
               <span>Open</span>
@@ -323,7 +326,7 @@ export function RideTelemetryDock({
             <button
               type="button"
               onClick={onEndRide}
-              className="inline-flex items-center justify-center gap-1 px-2 min-h-[26px] rounded-lg bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1 px-2 min-h-[28px] sm:min-h-[26px] rounded-lg bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
             >
               <Compass className="w-3 h-3" />
               <span>End</span>

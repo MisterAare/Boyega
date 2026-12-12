@@ -56,12 +56,16 @@ const DEFAULT_TARGET = new THREE.Vector3(0.4, 0.4, -1.0);
 function getResponsiveCamScale(w: number, h: number): number {
   const aspect = w / Math.max(1, h);
   if (w < 640) {
-    return aspect < 0.65 ? 1.52 : 1.32;
+    return aspect < 0.58 ? 1.82 : aspect < 0.78 ? 1.54 : 1.32;
   }
   if (w < 1024) {
     return aspect < 0.9 ? 1.24 : 1.12;
   }
   return 1.0;
+}
+
+function getOverviewFov(w: number, h: number): number {
+  return w < 640 && w < h ? 47 : 40;
 }
 
 interface RoadNode {
@@ -376,7 +380,9 @@ export function VillageScene({
     const riderFogColor = new THREE.Color(0xcbe6f5);
     const bgColor = overviewSkyColor.clone();
     scene.background = bgColor;
-    const sceneFog = new THREE.Fog(0x7ca936, 48, 125);
+    const initialScale = getResponsiveCamScale(width, height);
+    const initialFov = getOverviewFov(width, height);
+    const sceneFog = new THREE.Fog(0x7ca936, 48 * initialScale, 125 * initialScale);
     scene.fog = sceneFog;
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -384,8 +390,7 @@ export function VillageScene({
     scene.environment = envRT.texture;
     scene.environmentIntensity = 0.55;
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.25, 165);
-    const initialScale = getResponsiveCamScale(width, height);
+    const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.25, 175);
     camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(initialScale);
     scene.add(camera);
 
@@ -394,7 +399,7 @@ export function VillageScene({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 12.0;
-    controls.maxDistance = 68;
+    controls.maxDistance = 98;
     controls.minPolarAngle = 0.45;
     controls.maxPolarAngle = 1.08;
     controls.panSpeed = 0.9;
@@ -620,7 +625,7 @@ export function VillageScene({
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0], -20.0, 20.0),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 4.4, -19.5, 21.5),
+          THREE.MathUtils.clamp(p.position[1] + 3.8, -19.5, 21.5),
         );
       } else if (vw < 1024) {
         _camDesiredTarget.set(
@@ -724,8 +729,11 @@ export function VillageScene({
         wasInPov = false;
         world.rider.root.visible = true;
         controls.enabled = true;
-        if (Math.abs(camera.fov - 40) > 0.1) {
-          camera.fov = 40;
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        const overviewFov = getOverviewFov(w, h);
+        if (Math.abs(camera.fov - overviewFov) > 0.1) {
+          camera.fov = overviewFov;
           camera.updateProjectionMatrix();
         }
         const st = (currentTargetId && stopMap.get(currentTargetId)) || null;
@@ -735,8 +743,6 @@ export function VillageScene({
           _camDesiredTarget.copy(DEFAULT_TARGET);
           cameraAutoGlide = true;
         }
-        const w = container.clientWidth || window.innerWidth;
-        const h = container.clientHeight || window.innerHeight;
         const scale = getResponsiveCamScale(w, h);
         camera.position.copy(_camDesiredTarget).addScaledVector(DEFAULT_CAM_OFFSET, scale);
         controls.target.copy(_camDesiredTarget);
@@ -879,7 +885,7 @@ export function VillageScene({
         _camDesiredTarget.copy(DEFAULT_TARGET);
         controls.target.copy(DEFAULT_TARGET);
         camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(scale);
-        camera.fov = 40;
+        camera.fov = getOverviewFov(w, h);
         camera.updateProjectionMatrix();
         controls.enabled = true;
         world.rider.root.visible = true;
@@ -940,7 +946,8 @@ export function VillageScene({
     const onPointerUp = (e: PointerEvent) => {
       endPovDrag();
       const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      if (moved > 8) return;
+      const maxTapMove = e.pointerType === 'mouse' ? 8 : 16;
+      if (moved > maxTapMove) return;
       const hitId = getStopFromPointer(e.clientX, e.clientY);
       if (hitId) {
         callbacksRef.current.onSelectStop(hitId);
@@ -969,6 +976,9 @@ export function VillageScene({
       const w = Math.max(1, Math.floor(entry.contentRect.width));
       const h = Math.max(1, Math.floor(entry.contentRect.height));
       camera.aspect = w / h;
+      if (cameraModeRef.current === 'overview') {
+        camera.fov = getOverviewFov(w, h);
+      }
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     });
@@ -1010,10 +1020,13 @@ export function VillageScene({
           wasInPov = false;
           syncCameraMode('overview');
         }
+        const viewWNow = container.clientWidth || width;
+        const viewHNow = container.clientHeight || height;
+        const camScaleNow = getResponsiveCamScale(viewWNow, viewHNow);
         bgColor.lerp(overviewSkyColor, 1 - Math.exp(-5.5 * dt));
         sceneFog.color.lerp(overviewFogColor, 1 - Math.exp(-5.5 * dt));
-        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 48, 5.5, dt);
-        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 125, 5.5, dt);
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 48 * camScaleNow, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 125 * camScaleNow, 5.5, dt);
 
         controls.enabled = true;
         controls.target.x = THREE.MathUtils.clamp(controls.target.x, -21.0, 21.0);
@@ -1029,7 +1042,7 @@ export function VillageScene({
             cameraAutoGlide = false;
           }
         }
-        const targetOverviewFov = 40;
+        const targetOverviewFov = getOverviewFov(viewWNow, viewHNow);
         if (Math.abs(camera.fov - targetOverviewFov) > 0.08) {
           camera.fov = THREE.MathUtils.damp(camera.fov, targetOverviewFov, 7, dt);
           camera.updateProjectionMatrix();
@@ -1892,7 +1905,7 @@ export function VillageScene({
       const bottomSafeY = usePovCamera
         ? viewH - 96
         : drawerOpen && viewW < 640
-          ? viewH * 0.39
+          ? viewH * 0.36
           : viewH - (viewW < 640 ? 78 : 72);
       const desktopDrawerWidth = viewW >= 1024 ? 460 : viewW >= 768 ? 428 : 388;
 
@@ -1930,12 +1943,12 @@ export function VillageScene({
 
         const outOfView = usePovCamera
           ? rawSx < 44 || rawSx > viewW - 44 || rawSy < topSafeY || rawSy > bottomSafeY
-          : rawSx < 18 || rawSx > viewW - 18 || rawSy < topSafeY || rawSy > bottomSafeY;
+          : rawSx < 14 || rawSx > viewW - 14 || rawSy < topSafeY || rawSy > bottomSafeY;
 
         const hiddenBehindDrawer =
           drawerOpen &&
           (viewW < 640
-            ? rawSy > viewH * 0.39
+            ? rawSy > viewH * 0.36
             : rawSx > viewW - desktopDrawerWidth - 28 && rawSy > 64);
 
         if (outOfView || hiddenBehindDrawer) {
@@ -1945,7 +1958,8 @@ export function VillageScene({
 
         entry.visible = true;
         entry.dimmed = false;
-        entry.sx = THREE.MathUtils.clamp(rawSx, 50, viewW - 50);
+        const edgePad = viewW < 640 ? 60 : 50;
+        entry.sx = THREE.MathUtils.clamp(rawSx, edgePad, Math.max(edgePad + 1, viewW - edgePad));
         entry.sy = THREE.MathUtils.clamp(rawSy, topSafeY, Math.max(topSafeY + 10, bottomSafeY));
         entry.z = _proj.z;
         entry.priority = isFocus ? 2 : 1;
@@ -1953,8 +1967,8 @@ export function VillageScene({
 
       // Sort copy-free via index ranking: higher priority pins claim anchor spots first
       _placedPins.length = 0;
-      const minX = viewW < 640 ? 102 : 126;
-      const minY = viewW < 640 ? 34 : 38;
+      const minX = viewW < 640 ? 90 : 126;
+      const minY = viewW < 640 ? 28 : 38;
       const candidateOffsets = [0, minY, -minY, minY * 2, -minY * 2, minY * 3, -minY * 3];
 
       const overlapsPlaced = (cx: number, cy: number) => {
@@ -2097,7 +2111,7 @@ export function VillageScene({
               }}
               aria-label={`Travel to ${stop.title}`}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg pl-1 pr-2 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[11px] sm:text-xs font-medium shadow-md border transition-[color,background-color,border-color,box-shadow] hover:ring-2 hover:shadow-lg ${theme.ringFocus} whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg min-h-[26px] pl-1 pr-1.5 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[10px] sm:text-xs font-medium shadow-md border transition-[color,background-color,border-color,box-shadow] hover:ring-2 hover:shadow-lg ${theme.ringFocus} whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${
                 isActive || isRidingHere
                   ? `${theme.accentBg} text-white border-transparent shadow-lg`
                   : `${theme.panelBg} ${theme.ink} ${theme.border} ${theme.softHover}`

@@ -70,16 +70,19 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60"
+      className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60"
       role="dialog"
       aria-modal="true"
       aria-labelledby="contact-modal-title"
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-md max-h-[92dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-4 sm:p-6`}
+        className={`w-full max-w-md max-h-[90dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6`}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sm:hidden flex justify-center pb-2">
+          <span className="w-9 h-1 rounded-full bg-neutral-300" />
+        </div>
         <div className={`flex items-start justify-between gap-4 pb-3.5 border-b ${theme.border}`}>
           <div className="min-w-0">
             <p className={`text-xs ${theme.mutedInk} truncate`}>
@@ -96,7 +99,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close contact form"
-            className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
           >
             <X className="w-4 h-4" />
           </button>
