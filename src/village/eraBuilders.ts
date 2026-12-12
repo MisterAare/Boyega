@@ -975,3 +975,246 @@ export function buildEveningEnvironmentProps(
   return group;
 }
 
+export interface PovCockpitRig {
+  root: THREE.Group;
+  dayGroup: THREE.Group;
+  dayHeadPivot: THREE.Group;
+  dayHandsPivot: THREE.Group;
+  dayLeftEar: THREE.Group;
+  dayRightEar: THREE.Group;
+  afternoonGroup: THREE.Group;
+  afternoonWheelPivot: THREE.Group;
+  eveningGroup: THREE.Group;
+  eveningYokePivot: THREE.Group;
+  updateGauge: (
+    speedKmh: number,
+    distRemM: number,
+    dir: 'straight' | 'left' | 'right' | 'landmark' | 'arrive',
+    era: 'day' | 'afternoon' | 'evening',
+  ) => void;
+  dispose: () => void;
+}
+
+export function buildPovCockpits(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): PovCockpitRig {
+  const root = new THREE.Group();
+  root.visible = false;
+
+  const extraTextures: THREE.Texture[] = [];
+  const extraMaterials: THREE.Material[] = [];
+
+  // Shared procedural CanvasTexture for live digital speedometer / turn readout in 3D cockpit
+  const gaugeCanvas = document.createElement('canvas');
+  gaugeCanvas.width = 256;
+  gaugeCanvas.height = 96;
+  const gCtx = gaugeCanvas.getContext('2d')!;
+  const gaugeTex = new THREE.CanvasTexture(gaugeCanvas);
+  gaugeTex.colorSpace = THREE.SRGBColorSpace;
+  extraTextures.push(gaugeTex);
+
+  const gaugeMat = new THREE.MeshBasicMaterial({
+    map: gaugeTex,
+    transparent: false,
+  });
+  extraMaterials.push(gaugeMat);
+
+  const windshieldGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    transparent: true,
+    opacity: 0.12,
+    roughness: 0.08,
+    metalness: 0.1,
+    depthWrite: false,
+  });
+  extraMaterials.push(windshieldGlassMat);
+
+  const futureVisorGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffd7a3,
+    transparent: true,
+    opacity: 0.1,
+    roughness: 0.08,
+    metalness: 0.15,
+    depthWrite: false,
+  });
+  extraMaterials.push(futureVisorGlassMat);
+
+  let lastGaugeKey = '';
+  const updateGauge = (
+    speedKmh: number,
+    distRemM: number,
+    dir: 'straight' | 'left' | 'right' | 'landmark' | 'arrive',
+    era: 'day' | 'afternoon' | 'evening',
+  ) => {
+    const key = `${speedKmh}|${distRemM}|${dir}|${era}`;
+    if (key === lastGaugeKey) return;
+    lastGaugeKey = key;
+
+    const isFuture = era === 'evening';
+    gCtx.fillStyle = isFuture ? '#14171c' : '#0f172a';
+    gCtx.fillRect(0, 0, 256, 96);
+
+    // Subtle top border bar
+    gCtx.fillStyle = isFuture ? '#f59e0b' : '#a3e635';
+    gCtx.fillRect(0, 0, 256, 5);
+
+    // Speed readout on left
+    gCtx.fillStyle = '#ffffff';
+    gCtx.font = '700 42px monospace';
+    gCtx.textAlign = 'left';
+    gCtx.textBaseline = 'middle';
+    gCtx.fillText(String(speedKmh).padStart(2, '0'), 16, 46);
+
+    gCtx.fillStyle = '#94a3b8';
+    gCtx.font = '600 16px sans-serif';
+    gCtx.fillText('KM/H', 18, 76);
+
+    // Vertical divider
+    gCtx.fillStyle = 'rgba(255,255,255,0.16)';
+    gCtx.fillRect(102, 16, 2, 64);
+
+    // Direction arrow + remaining meters on right
+    const arrow =
+      dir === 'left'
+        ? '↰'
+        : dir === 'right'
+          ? '↱'
+          : dir === 'arrive'
+            ? '⚑'
+            : '↑';
+    gCtx.fillStyle = isFuture ? '#fbbf24' : '#a3e635';
+    gCtx.font = '700 32px sans-serif';
+    gCtx.fillText(arrow, 118, 42);
+
+    gCtx.fillStyle = '#f8fafc';
+    gCtx.font = '700 24px monospace';
+    gCtx.fillText(`${distRemM}m`, 156, 44);
+
+    gCtx.fillStyle = '#94a3b8';
+    gCtx.font = '500 13px sans-serif';
+    gCtx.fillText(dir === 'arrive' ? 'ARRIVING' : 'ON ROUTE', 118, 74);
+
+    gaugeTex.needsUpdate = true;
+  };
+  updateGauge(0, 0, 'straight', 'afternoon');
+
+  // 1. DAY VILLAGE: First-person horseback saddle, brass bridle, moving ears & reins
+  const dayGroup = new THREE.Group();
+  root.add(dayGroup);
+
+  const dayHeadPivot = new THREE.Group();
+  dayHeadPivot.position.set(0, -0.34, -0.96);
+  dayGroup.add(dayHeadPivot);
+
+  addPart(dayHeadPivot, trackGeo(new THREE.BoxGeometry(0.18, 0.34, 0.22), d), mats.horseCoat, [0, -0.05, 0.06], [0.35, 0, 0]);
+  addPart(dayHeadPivot, trackGeo(new THREE.BoxGeometry(0.065, 0.32, 0.09), d), mats.horseMane, [0, 0.04, 0.12], [0.35, 0, 0]);
+  addPart(dayHeadPivot, trackGeo(new THREE.BoxGeometry(0.18, 0.16, 0.28), d), mats.horseCoat, [0, 0.12, -0.09], [0.24, 0, 0]);
+
+  const dayLeftEar = new THREE.Group();
+  dayLeftEar.position.set(-0.065, 0.18, -0.04);
+  addPart(dayLeftEar, trackGeo(new THREE.ConeGeometry(0.032, 0.11, 6), d), mats.horseCoat, [0, 0.055, 0]);
+  dayHeadPivot.add(dayLeftEar);
+
+  const dayRightEar = new THREE.Group();
+  dayRightEar.position.set(0.065, 0.18, -0.04);
+  addPart(dayRightEar, trackGeo(new THREE.ConeGeometry(0.032, 0.11, 6), d), mats.horseCoat, [0, 0.055, 0]);
+  dayHeadPivot.add(dayRightEar);
+
+  // Leather bridle, cheek rings & twin reins toward hands
+  addPart(dayHeadPivot, trackGeo(new THREE.BoxGeometry(0.2, 0.025, 0.025), d), mats.horseSaddle, [0, 0.12, -0.11]);
+  addPart(dayHeadPivot, trackGeo(new THREE.TorusGeometry(0.02, 0.005, 6, 12), d), mats.brass, [-0.1, 0.1, -0.11], [0, Math.PI / 2, 0]);
+  addPart(dayHeadPivot, trackGeo(new THREE.TorusGeometry(0.02, 0.005, 6, 12), d), mats.brass, [0.1, 0.1, -0.11], [0, Math.PI / 2, 0]);
+  addPart(dayHeadPivot, trackGeo(new THREE.BoxGeometry(0.014, 0.014, 0.56), d), mats.horseSaddle, [-0.09, 0.04, 0.16], [0.18, -0.1, 0]);
+  addPart(dayHeadPivot, trackGeo(new THREE.BoxGeometry(0.014, 0.014, 0.56), d), mats.horseSaddle, [0.09, 0.04, 0.16], [0.18, 0.1, 0]);
+
+  const dayHandsPivot = new THREE.Group();
+  dayHandsPivot.position.set(0, -0.27, -0.52);
+  dayGroup.add(dayHandsPivot);
+  addPart(dayHandsPivot, trackGeo(new THREE.BoxGeometry(0.26, 0.06, 0.09), d), mats.horseSaddle, [0, -0.06, -0.12]);
+  addPart(dayHandsPivot, trackGeo(new THREE.BoxGeometry(0.065, 0.065, 0.24), d), mats.walkerJacket, [-0.15, -0.02, 0.08], [0.22, -0.18, 0]);
+  addPart(dayHandsPivot, trackGeo(new THREE.BoxGeometry(0.065, 0.065, 0.24), d), mats.walkerJacket, [0.15, -0.02, 0.08], [0.22, 0.18, 0]);
+  addPart(dayHandsPivot, trackGeo(new THREE.SphereGeometry(0.036, 8, 8), d), mats.skin, [-0.12, 0.01, -0.04]);
+  addPart(dayHandsPivot, trackGeo(new THREE.SphereGeometry(0.036, 8, 8), d), mats.skin, [0.12, 0.01, -0.04]);
+
+  // 2. MODERN CITY: First-person Valenport convertible car dashboard, live speed gauge, hood & windshield glass
+  const afternoonGroup = new THREE.Group();
+  root.add(afternoonGroup);
+
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(1.12, 0.08, 0.54), d), mats.carPaint, [0, -0.41, -1.16], [0.08, 0, 0]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(1.06, 0.16, 0.28), d), mats.modernCharcoal, [0, -0.34, -0.78]);
+  // Live digital dash screen mounted cleanly in center instrument binnacle
+  addPart(afternoonGroup, trackGeo(new THREE.PlaneGeometry(0.24, 0.09), d), gaugeMat, [0, -0.245, -0.665], [-0.28, 0, 0]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.26, 0.105, 0.02), d), mats.modernCharcoal, [0, -0.245, -0.68], [-0.28, 0, 0]);
+  // Angled side A-pillars + subtle tinted windshield & side mirrors
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.038, 0.58, 0.045), d), mats.modernCharcoal, [-0.52, -0.02, -0.76], [0.42, 0, -0.14]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.038, 0.58, 0.045), d), mats.modernCharcoal, [0.52, -0.02, -0.76], [0.42, 0, 0.14]);
+  addPart(afternoonGroup, trackGeo(new THREE.PlaneGeometry(1.04, 0.5), d), windshieldGlassMat, [0, -0.02, -0.78], [0.42, 0, 0]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.09, 0.055, 0.04), d), mats.carPaint, [-0.57, -0.22, -0.74]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.09, 0.055, 0.04), d), mats.carPaint, [0.57, -0.22, -0.74]);
+
+  const afternoonWheelPivot = new THREE.Group();
+  afternoonWheelPivot.position.set(0, -0.25, -0.54);
+  afternoonWheelPivot.rotation.x = -0.34;
+  afternoonGroup.add(afternoonWheelPivot);
+
+  addPart(
+    afternoonWheelPivot,
+    trackGeo(new THREE.TorusGeometry(0.12, 0.017, 10, 28), d),
+    mats.modernCharcoal,
+    [0, 0, 0],
+  );
+  addPart(afternoonWheelPivot, trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.024, 12), d), mats.modernSteel, [0, 0, 0], [Math.PI / 2, 0, 0]);
+  addPart(afternoonWheelPivot, trackGeo(new THREE.BoxGeometry(0.21, 0.02, 0.014), d), mats.modernSteel, [0, 0, 0]);
+  addPart(afternoonWheelPivot, trackGeo(new THREE.BoxGeometry(0.022, 0.105, 0.014), d), mats.modernSteel, [0, -0.052, 0]);
+  addPart(afternoonWheelPivot, trackGeo(new THREE.SphereGeometry(0.031, 8, 8), d), mats.skin, [-0.11, 0.04, 0.015]);
+  addPart(afternoonWheelPivot, trackGeo(new THREE.SphereGeometry(0.031, 8, 8), d), mats.skin, [0.11, 0.04, 0.015]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.06, 0.06, 0.24), d), mats.walkerJacket, [-0.16, -0.29, -0.43], [0.22, -0.18, 0]);
+  addPart(afternoonGroup, trackGeo(new THREE.BoxGeometry(0.06, 0.06, 0.24), d), mats.walkerJacket, [0.16, -0.29, -0.43], [0.22, 0.18, 0]);
+
+  // 3. FUTURE TOWN: First-person Tokyo aerocraft titanium flight yoke, live holo speed screen & amber canopy
+  const eveningGroup = new THREE.Group();
+  root.add(eveningGroup);
+
+  addPart(eveningGroup, trackGeo(new THREE.ConeGeometry(0.18, 0.56, 4), d), mats.aerocraftHull, [0, -0.4, -1.16], [-Math.PI / 2, Math.PI / 4, 0]);
+  addPart(eveningGroup, trackGeo(new THREE.BoxGeometry(0.92, 0.12, 0.26), d), mats.brutalistSlate, [0, -0.34, -0.78]);
+  addPart(eveningGroup, trackGeo(new THREE.BoxGeometry(0.46, 0.014, 0.025), d), mats.amberLedStrip, [0, -0.275, -0.68]);
+  // Live holographic flight telemetry display on console
+  addPart(eveningGroup, trackGeo(new THREE.PlaneGeometry(0.24, 0.09), d), gaugeMat, [0, -0.235, -0.66], [-0.32, 0, 0]);
+  addPart(eveningGroup, trackGeo(new THREE.BoxGeometry(0.03, 0.55, 0.04), d), mats.brutalistSlate, [-0.54, -0.02, -0.78], [0.46, 0, -0.18]);
+  addPart(eveningGroup, trackGeo(new THREE.BoxGeometry(0.03, 0.55, 0.04), d), mats.brutalistSlate, [0.54, -0.02, -0.78], [0.46, 0, 0.18]);
+  addPart(eveningGroup, trackGeo(new THREE.PlaneGeometry(1.06, 0.52), d), futureVisorGlassMat, [0, -0.02, -0.8], [0.46, 0, 0]);
+
+  const eveningYokePivot = new THREE.Group();
+  eveningYokePivot.position.set(0, -0.25, -0.54);
+  eveningGroup.add(eveningYokePivot);
+
+  addPart(eveningYokePivot, trackGeo(new THREE.BoxGeometry(0.32, 0.028, 0.03), d), mats.aerocraftHull, [0, -0.01, 0]);
+  addPart(eveningYokePivot, trackGeo(new THREE.BoxGeometry(0.12, 0.014, 0.034), d), mats.amberLedStrip, [0, 0.008, 0]);
+  addPart(eveningYokePivot, trackGeo(new THREE.CylinderGeometry(0.02, 0.022, 0.13, 10), d), mats.brutalistSlate, [-0.155, 0.03, 0.01]);
+  addPart(eveningYokePivot, trackGeo(new THREE.CylinderGeometry(0.02, 0.022, 0.13, 10), d), mats.brutalistSlate, [0.155, 0.03, 0.01]);
+  addPart(eveningYokePivot, trackGeo(new THREE.SphereGeometry(0.032, 8, 8), d), mats.skin, [-0.155, 0.045, 0.025]);
+  addPart(eveningYokePivot, trackGeo(new THREE.SphereGeometry(0.032, 8, 8), d), mats.skin, [0.155, 0.045, 0.025]);
+  addPart(eveningGroup, trackGeo(new THREE.BoxGeometry(0.06, 0.06, 0.24), d), mats.walkerJacket, [-0.18, -0.29, -0.43], [0.22, -0.1, 0]);
+  addPart(eveningGroup, trackGeo(new THREE.BoxGeometry(0.06, 0.06, 0.24), d), mats.walkerJacket, [0.18, -0.29, -0.43], [0.22, 0.1, 0]);
+
+  return {
+    root,
+    dayGroup,
+    dayHeadPivot,
+    dayHandsPivot,
+    dayLeftEar,
+    dayRightEar,
+    afternoonGroup,
+    afternoonWheelPivot,
+    eveningGroup,
+    eveningYokePivot,
+    updateGauge,
+    dispose: () => {
+      for (const t of extraTextures) t.dispose();
+      for (const m of extraMaterials) m.dispose();
+    },
+  };
+}
+
+

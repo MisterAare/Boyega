@@ -13,23 +13,10 @@ import {
   buildBirdMesh,
   buildCowMesh,
   buildDuckMesh,
-  buildEveningBridge,
-  buildEveningByArchitecture,
-  buildEveningCar,
-  buildEveningEnvironmentProps,
-  buildEveningLamp,
-  buildEveningStable,
-  buildModernBridge,
-  buildModernByArchitecture,
-  buildModernCar,
-  buildModernEnvironmentProps,
-  buildModernLamp,
-  buildModernStable,
-  EveningCarRig,
-  ModernCarRig,
 } from './eraBuilders';
 import { VillageMaterials } from './materials';
 import { buildRiverPorts, BuiltRiverPorts } from './portBuilders';
+import { AnimatedTownNpc, buildTownDistricts, ExclusionZone } from './townDistricts';
 
 export { ERA_CAMPS };
 export const STABLE_CAMP = ERA_CAMPS.day;
@@ -108,8 +95,6 @@ export interface BuiltVillage {
   interactiveMeshes: THREE.Object3D[];
   eraContainers: Record<TownEra, THREE.Object3D[]>;
   rider: HorseRiderRig;
-  modernCar: ModernCarRig;
-  eveningCar: EveningCarRig;
   manOnFoot: ManOnFootRig;
   stableAnchor: THREE.Group;
   campGroup: THREE.Group;
@@ -120,10 +105,11 @@ export interface BuiltVillage {
   birds: SoaringBird[];
   streamCurve: THREE.CatmullRomCurve3;
   ports: BuiltRiverPorts;
+  townNpcs: AnimatedTownNpc[];
+  districtExclusions: ExclusionZone[];
   windmillBlades: THREE.Group[];
   waterwheels: THREE.Group[];
   selectionRing: THREE.Mesh;
-  eveningLights: THREE.PointLight[];
   disposables: THREE.BufferGeometry[];
 }
 
@@ -875,18 +861,6 @@ function buildStableAndCampfire(
   stableAnchor.add(stable);
   eraContainers.day.push(stable);
 
-  const modernStable = buildModernStable(mats, d);
-  modernStable.visible = false;
-  setShadow(modernStable, useShadows, useShadows);
-  stableAnchor.add(modernStable);
-  eraContainers.afternoon.push(modernStable);
-
-  const eveningStable = buildEveningStable(mats, d);
-  eveningStable.visible = false;
-  setShadow(eveningStable, useShadows, useShadows);
-  stableAnchor.add(eveningStable);
-  eraContainers.evening.push(eveningStable);
-
   scene.add(stableAnchor);
 
   // 2. Campfire Ring + Tripod + Hanging Cooking Pot
@@ -1153,20 +1127,6 @@ function buildStreamAndBridge(
   scene.add(bridge);
   eraContainers.day.push(bridge);
 
-  // Afternoon Modern Concrete & Steel Bridge
-  const modBridge = buildModernBridge(mats, d);
-  modBridge.visible = false;
-  setShadow(modBridge, useShadows, useShadows);
-  scene.add(modBridge);
-  eraContainers.afternoon.push(modBridge);
-
-  // Evening Classic Stone & Wrought-Iron Bridge with Globe Lamps
-  const eveningBridge = buildEveningBridge(mats, d);
-  eveningBridge.visible = false;
-  setShadow(eveningBridge, useShadows, useShadows);
-  scene.add(eveningBridge);
-  eraContainers.evening.push(eveningBridge);
-
   return curve;
 }
 
@@ -1287,180 +1247,6 @@ function buildPaths(
 
   scene.add(dayRoadGroup);
   eraContainers.day.push(dayRoadGroup);
-
-  // 2. AFTERNOON VALENPORT CITY SUNLIT BOULEVARDS, SIDEWALK CURBS, ZEBRA CROSSWALKS & GREEN POLES
-  const modernStreets = ERA_ROAD_EDGES.afternoon;
-  const modernRoadGroup = new THREE.Group();
-  modernRoadGroup.visible = false;
-  const dashGeo = trackGeo(new THREE.PlaneGeometry(0.09, 0.62), d);
-  const zebraBarGeo = trackGeo(new THREE.PlaneGeometry(0.14, 0.56), d);
-
-  for (const [ax, az, bx, bz] of modernStreets) {
-    const len = Math.hypot(bx - ax, bz - az);
-    const angle = Math.atan2(bx - ax, bz - az);
-    const nx = len > 0.001 ? -(bz - az) / len : 0;
-    const nz = len > 0.001 ? (bx - ax) / len : 0;
-
-    const stripGeo = trackGeo(new THREE.PlaneGeometry(1.46, len), d);
-    const strip = new THREE.Mesh(stripGeo, mats.modernAsphalt);
-    strip.position.set((ax + bx) * 0.5, 0.014, (az + bz) * 0.5);
-    strip.rotation.order = 'YXZ';
-    strip.rotation.y = angle;
-    strip.rotation.x = -Math.PI / 2;
-    strip.receiveShadow = useShadows;
-    modernRoadGroup.add(strip);
-
-    // Light-grey concrete sidewalk curbs along each boulevard edge
-    for (const side of [-0.79, 0.79]) {
-      const curbGeo = trackGeo(new THREE.PlaneGeometry(0.14, len), d);
-      const curb = new THREE.Mesh(curbGeo, mats.modernConcrete);
-      curb.position.set((ax + bx) * 0.5 + nx * side, 0.017, (az + bz) * 0.5 + nz * side);
-      curb.rotation.order = 'YXZ';
-      curb.rotation.y = angle;
-      curb.rotation.x = -Math.PI / 2;
-      curb.receiveShadow = useShadows;
-      modernRoadGroup.add(curb);
-    }
-
-    // Center lane dashes (alternating warm yellow / crisp white lines)
-    const dashCount = Math.max(2, Math.floor(len / 1.8));
-    for (let i = 1; i < dashCount; i++) {
-      const t = i / dashCount;
-      const dash = new THREE.Mesh(dashGeo, i % 3 === 0 ? mats.roadYellow : mats.sailCanvas);
-      dash.position.set(ax + (bx - ax) * t, 0.018, az + (bz - az) * t);
-      dash.rotation.order = 'YXZ';
-      dash.rotation.y = angle;
-      dash.rotation.x = -Math.PI / 2;
-      modernRoadGroup.add(dash);
-    }
-
-    // Zebra pedestrian crosswalk stripes on primary boulevards
-    if (len > 4.6) {
-      for (const tCross of [0.16, 0.84]) {
-        const cx = ax + (bx - ax) * tCross;
-        const cz = az + (bz - az) * tCross;
-        for (const offset of [-0.46, -0.23, 0, 0.23, 0.46]) {
-          const bar = new THREE.Mesh(zebraBarGeo, mats.sailCanvas);
-          bar.position.set(cx + nx * offset, 0.019, cz + nz * offset);
-          bar.rotation.order = 'YXZ';
-          bar.rotation.y = angle;
-          bar.rotation.x = -Math.PI / 2;
-          modernRoadGroup.add(bar);
-        }
-      }
-    }
-  }
-  const modPlaza = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2.52, 26), d), mats.modernAsphalt);
-  modPlaza.position.set(0, 0.015, 0);
-  modPlaza.rotation.x = -Math.PI / 2;
-  modPlaza.receiveShadow = useShadows;
-  modernRoadGroup.add(modPlaza);
-
-  const modPlazaCurb = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.5, 2.74, 26), d), mats.modernConcrete);
-  modPlazaCurb.position.set(0, 0.018, 0);
-  modPlazaCurb.rotation.x = -Math.PI / 2;
-  modPlazaCurb.receiveShadow = useShadows;
-  modernRoadGroup.add(modPlazaCurb);
-
-  const modernLampCoords: [number, number][] = [
-    [-2.0, -2.0],
-    [2.0, 2.0],
-    [1.0, -9.2],
-    [-4.8, -9.2],
-    [12.8, -7.6],
-    [11.4, 3.6],
-    [-7.6, 2.8],
-    [6.6, 5.8],
-    [-3.4, 10.6],
-  ];
-  for (const [lx, lz] of modernLampCoords) {
-    const modLamp = buildModernLamp(mats, d);
-    modLamp.position.set(lx, 0, lz);
-    setShadow(modLamp, useShadows, false);
-    modernRoadGroup.add(modLamp);
-  }
-  scene.add(modernRoadGroup);
-  eraContainers.afternoon.push(modernRoadGroup);
-
-  // 3. FUTURISTIC TOKYO BRUTALIST-ZEN DECKS & AMBER EDGE STRIPS
-  const eveningStreets = ERA_ROAD_EDGES.evening;
-  const eveningRoadGroup = new THREE.Group();
-  eveningRoadGroup.visible = false;
-
-  for (const [ax, az, bx, bz] of eveningStreets) {
-    const len = Math.hypot(bx - ax, bz - az);
-    const angle = Math.atan2(bx - ax, bz - az);
-    const nx = len > 0.001 ? -(bz - az) / len : 0;
-    const nz = len > 0.001 ? (bx - ax) / len : 0;
-
-    const stripGeo = trackGeo(new THREE.PlaneGeometry(1.36, len), d);
-    const strip = new THREE.Mesh(stripGeo, mats.brutalistSlate);
-    strip.position.set((ax + bx) * 0.5, 0.015, (az + bz) * 0.5);
-    strip.rotation.order = 'YXZ';
-    strip.rotation.y = angle;
-    strip.rotation.x = -Math.PI / 2;
-    strip.receiveShadow = useShadows;
-    eveningRoadGroup.add(strip);
-
-    for (const side of [-0.66, 0.66]) {
-      const ledGeo = trackGeo(new THREE.PlaneGeometry(0.055, len), d);
-      const led = new THREE.Mesh(ledGeo, mats.amberLedStrip);
-      led.position.set((ax + bx) * 0.5 + nx * side, 0.02, (az + bz) * 0.5 + nz * side);
-      led.rotation.order = 'YXZ';
-      led.rotation.y = angle;
-      led.rotation.x = -Math.PI / 2;
-      eveningRoadGroup.add(led);
-    }
-
-    const jointCount = Math.max(2, Math.floor(len / 2.6));
-    for (let i = 1; i < jointCount; i++) {
-      const t = i / jointCount;
-      const jointGeo = trackGeo(new THREE.PlaneGeometry(1.16, 0.045), d);
-      const joint = new THREE.Mesh(jointGeo, mats.amberLedStrip);
-      joint.position.set(ax + (bx - ax) * t, 0.019, az + (bz - az) * t);
-      joint.rotation.order = 'YXZ';
-      joint.rotation.y = angle;
-      joint.rotation.x = -Math.PI / 2;
-      eveningRoadGroup.add(joint);
-    }
-  }
-
-  const eveningPlaza = new THREE.Mesh(
-    trackGeo(new THREE.CircleGeometry(2.55, 28), d),
-    mats.brutalistSlate,
-  );
-  eveningPlaza.position.set(0, 0.016, 0);
-  eveningPlaza.rotation.x = -Math.PI / 2;
-  eveningPlaza.receiveShadow = useShadows;
-  eveningRoadGroup.add(eveningPlaza);
-
-  const eveningPlazaCurb = new THREE.Mesh(
-    trackGeo(new THREE.RingGeometry(2.5, 2.58, 28), d),
-    mats.amberLedStrip,
-  );
-  eveningPlazaCurb.position.set(0, 0.021, 0);
-  eveningPlazaCurb.rotation.x = -Math.PI / 2;
-  eveningRoadGroup.add(eveningPlazaCurb);
-
-  const eveningLampCoords: [number, number][] = [
-    [-2.2, -1.8],
-    [2.2, 1.8],
-    [4.4, -3.5],
-    [-6.0, -10.8],
-    [-11.8, -5.0],
-    [12.4, -9.5],
-    [12.4, 2.0],
-    [-8.2, 5.4],
-    [4.8, 5.2],
-  ];
-  for (const [lx, lz] of eveningLampCoords) {
-    const eveningLamp = buildEveningLamp(mats, d);
-    eveningLamp.position.set(lx, 0, lz);
-    setShadow(eveningLamp, useShadows, false);
-    eveningRoadGroup.add(eveningLamp);
-  }
-  scene.add(eveningRoadGroup);
-  eraContainers.evening.push(eveningRoadGroup);
 
   return dayStreets;
 }
@@ -1741,6 +1527,7 @@ function isClearOfVillage(
   pathSegments: [number, number, number, number][],
   hutPad = 3.2,
   pathPadSq = 1.65,
+  extraExclusions: ExclusionZone[] = [],
 ): boolean {
   if (Math.hypot(x, z) < 3.4) return false;
   if (x > -29 && x < 29 && Math.abs(z - getStreamZ(x)) < 2.05) return false;
@@ -1754,6 +1541,11 @@ function isClearOfVillage(
     if (dHut < pad) return false;
     const dDoor = Math.hypot(x - stop.doorPosition[0], z - stop.doorPosition[1]);
     if (dDoor < 1.85) return false;
+  }
+
+  for (let i = 0; i < extraExclusions.length; i++) {
+    const ez = extraExclusions[i];
+    if (Math.hypot(x - ez.x, z - ez.z) < Math.max(ez.radius, hutPad * 0.85)) return false;
   }
 
   for (const [ax, az, bx, bz] of pathSegments) {
@@ -1770,6 +1562,7 @@ function buildForestAndProps(
   pathSegments: [number, number, number, number][],
   useShadows: boolean,
   eraContainers: Record<TownEra, THREE.Object3D[]>,
+  extraExclusions: ExclusionZone[] = [],
 ) {
   let seed = 77319;
   const rand = () => {
@@ -1794,19 +1587,19 @@ function buildForestAndProps(
   const rocks: ScatterTransform[] = [];
   const grassTufts: ScatterTransform[] = [];
 
-  // 1. Town park groves between spaced-out districts + lush perimeter forest
+  // 1. Decorative town park oaks inside + lush perimeter pine/oak forest framing the valley
   for (let i = 0; i < 720; i++) {
     const angle = rand() * Math.PI * 2;
-    const r = 6.2 + Math.pow(rand(), 0.78) * 32.0;
+    const r = 9.0 + Math.pow(rand(), 0.72) * 30.0;
     const x = Math.cos(angle) * r * 1.12;
     const z = Math.sin(angle) * r * 0.96;
 
-    if (!isClearOfVillage(x, z, pathSegments, 3.25, 1.85)) continue;
+    if (!isClearOfVillage(x, z, pathSegments, 3.2, 2.0, extraExclusions)) continue;
 
     let tooClose = false;
     for (const arr of [interiorPines, outerPines, interiorOaks, outerOaks]) {
       for (let j = 0; j < arr.length; j++) {
-        if (Math.hypot(x - arr[j].x, z - arr[j].z) < 2.2) {
+        if (Math.hypot(x - arr[j].x, z - arr[j].z) < 2.35) {
           tooClose = true;
           break;
         }
@@ -1815,35 +1608,23 @@ function buildForestAndProps(
     }
     if (tooClose) continue;
 
+    const isOuter = Math.hypot(x, z) > 22.8;
     const item: ScatterTransform = {
       x,
       y: getTerrainHeight(x, z),
       z,
-      scale: 0.82 + rand() * 0.68,
+      scale: isOuter ? 0.88 + rand() * 0.68 : 0.7 + rand() * 0.35,
       rot: rand() * Math.PI * 2,
       shade: rand(),
     };
 
-    const isOuter = Math.hypot(x, z) > 22.0;
     if (isOuter) {
-      let blocksTown = false;
-      for (const s of VILLAGE_STOPS) {
-        const modPos = getStopPlacement(s, 'afternoon').position;
-        const evePos = getStopPlacement(s, 'evening').position;
-        if (
-          Math.hypot(x - modPos[0], z - modPos[1]) < 4.2 ||
-          Math.hypot(x - evePos[0], z - evePos[1]) < 4.2
-        ) {
-          blocksTown = true;
-          break;
-        }
-      }
-      if (blocksTown) continue;
-    }
-    if (rand() < 0.58) {
-      (isOuter ? outerPines : interiorPines).push(item);
+      if (rand() < 0.62) outerPines.push(item);
+      else outerOaks.push(item);
+    } else if (rand() < 0.22 && Math.hypot(x, z) > 15.5) {
+      interiorPines.push(item);
     } else {
-      (isOuter ? outerOaks : interiorOaks).push(item);
+      interiorOaks.push(item);
     }
   }
 
@@ -1851,7 +1632,7 @@ function buildForestAndProps(
   for (let i = 0; i < 320; i++) {
     const x = (rand() - 0.5) * 44;
     const z = (rand() - 0.5) * 38;
-    if (!isClearOfVillage(x, z, pathSegments, 2.45, 1.05)) continue;
+    if (!isClearOfVillage(x, z, pathSegments, 2.45, 1.05, extraExclusions)) continue;
     const target = rand() < 0.74 ? bushes : rocks;
     target.push({
       x,
@@ -1869,7 +1650,7 @@ function buildForestAndProps(
     const r = 1.9 + Math.pow(rand(), 0.8) * 32.0;
     const x = Math.cos(angle) * r * 1.1;
     const z = Math.sin(angle) * r * 0.94;
-    if (!isClearOfVillage(x, z, pathSegments, 2.0, 0.68)) continue;
+    if (!isClearOfVillage(x, z, pathSegments, 2.0, 0.68, extraExclusions)) continue;
     if (grassTufts.length >= 3400) break;
     grassTufts.push({
       x,
@@ -1911,7 +1692,7 @@ function buildForestAndProps(
     }
   };
   buildPineGroup(interiorPines, ['day']);
-  buildPineGroup(outerPines, ['day', 'afternoon', 'evening']);
+  buildPineGroup(outerPines, ['day']);
 
   const oakTrunkGeo = trackGeo(buildRealisticOakTrunkGeo(), d);
   const oakCrownGeo = trackGeo(buildRealisticOakCanopyGeo(), d);
@@ -1948,7 +1729,7 @@ function buildForestAndProps(
     }
   };
   buildOakGroup(interiorOaks, ['day']);
-  buildOakGroup(outerOaks, ['day', 'afternoon', 'evening']);
+  buildOakGroup(outerOaks, ['day']);
 
   // Build 3D Swaying Grass Tufts across the Day meadow
   if (grassTufts.length > 0) {
@@ -2038,23 +1819,9 @@ function buildForestAndProps(
     rockInst.castShadow = useShadows;
     rockInst.receiveShadow = useShadows;
     rockInst.computeBoundingSphere();
-    scene.add(rockInst);
+  scene.add(rockInst);
     eraContainers.day.push(rockInst);
   }
-
-  // Afternoon Modern City Planters, Park Trees & Sculpted Hedges
-  const modernEnv = buildModernEnvironmentProps(mats, d);
-  modernEnv.visible = false;
-  setShadow(modernEnv, useShadows, useShadows);
-  scene.add(modernEnv);
-  eraContainers.afternoon.push(modernEnv);
-
-  // Evening Brick Planters, Park Cypress Trees, Hedges & Garden Bollards
-  const eveningEnv = buildEveningEnvironmentProps(mats, d);
-  eveningEnv.visible = false;
-  setShadow(eveningEnv, useShadows, useShadows);
-  scene.add(eveningEnv);
-  eraContainers.evening.push(eveningEnv);
 }
 
 // ---------- MASTER BUILDER ----------
@@ -2083,13 +1850,13 @@ export function buildVillageWorld(
 
   const eraContainers: Record<TownEra, THREE.Object3D[]> = {
     day: [],
-    afternoon: [],
-    evening: [],
   };
 
-  const pathSegments = buildPaths(scene, mats, disposables, useShadows, eraContainers);
+  const basePaths = buildPaths(scene, mats, disposables, useShadows, eraContainers);
   const streamCurve = buildStreamAndBridge(scene, mats, disposables, useShadows, eraContainers);
   const ports = buildRiverPorts(scene, streamCurve, mats, disposables, useShadows, eraContainers);
+  const districts = buildTownDistricts(scene, mats, disposables, useShadows, eraContainers);
+  const pathSegments = [...basePaths, ...districts.extraRoadSegments];
   const { campfire, stableAnchor, campGroup, benchGroup } = buildStableAndCampfire(
     scene,
     mats,
@@ -2097,7 +1864,15 @@ export function buildVillageWorld(
     useShadows,
     eraContainers,
   );
-  buildForestAndProps(scene, mats, disposables, pathSegments, useShadows, eraContainers);
+  buildForestAndProps(
+    scene,
+    mats,
+    disposables,
+    pathSegments,
+    useShadows,
+    eraContainers,
+    districts.exclusionZones,
+  );
 
   const hutGroups = new Map<string, THREE.Group>();
   const interactiveMeshes: THREE.Object3D[] = [];
@@ -2110,31 +1885,12 @@ export function buildVillageWorld(
     stopRoot.position.set(initPlacement.position[0], 0, initPlacement.position[1]);
     stopRoot.rotation.y = initPlacement.rotationY;
 
-    // 1. Day / Rustic Village structure
     const dayBuilt = buildHutByArchitecture(stop.architecture, mats, disposables);
     setShadow(dayBuilt.group, useShadows, useShadows);
     stopRoot.add(dayBuilt.group);
     eraContainers.day.push(dayBuilt.group);
     if (dayBuilt.windmillBlades) windmillBlades.push(dayBuilt.windmillBlades);
     if (dayBuilt.waterwheel) waterwheels.push(dayBuilt.waterwheel);
-
-    // 2. Afternoon / Modern Town structure
-    const modBuilt = buildModernByArchitecture(stop.architecture, mats, disposables);
-    modBuilt.group.visible = false;
-    setShadow(modBuilt.group, useShadows, useShadows);
-    stopRoot.add(modBuilt.group);
-    eraContainers.afternoon.push(modBuilt.group);
-    if (modBuilt.windmillBlades) windmillBlades.push(modBuilt.windmillBlades);
-    if (modBuilt.waterwheel) waterwheels.push(modBuilt.waterwheel);
-
-    // 3. Evening / Lantern-Lit Warm Brick & Limestone Town structure
-    const eveningBuilt = buildEveningByArchitecture(stop.architecture, mats, disposables);
-    eveningBuilt.group.visible = false;
-    setShadow(eveningBuilt.group, useShadows, useShadows);
-    stopRoot.add(eveningBuilt.group);
-    eraContainers.evening.push(eveningBuilt.group);
-    if (eveningBuilt.windmillBlades) windmillBlades.push(eveningBuilt.windmillBlades);
-    if (eveningBuilt.waterwheel) waterwheels.push(eveningBuilt.waterwheel);
 
     tagStop(stopRoot, stop.id);
     scene.add(stopRoot);
@@ -2156,21 +1912,7 @@ export function buildVillageWorld(
   selectionRing.visible = false;
   scene.add(selectionRing);
 
-  // Subtle champagne-amber architectural lights toggled active during Future Town
-  const eveningLights: THREE.PointLight[] = [];
-  if (useShadows) {
-    const plazaGlow = new THREE.PointLight(0xffba5c, 0, 18, 1.6);
-    plazaGlow.position.set(0, 3.4, 0);
-    scene.add(plazaGlow);
-    eveningLights.push(plazaGlow);
-
-    const castleGlow = new THREE.PointLight(0xffba5c, 0, 18, 1.5);
-    castleGlow.position.set(-13.8, 3.8, -14.8);
-    scene.add(castleGlow);
-    eveningLights.push(castleGlow);
-  }
-
-  // Soft ground contact shadow disc shared by vehicles & horse
+  // Soft ground contact shadow disc for horse
   const contactShadowMat = new THREE.MeshBasicMaterial({
     color: 0x0f170b,
     transparent: true,
@@ -2179,9 +1921,8 @@ export function buildVillageWorld(
   });
   mats.materials.push(contactShadowMat);
   const horseShadowGeo = trackGeo(new THREE.CircleGeometry(0.66, 20), disposables);
-  const carShadowGeo = trackGeo(new THREE.PlaneGeometry(1.18, 2.08), disposables);
 
-  // Day: Horse & mounted rider
+  // Horse & mounted rider
   const rider = buildHorseRider(mats, disposables);
   rider.root.position.set(ERA_CAMPS.day.stallPos[0], 0, ERA_CAMPS.day.stallPos[1]);
   rider.root.rotation.y = ERA_CAMPS.day.stallYaw;
@@ -2192,32 +1933,6 @@ export function buildVillageWorld(
   horseShadow.position.set(0, 0.025, 0);
   rider.root.add(horseShadow);
   scene.add(rider.root);
-
-  // Afternoon: Sleek Convertible Modern Car
-  const modernCar = buildModernCar(mats, disposables);
-  modernCar.root.position.set(ERA_CAMPS.afternoon.stallPos[0], 0, ERA_CAMPS.afternoon.stallPos[1]);
-  modernCar.root.rotation.y = ERA_CAMPS.afternoon.stallYaw;
-  modernCar.driver.visible = false;
-  modernCar.root.visible = false;
-  setShadow(modernCar.root, useShadows, false);
-  const modCarShadow = new THREE.Mesh(carShadowGeo, contactShadowMat);
-  modCarShadow.rotation.x = -Math.PI / 2;
-  modCarShadow.position.set(0, 0.025, 0);
-  modernCar.root.add(modCarShadow);
-  scene.add(modernCar.root);
-
-  // Evening: Classic Navy Convertible Sedan
-  const eveningCar = buildEveningCar(mats, disposables);
-  eveningCar.root.position.set(ERA_CAMPS.evening.stallPos[0], 0, ERA_CAMPS.evening.stallPos[1]);
-  eveningCar.root.rotation.y = ERA_CAMPS.evening.stallYaw;
-  eveningCar.driver.visible = false;
-  eveningCar.root.visible = false;
-  setShadow(eveningCar.root, useShadows, false);
-  const eveCarShadow = new THREE.Mesh(carShadowGeo, contactShadowMat);
-  eveCarShadow.rotation.x = -Math.PI / 2;
-  eveCarShadow.position.set(0, 0.025, 0);
-  eveningCar.root.add(eveCarShadow);
-  scene.add(eveningCar.root);
 
   // Dismounted man initially seated on log beside campfire cooking
   const manOnFoot = buildManOnFoot(mats, disposables);
@@ -2232,15 +1947,15 @@ export function buildVillageWorld(
   // Roaming town animals (grazing sheep & spotted dairy cows in parks + woodland deer)
   const animals: RoamingAnimal[] = [];
   const sheepPastures: [number, number][] = [
-    [-8.4, -4.8],
-    [-6.6, -3.2],
-    [4.4, -5.2],
-    [11.4, -6.2],
+    [-8.4, -5.8],
+    [-6.6, -5.2],
+    [1.8, -5.8],
+    [11.4, -6.8],
     [1.2, 4.6],
-    [-4.8, 4.4],
-    [-3.8, -13.2],
-    [5.8, -14.2],
-    [-10.2, 12.6],
+    [-7.2, 3.2],
+    [-3.8, -14.2],
+    [5.8, -13.2],
+    [-11.8, 13.6],
     [11.6, 7.2],
   ];
   sheepPastures.forEach(([sx, sz], idx) => {
@@ -2265,10 +1980,10 @@ export function buildVillageWorld(
 
   // Spotted dairy cows grazing on open town commons & riverside meadows (Day Village only)
   const cowPastures: [number, number][] = [
-    [-1.4, -4.4],
-    [5.6, 3.8],
-    [-13.8, -4.6],
-    [13.4, 1.4],
+    [-1.4, -4.8],
+    [5.6, 6.2],
+    [-14.2, -7.2],
+    [13.4, 0.2],
     [-6.8, -14.8],
   ];
   cowPastures.forEach(([cx, cz], idx) => {
@@ -2292,13 +2007,13 @@ export function buildVillageWorld(
   });
 
   const deerHomes: [number, number, boolean][] = [
-    [-17.2, -13.4, true],
-    [15.8, -11.4, false],
-    [18.6, 1.4, true],
+    [-18.2, -13.4, true],
+    [20.6, -10.8, false],
+    [20.4, 1.4, true],
     [-18.0, 14.2, false],
-    [-15.6, 4.8, true],
+    [-19.2, 6.2, true],
     [8.4, -17.6, false],
-    [17.6, -15.2, true],
+    [17.6, -16.2, true],
   ];
   deerHomes.forEach(([dx, dz, antlers], idx) => {
     const deer = buildDeerMesh(mats, disposables, antlers);
@@ -2395,8 +2110,6 @@ export function buildVillageWorld(
     interactiveMeshes,
     eraContainers,
     rider,
-    modernCar,
-    eveningCar,
     manOnFoot,
     stableAnchor,
     campGroup,
@@ -2407,10 +2120,11 @@ export function buildVillageWorld(
     birds,
     streamCurve,
     ports,
+    townNpcs: districts.npcs,
+    districtExclusions: districts.exclusionZones,
     windmillBlades,
     waterwheels,
     selectionRing,
-    eveningLights,
     disposables,
   };
 }

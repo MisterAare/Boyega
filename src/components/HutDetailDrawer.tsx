@@ -16,6 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { OUTER_HUTS, PROFILE, VILLAGE_STOPS, VillageStop } from '../data/villageData';
+import {
+  CameraPerspective,
+  formatRideClock,
+  RideSummaryRecord,
+} from '../utils/rideNavigation';
 import { EraTheme } from '../utils/townTheme';
 
 const EXPERIENCE_STOPS_ORDER = ['bi-experience', 'data-analyst', 'market-intel'] as const;
@@ -26,6 +31,11 @@ interface HutDetailDrawerProps {
   isExperienceOverview: boolean;
   isTourActive: boolean;
   visitedIds: Set<string>;
+  cameraMode: CameraPerspective;
+  rideSummary: RideSummaryRecord | null;
+  onToggleCameraMode: () => void;
+  onRateRide: (rating: 'Smooth' | 'Okay' | 'Bumpy') => void;
+  onDismissRideSummary: () => void;
   onToggleTour: () => void;
   onSetExperienceOverview: (val: boolean) => void;
   onClose: () => void;
@@ -40,6 +50,11 @@ export function HutDetailDrawer({
   isExperienceOverview,
   isTourActive,
   visitedIds,
+  cameraMode,
+  rideSummary,
+  onToggleCameraMode,
+  onRateRide: _onRateRide,
+  onDismissRideSummary,
   onToggleTour,
   onSetExperienceOverview,
   onClose,
@@ -98,7 +113,7 @@ export function HutDetailDrawer({
   return (
     <aside
       aria-label={`${showCombinedExperience ? 'All Experience' : stop.title} details`}
-      className={`no-print fixed z-30 left-2.5 right-2.5 bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-h-[58dvh] sm:left-auto sm:top-[4.65rem] sm:right-4 sm:bottom-4 sm:w-[364px] md:w-[400px] lg:w-[432px] sm:max-h-none flex flex-col ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl overflow-hidden`}
+      className={`no-print fixed z-30 left-2.5 right-2.5 bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-h-[60dvh] sm:left-auto sm:top-[4.55rem] sm:right-4 sm:bottom-4 sm:w-[372px] md:w-[412px] lg:w-[444px] sm:max-h-none flex flex-col ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl overflow-hidden`}
     >
       {/* Mobile Sheet Handle */}
       <div className={`sm:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
@@ -149,10 +164,10 @@ export function HutDetailDrawer({
         {/* Auto-Tour slim status strip when active */}
         {isTourActive && (
           <div
-            className={`mt-2.5 px-2.5 py-1.5 rounded-lg ${theme.softBg} border ${theme.border} flex items-center justify-between gap-2 text-[11px]`}
+            className={`mt-2 px-2.5 py-1 rounded-lg ${theme.softBg} border ${theme.border} flex items-center justify-between gap-2 text-[11px]`}
           >
             <span className={`font-medium ${theme.ink} truncate`}>
-              Guided tour active · Auto-advancing stops
+              Guided tour active
             </span>
             <button
               type="button"
@@ -223,6 +238,41 @@ export function HutDetailDrawer({
 
       {/* Scrollable Body */}
       <div className="drawer-scroll flex-1 overflow-y-auto px-4 sm:px-5 py-3.5 sm:py-4 space-y-3.5 sm:space-y-4">
+        {rideSummary && rideSummary.stopId === stop.id && (
+          <div
+            className={`rounded-lg ${theme.panelBg} border ${theme.border} px-2.5 py-1.5 flex items-center justify-between gap-2`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-4 h-4 rounded-full bg-[#A3E635] text-[#111518] inline-flex items-center justify-center shrink-0">
+                <Check className="w-2.5 h-2.5 stroke-[3]" />
+              </span>
+              <span className={`text-[11px] font-medium ${theme.ink} truncate`}>
+                Arrived{' '}
+                <span className={`font-mono tabular-nums ${theme.mutedInk}`}>
+                  · {formatRideClock(rideSummary.durationSec)}
+                </span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onToggleCameraMode}
+                className={`font-medium text-[11px] ${theme.accentText} hover:underline whitespace-nowrap`}
+              >
+                {cameraMode === 'pov' ? 'Overview' : 'Rider View'}
+              </button>
+              <button
+                type="button"
+                onClick={onDismissRideSummary}
+                aria-label="Dismiss arrival notice"
+                className={`${theme.mutedInk} hover:${theme.ink} p-0.5 rounded`}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {stop.summaryText && (
           <p className={`text-xs sm:text-sm leading-relaxed ${theme.ink}`}>{stop.summaryText}</p>
         )}
@@ -528,10 +578,8 @@ export function HutDetailDrawer({
             {showCombinedExperience
               ? '3 Tracks'
               : currentIdx >= 0
-                ? `${currentIdx + 1}/${OUTER_HUTS.length}`
-                : 'Hub'}
-            {' · '}
-            {visitedIds.size}/{VILLAGE_STOPS.length}
+                ? `${currentIdx + 1} / ${OUTER_HUTS.length}`
+                : `${visitedIds.size} / ${VILLAGE_STOPS.length}`}
           </span>
         </div>
 

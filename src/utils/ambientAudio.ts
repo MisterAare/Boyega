@@ -71,10 +71,9 @@ class ProceduralTownAudio {
     return false;
   }
 
-  public tuneForEra(era: TownEra) {
+  public tuneForEra(_era: TownEra) {
     if (!this.ctx || !this.filterNode) return;
-    const freq = era === 'day' ? 360 : era === 'afternoon' ? 270 : 210;
-    this.filterNode.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.4);
+    this.filterNode.frequency.setTargetAtTime(360, this.ctx.currentTime, 0.4);
   }
 
   public playArrivalChime() {
@@ -96,6 +95,24 @@ class ProceduralTownAudio {
       osc.start(now + i * 0.08);
       osc.stop(now + i * 0.08 + 0.45);
     });
+  }
+
+  public playLaunchChime() {
+    if (!this.isEnabled || !this.ctx || !this.masterGain) return;
+    if (this.ctx.state === 'suspended') return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(392, now);
+    osc.frequency.exponentialRampToValueAtTime(587.33, now + 0.14);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.26);
   }
 
   public dispose() {

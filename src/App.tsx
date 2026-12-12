@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Building2,
   Check,
   ChevronDown,
   ChevronUp,
-  Clock,
   Compass,
+  Eye,
   FileText,
   MapPin,
   Minus,
@@ -13,32 +12,28 @@ import {
   Pause,
   Play,
   Plus,
-  Sparkles,
-  Sun,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { ContactModal } from './components/ContactModal';
 import { HutDetailDrawer } from './components/HutDetailDrawer';
 import { ResumeModal } from './components/ResumeModal';
+import { RideTelemetryDock, RideTopNavBanner } from './components/RideNavOverlay';
 import { SceneControlsHandle, VillageScene } from './components/VillageScene';
-import {
-  OUTER_HUTS,
-  PROFILE,
-  resolveTownEra,
-  TownEra,
-  TownModePreference,
-  VILLAGE_STOPS,
-} from './data/villageData';
+import { OUTER_HUTS, PROFILE, TownEra, VILLAGE_STOPS } from './data/villageData';
 import { townAudio } from './utils/ambientAudio';
+import {
+  CameraPerspective,
+  RidePace,
+  RideSummaryRecord,
+  RideTelemetrySnapshot,
+} from './utils/rideNavigation';
 import { ERA_THEMES } from './utils/townTheme';
 
 const EXPERIENCE_IDS = new Set(['data-analyst', 'bi-experience', 'market-intel']);
 const TOUR_ORDER = [...OUTER_HUTS.map((h) => h.id), 'contact'];
 
 export function App() {
-  const [modePref, setModePref] = useState<TownModePreference>('auto');
-  const [autoEra, setAutoEra] = useState<TownEra>(() => resolveTownEra('auto'));
   const [activeStopId, setActiveStopId] = useState<string | null>(null);
   const [walkingTargetId, setWalkingTargetId] = useState<string | null>(null);
   const [experienceOverview, setExperienceOverview] = useState(false);
@@ -50,18 +45,14 @@ export function App() {
   const [isTourActive, setIsTourActive] = useState(false);
   const [isHudCollapsed, setIsHudCollapsed] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
+  const [cameraMode, setCameraMode] = useState<CameraPerspective>('overview');
+  const [ridePace, setRidePace] = useState<RidePace>('normal');
+  const [isRidePaused, setIsRidePaused] = useState(false);
+  const [rideTelemetry, setRideTelemetry] = useState<RideTelemetrySnapshot | null>(null);
+  const [rideSummary, setRideSummary] = useState<RideSummaryRecord | null>(null);
 
-  const activeEra: TownEra = modePref === 'auto' ? autoEra : modePref;
-  const theme = ERA_THEMES[activeEra];
-
-  useEffect(() => {
-    if (modePref !== 'auto') return;
-    setAutoEra(resolveTownEra('auto'));
-    const timer = window.setInterval(() => {
-      setAutoEra(resolveTownEra('auto'));
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [modePref]);
+  const activeEra: TownEra = 'day';
+  const theme = ERA_THEMES.day;
 
   useEffect(() => {
     if (audioEnabled) {
@@ -102,17 +93,26 @@ export function App() {
     sceneControlsRef.current = handle;
   }, []);
 
-  const travelToStop = useCallback((stopId: string, preserveTour = false) => {
-    setHasInteracted(true);
-    setIsMenuOpen(false);
-    if (!preserveTour) {
-      setIsTourActive(false);
-    }
-    setExperienceOverview(false);
-    setActiveStopId(null);
-    setWalkingTargetId(stopId);
-    sceneControlsRef.current?.walkTo(stopId);
-  }, []);
+  const travelToStop = useCallback(
+    (stopId: string, preserveTour = false, nextMode?: CameraPerspective) => {
+      setHasInteracted(true);
+      setIsMenuOpen(false);
+      if (!preserveTour) {
+        setIsTourActive(false);
+      }
+      setIsRidePaused(false);
+      setRideSummary(null);
+      setExperienceOverview(false);
+      setActiveStopId(null);
+      setWalkingTargetId(stopId);
+      const effectiveMode = nextMode ?? cameraMode;
+      if (effectiveMode === 'pov') {
+        townAudio.playLaunchChime();
+      }
+      sceneControlsRef.current?.walkTo(stopId);
+    },
+    [cameraMode],
+  );
 
   const handleSelectStop = useCallback(
     (stopId: string) => {
@@ -125,17 +125,22 @@ export function App() {
     setHasInteracted(true);
     setIsMenuOpen(false);
     setIsTourActive(false);
+    setIsRidePaused(false);
     setExperienceOverview(true);
     if (activeStopId && EXPERIENCE_IDS.has(activeStopId)) {
       return;
     }
     setActiveStopId(null);
     setWalkingTargetId('bi-experience');
+    if (cameraMode === 'pov') {
+      townAudio.playLaunchChime();
+    }
     sceneControlsRef.current?.walkTo('bi-experience');
-  }, [activeStopId]);
+  }, [activeStopId, cameraMode]);
 
   const handleArriveStop = useCallback((stopId: string) => {
     setWalkingTargetId(null);
+    setIsRidePaused(false);
     setActiveStopId(stopId);
     setVisitedIds((prev) => {
       if (prev.has(stopId)) return prev;
@@ -150,9 +155,27 @@ export function App() {
     setIsTourActive(false);
     setActiveStopId(null);
     setWalkingTargetId(null);
+    setIsRidePaused(false);
+    setRideTelemetry(null);
+    setRideSummary(null);
+    setCameraMode('overview');
     setExperienceOverview(false);
     sceneControlsRef.current?.resetView();
   }, []);
+
+  const handleSwitchCameraMode = useCallback(
+    (nextMode: CameraPerspective) => {
+      setHasInteracted(true);
+      setCameraMode(nextMode);
+      if (nextMode === 'pov' && !walkingTargetId && !activeStopId) {
+        const nextStopId = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
+        travelToStop(nextStopId, false, 'pov');
+      } else if (nextMode === 'pov' && walkingTargetId) {
+        townAudio.playLaunchChime();
+      }
+    },
+    [walkingTargetId, activeStopId, visitedIds, travelToStop],
+  );
 
   const handleToggleTour = useCallback(() => {
     setHasInteracted(true);
@@ -180,18 +203,16 @@ export function App() {
     return () => window.clearTimeout(dwellTimer);
   }, [isTourActive, walkingTargetId, activeStopId, isContactOpen, isResumeOpen, travelToStop]);
 
-  // Global keyboard shortcuts (1-3 era switch, 0 auto, H hide HUD, Space tour)
+  // Global keyboard shortcuts (V Rider View toggle, H hide HUD, Space tour)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isContactOpen || isResumeOpen) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      if (e.key === '0') setModePref('auto');
-      else if (e.key === '1') setModePref('day');
-      else if (e.key === '2') setModePref('afternoon');
-      else if (e.key === '3') setModePref('evening');
-      else if (e.key.toLowerCase() === 'h') setIsHudCollapsed((v) => !v);
+      if (e.key.toLowerCase() === 'v') {
+        handleSwitchCameraMode(cameraMode === 'overview' ? 'pov' : 'overview');
+      } else if (e.key.toLowerCase() === 'h') setIsHudCollapsed((v) => !v);
       else if (e.code === 'Space') {
         e.preventDefault();
         handleToggleTour();
@@ -199,7 +220,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isContactOpen, isResumeOpen, handleToggleTour]);
+  }, [isContactOpen, isResumeOpen, handleToggleTour, handleSwitchCameraMode, cameraMode]);
 
   const handleToggleAudio = () => {
     const next = !audioEnabled;
@@ -220,10 +241,20 @@ export function App() {
         activeStopId={activeStopId}
         walkingTargetId={walkingTargetId}
         visitedIds={visitedIds}
+        cameraMode={cameraMode}
+        ridePace={ridePace}
+        isRidePaused={isRidePaused}
         onSelectStop={handleSelectStop}
         onArriveStop={handleArriveStop}
         onControlsReady={handleControlsReady}
+        onTelemetryUpdate={setRideTelemetry}
+        onRideCompleted={setRideSummary}
       />
+
+      {/* Turn-by-Turn Navigation Banner while actively riding */}
+      {rideTelemetry && rideTelemetry.isRiding && (
+        <RideTopNavBanner telemetry={rideTelemetry} />
+      )}
 
       {/* Single-Row Top Navigation Header */}
       <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-4 pt-[max(0.65rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
@@ -454,125 +485,131 @@ export function App() {
         </div>
       </header>
 
-      {/* Travel Status Notification & Unified Collapsible Bottom Control Dock */}
-      <div
-        className={`no-print pointer-events-none fixed z-20 bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-2.5 sm:inset-x-4 flex flex-col items-center gap-2 transition-all ${
-          activeStop
-            ? 'hidden sm:flex sm:pr-[376px] md:pr-[412px] lg:pr-[444px]'
-            : 'flex'
-        }`}
-      >
-        {/* Riding / Driving Toast OR Gentle First-Time Prompt */}
-        {walkingStop ? (
-          <div
-            className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-3.5 pr-1.5 py-1.5 shadow-xl flex items-center gap-2.5 text-xs sm:text-sm max-w-[92vw]`}
-          >
-            <span className="inline-flex items-center gap-2 min-w-0">
-              <Navigation className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {theme.transportVerb} to {walkingStop.title}...
+      {/* Live Ride Telemetry Sheet when riding in Rider View */}
+      {cameraMode === 'pov' && rideTelemetry && rideTelemetry.isRiding && !activeStop ? (
+        <RideTelemetryDock
+          telemetry={rideTelemetry}
+          era={activeEra}
+          theme={theme}
+          ridePace={ridePace}
+          onChangePace={setRidePace}
+          onTogglePause={() => setIsRidePaused((p) => !p)}
+          onArriveNow={() => handleArriveStop(rideTelemetry.stopId ?? walkingTargetId ?? 'summary')}
+          onSwitchToOverview={() => handleSwitchCameraMode('overview')}
+          onEndRide={handleResetView}
+        />
+      ) : (
+        /* Travel Status Notification & Unified Collapsible Bottom Control Dock */
+        <div
+          className={`no-print pointer-events-none fixed z-20 bottom-[max(0.65rem,env(safe-area-inset-bottom))] inset-x-2.5 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-all ${
+            activeStop
+              ? 'hidden sm:flex sm:pr-[384px] md:pr-[424px] lg:pr-[456px]'
+              : 'flex'
+          }`}
+        >
+          {/* Riding Toast OR Gentle First-Time Prompt */}
+          {walkingStop ? (
+            <div
+              className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-3 pr-1.5 py-1 shadow-lg flex items-center gap-1.5 text-xs max-w-[94vw]`}
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <Navigation className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate font-medium">
+                  {theme.transportVerb} to {walkingStop.shortLabel}…
+                </span>
               </span>
-            </span>
+              <button
+                type="button"
+                onClick={() => handleSwitchCameraMode('pov')}
+                className="px-2 min-h-[26px] rounded-lg bg-[#A3E635] text-[#111518] hover:bg-[#BEF264] text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                Rider View
+              </button>
+              <button
+                type="button"
+                onClick={() => handleArriveStop(walkingStop.id)}
+                className="px-2 min-h-[26px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                Open
+              </button>
+            </div>
+          ) : (
+            !hasInteracted &&
+            !activeStop &&
+            !isHudCollapsed && (
+              <div
+                className={`pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.mutedInk} rounded-lg px-3 py-1 shadow-sm text-[11px] font-medium text-center`}
+              >
+                <span className="sm:hidden">Tap any building · Drag to pan</span>
+                <span className="hidden sm:inline whitespace-nowrap">
+                  Click any stop to explore · Switch to Rider View to ride town streets
+                </span>
+              </div>
+            )
+          )}
+
+          {/* Collapsible Unified Control Dock */}
+          {isHudCollapsed ? (
             <button
               type="button"
-              onClick={() => handleArriveStop(walkingStop.id)}
-              className="px-2.5 min-h-[28px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              onClick={() => setIsHudCollapsed(false)}
+              aria-expanded={false}
+              title="Show town controls (H)"
+              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 min-h-[30px] rounded-xl border ${theme.border} ${theme.panelBg} ${theme.ink} ${theme.softHover} text-[11px] font-medium shadow-md transition-colors`}
             >
-              Open Now
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span>Controls</span>
             </button>
-          </div>
-        ) : (
-          !hasInteracted &&
-          !activeStop &&
-          !isHudCollapsed && (
+          ) : (
             <div
-              className={`pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.ink} rounded-xl px-3.5 py-1.5 shadow-md text-[11px] sm:text-xs font-medium text-center`}
+              className={`pointer-events-auto flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-xl max-w-[94vw]`}
             >
-              <span className="sm:hidden">Tap any building to explore · Drag to pan</span>
-              <span className="hidden sm:inline whitespace-nowrap">
-                Click any stop to explore · Drag to pan · Scroll to zoom · Space for tour
-              </span>
-            </div>
-          )
-        )}
-
-        {/* Collapsible Unified Control Dock */}
-        <div className="pointer-events-auto flex flex-col items-center max-w-full">
-          <button
-            type="button"
-            onClick={() => setIsHudCollapsed((v) => !v)}
-            aria-expanded={!isHudCollapsed}
-            title={isHudCollapsed ? 'Show town controls (H)' : 'Hide town controls (H)'}
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t-lg border border-b-0 ${theme.border} ${theme.panelBg} ${theme.mutedInk} hover:${theme.ink} text-[10px] font-medium shadow-sm transition-colors ${
-              isHudCollapsed ? 'rounded-b-lg border-b shadow-md py-1' : ''
-            }`}
-          >
-            {isHudCollapsed ? (
-              <>
-                <ChevronUp className="w-3 h-3" />
-                <span>Controls</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown className="w-3 h-3" />
-                <span>Hide</span>
-              </>
-            )}
-          </button>
-
-          {!isHudCollapsed && (
-            <div
-              className={`flex flex-wrap sm:flex-nowrap items-center justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-2xl p-1 sm:p-1.5 shadow-xl max-w-[94vw]`}
-            >
-              {/* Era Mode Switcher */}
+              {/* Camera Perspective Switcher (Overview vs Rider View) */}
               <div
                 role="group"
-                aria-label="Town atmosphere mode"
-                className={`inline-flex items-center gap-0.5 rounded-xl ${theme.softBg} p-0.5`}
+                aria-label="Camera perspective"
+                className={`inline-flex items-center gap-0.5 rounded-lg ${theme.softBg} p-0.5`}
               >
-                {(
-                  [
-                    { id: 'auto', label: 'Auto', Icon: Clock },
-                    { id: 'day', label: 'Day', Icon: Sun },
-                    { id: 'afternoon', label: 'Modern', Icon: Building2 },
-                    { id: 'evening', label: 'Future', Icon: Sparkles },
-                  ] as const
-                ).map(({ id, label, Icon }) => {
-                  const isSelected = modePref === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setModePref(id)}
-                      aria-pressed={isSelected}
-                      title={
-                        id === 'auto'
-                          ? `Follow local time (${theme.label})`
-                          : `Switch to ${label} view`
-                      }
-                      className={`inline-flex items-center gap-1 px-2 sm:px-2.5 min-h-[30px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                        isSelected
-                          ? `${theme.accentBg} text-white shadow-sm`
-                          : `${theme.ink} ${theme.softHover}`
-                      }`}
-                    >
-                      <Icon className="w-3 h-3 shrink-0" />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCameraMode('overview')}
+                  aria-pressed={cameraMode === 'overview'}
+                  title="Bird's-eye town overview (V)"
+                  className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                    cameraMode === 'overview'
+                      ? `${theme.accentBg} text-white shadow-sm`
+                      : `${theme.ink} ${theme.softHover}`
+                  }`}
+                >
+                  <Eye className="w-3 h-3 shrink-0" />
+                  <span>Overview</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchCameraMode('pov')}
+                  aria-pressed={cameraMode === 'pov'}
+                  title="Over-the-shoulder horseback rider view (V)"
+                  className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                    cameraMode === 'pov'
+                      ? 'bg-[#65A30D] text-white shadow-sm'
+                      : `${theme.ink} ${theme.softHover}`
+                  }`}
+                >
+                  <Navigation className="w-3 h-3 shrink-0" />
+                  <span>Rider View</span>
+                </button>
               </div>
 
-              <span className={`hidden sm:block w-px h-5 ${theme.border} border-l`} />
+              <span className={`hidden sm:block w-px h-4 ${theme.border} border-l`} />
 
-              {/* Guided Tour + Camera + Audio Controls */}
+              {/* Guided Tour + Camera + Audio + Collapse Controls */}
               <div className="inline-flex items-center gap-1">
                 <button
                   type="button"
                   onClick={handleToggleTour}
                   aria-pressed={isTourActive}
                   title={isTourActive ? 'Pause guided tour (Space)' : 'Start guided tour (Space)'}
-                  className={`inline-flex items-center gap-1.5 px-2.5 min-h-[30px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`inline-flex items-center gap-1 px-2 min-h-[28px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     isTourActive
                       ? `${theme.accentBg} text-white`
                       : `${theme.softBg} ${theme.ink} ${theme.softHover}`
@@ -591,7 +628,7 @@ export function App() {
                   onClick={() => sceneControlsRef.current?.zoomIn()}
                   aria-label="Zoom in"
                   title="Zoom in"
-                  className={`w-[30px] h-[30px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -601,7 +638,7 @@ export function App() {
                   onClick={() => sceneControlsRef.current?.zoomOut()}
                   aria-label="Zoom out"
                   title="Zoom out"
-                  className={`w-[30px] h-[30px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -611,7 +648,7 @@ export function App() {
                   onClick={handleResetView}
                   aria-label="Reset camera view"
                   title="Reset camera overview"
-                  className={`w-[30px] h-[30px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Compass className="w-3.5 h-3.5" />
                 </button>
@@ -622,7 +659,7 @@ export function App() {
                   aria-pressed={audioEnabled}
                   aria-label={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
                   title={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
-                  className={`w-[30px] h-[30px] rounded-lg inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`w-[28px] h-[28px] rounded-lg inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     audioEnabled
                       ? `${theme.accentBg} text-white`
                       : `${theme.softBg} ${theme.mutedInk} ${theme.softHover}`
@@ -634,11 +671,21 @@ export function App() {
                     <VolumeX className="w-3.5 h-3.5" />
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsHudCollapsed(true)}
+                  aria-label="Hide town controls"
+                  title="Hide controls (H)"
+                  className={`w-[28px] h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.mutedInk} hover:${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           )}
         </div>
-      </div>
+      )}
 
       {/* Slide-Over Detail Drawer upon Arrival */}
       <HutDetailDrawer
@@ -647,11 +694,21 @@ export function App() {
         isExperienceOverview={experienceOverview}
         isTourActive={isTourActive}
         visitedIds={visitedIds}
+        cameraMode={cameraMode}
+        rideSummary={rideSummary}
+        onToggleCameraMode={() =>
+          handleSwitchCameraMode(cameraMode === 'overview' ? 'pov' : 'overview')
+        }
+        onRateRide={(rating) =>
+          setRideSummary((prev) => (prev ? { ...prev, rating } : prev))
+        }
+        onDismissRideSummary={() => setRideSummary(null)}
         onToggleTour={handleToggleTour}
         onSetExperienceOverview={setExperienceOverview}
         onClose={() => {
           setIsTourActive(false);
           setActiveStopId(null);
+          setRideSummary(null);
           setExperienceOverview(false);
           sceneControlsRef.current?.returnToStable();
         }}

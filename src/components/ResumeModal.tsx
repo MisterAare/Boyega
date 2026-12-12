@@ -286,52 +286,54 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
       >
         {/* Top Action Toolbar (hidden when printing) */}
         <div
-          className={`no-print px-4 sm:px-6 py-3 border-b ${theme.border} ${theme.panelBg} flex flex-wrap items-center justify-between gap-2.5 shrink-0`}
+          className={`no-print px-3.5 sm:px-6 py-2.5 border-b ${theme.border} ${theme.panelBg} flex items-center justify-between gap-2 shrink-0`}
         >
           <div className="flex items-center gap-2 min-w-0">
             <span
-              className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold text-white ${theme.accentBg}`}
+              className={`px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold text-white ${theme.accentBg} shrink-0`}
             >
               CV
             </span>
             <span className={`font-display text-sm sm:text-base font-semibold ${theme.ink} truncate`}>
-              Curriculum Vitae
+              <span className="sm:hidden">Resume</span>
+              <span className="hidden sm:inline">Curriculum Vitae</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleCopyResume}
-              className={`inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[32px] sm:min-h-[34px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               {copiedCv ? <Check className={`w-3.5 h-3.5 ${theme.accentText}`} /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedCv ? 'Copied CV' : 'Copy Text'}</span>
+              <span className="hidden sm:inline">{copiedCv ? 'Copied CV' : 'Copy Text'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => window.print()}
-              className={`inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[32px] sm:min-h-[34px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print</span>
+              <span className="hidden sm:inline">Print</span>
             </button>
 
             <a
               href={RESUME_PDF_URL}
               download={RESUME_PDF_FILENAME}
-              className={`inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 min-h-[32px] sm:min-h-[34px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download PDF</span>
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">Download PDF</span>
             </a>
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close resume view"
-              className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -340,12 +342,12 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
 
         {/* Filter & Search Sub-Bar (hidden when printing) */}
         <div
-          className={`no-print px-4 sm:px-6 py-2.5 border-b ${theme.border} ${theme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0`}
+          className={`no-print px-3.5 sm:px-6 py-2 border-b ${theme.border} ${theme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0`}
         >
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
+          <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
-                { id: 'all', label: 'All Experience' },
+                { id: 'all', label: 'All Roles' },
                 { id: 'bi-experience', label: 'BI Analytics' },
                 { id: 'market-intel', label: 'Market Intel' },
                 { id: 'data-analyst', label: 'Data Analyst' },
@@ -357,7 +359,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                   key={tab.id}
                   type="button"
                   onClick={() => setTrackFilter(tab.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                     active ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
                   }`}
                 >
@@ -367,7 +369,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             })}
           </div>
 
-          <div className="relative w-full sm:w-56 shrink-0">
+          <div className="relative w-full sm:w-52 shrink-0">
             <Search className={`w-3.5 h-3.5 ${theme.mutedInk} absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none`} />
             <input
               type="search"
@@ -375,7 +377,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter roles, SQL, Prophet..."
               aria-label="Filter experience entries"
-              className={`w-full pl-8 pr-3 py-1.5 text-xs ${theme.panelBg} border ${theme.border} rounded-lg ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
+              className={`w-full pl-8 pr-3 py-1 text-xs ${theme.panelBg} border ${theme.border} rounded-lg ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
             />
           </div>
         </div>
@@ -416,13 +418,13 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
 
           {/* Key Highlights Strip */}
           {summaryStop?.highlights && (
-            <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {summaryStop.highlights.map((h) => (
-                <div key={h.label} className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-3.5 py-2.5">
-                  <div className={`font-display text-base sm:text-lg font-bold ${theme.accentText} tabular-nums`}>
+                <div key={h.label} className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-3 py-2">
+                  <div className={`font-display text-sm sm:text-base font-bold ${theme.accentText} tabular-nums`}>
                     {h.value}
                   </div>
-                  <div className="text-[11px] text-neutral-600 mt-0.5">{h.label}</div>
+                  <div className="text-[11px] text-neutral-600">{h.label}</div>
                 </div>
               ))}
             </section>
@@ -469,9 +471,9 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                           onClose();
                           onJumpToStop(exp.stopId);
                         }}
-                        className={`no-print text-[11px] font-medium ${theme.accentText} hover:underline shrink-0 text-left sm:text-right`}
+                        className="no-print text-[11px] font-medium text-neutral-500 hover:text-neutral-900 hover:underline shrink-0 text-left sm:text-right"
                       >
-                        Visit {exp.stopLabel} in 3D Town →
+                        View in town →
                       </button>
                     </div>
 

@@ -16,6 +16,16 @@ import {
 import { BuiltVillage, buildVillageWorld, getTerrainHeight } from '../village/builders';
 import { createVillageMaterials, VillageMaterials } from '../village/materials';
 import { ERA_THEMES } from '../utils/townTheme';
+import {
+  buildRoutePlan,
+  CameraPerspective,
+  computeRideTelemetry,
+  getRidePaceConfig,
+  RidePace,
+  RideSummaryRecord,
+  RideTelemetrySnapshot,
+  RoutePlan,
+} from '../utils/rideNavigation';
 
 export interface SceneControlsHandle {
   zoomIn: () => void;
@@ -30,9 +40,14 @@ interface VillageSceneProps {
   activeStopId: string | null;
   walkingTargetId: string | null;
   visitedIds: Set<string>;
+  cameraMode: CameraPerspective;
+  ridePace?: RidePace;
+  isRidePaused: boolean;
   onSelectStop: (stopId: string) => void;
   onArriveStop: (stopId: string) => void;
   onControlsReady: (handle: SceneControlsHandle) => void;
+  onTelemetryUpdate?: (snapshot: RideTelemetrySnapshot | null) => void;
+  onRideCompleted?: (summary: RideSummaryRecord) => void;
 }
 
 const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 32.5, 35.5);
@@ -90,8 +105,6 @@ function buildRoadGraph(era: TownEra): RoadGraph {
 
 const ROAD_GRAPHS: Record<TownEra, RoadGraph> = {
   day: buildRoadGraph('day'),
-  afternoon: buildRoadGraph('afternoon'),
-  evening: buildRoadGraph('evening'),
 };
 
 function closestPointOnSegment(
@@ -242,16 +255,33 @@ export function VillageScene({
   activeStopId,
   walkingTargetId,
   visitedIds,
+  cameraMode,
+  ridePace = 'normal',
+  isRidePaused,
   onSelectStop,
   onArriveStop,
   onControlsReady,
+  onTelemetryUpdate,
+  onRideCompleted,
 }: VillageSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
   const [contextLost, setContextLost] = useState(false);
 
-  const callbacksRef = useRef({ onSelectStop, onArriveStop, onControlsReady });
-  callbacksRef.current = { onSelectStop, onArriveStop, onControlsReady };
+  const callbacksRef = useRef({
+    onSelectStop,
+    onArriveStop,
+    onControlsReady,
+    onTelemetryUpdate,
+    onRideCompleted,
+  });
+  callbacksRef.current = {
+    onSelectStop,
+    onArriveStop,
+    onControlsReady,
+    onTelemetryUpdate,
+    onRideCompleted,
+  };
 
   const activeIdRef = useRef<string | null>(activeStopId);
   activeIdRef.current = activeStopId;
@@ -262,15 +292,29 @@ export function VillageScene({
   const activeEraRef = useRef<TownEra>(activeEra);
   activeEraRef.current = activeEra;
 
+  const cameraModeRef = useRef<CameraPerspective>(cameraMode);
+  cameraModeRef.current = cameraMode;
+
+  const ridePaceRef = useRef<RidePace>(ridePace);
+  ridePaceRef.current = ridePace;
+
+  const isRidePausedRef = useRef<boolean>(isRidePaused);
+  isRidePausedRef.current = isRidePaused;
+
   const theme = ERA_THEMES[activeEra];
 
   const eraRuntimeRef = useRef<{
     applyEra: (era: TownEra) => void;
+    syncCameraMode: (mode: CameraPerspective) => void;
   } | null>(null);
 
   useEffect(() => {
     eraRuntimeRef.current?.applyEra(activeEra);
   }, [activeEra]);
+
+  useEffect(() => {
+    eraRuntimeRef.current?.syncCameraMode(cameraMode);
+  }, [cameraMode]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -325,18 +369,24 @@ export function VillageScene({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const skyColor = new THREE.Color(0x7ca936);
-    scene.background = skyColor;
-    scene.fog = new THREE.FogExp2(0x7ca936, 0.0105);
+    const overviewSkyColor = new THREE.Color(0x7ca936);
+    const riderSkyColor = new THREE.Color(0xa6d8f5);
+    const overviewFogColor = new THREE.Color(0x7ca936);
+    const riderFogColor = new THREE.Color(0xcbe6f5);
+    const bgColor = overviewSkyColor.clone();
+    scene.background = bgColor;
+    const sceneFog = new THREE.Fog(0x7ca936, 48, 125);
+    scene.fog = sceneFog;
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
     scene.environmentIntensity = 0.55;
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.5, 165);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.25, 165);
     const initialScale = getResponsiveCamScale(width, height);
     camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(initialScale);
+    scene.add(camera);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_TARGET);
@@ -382,6 +432,86 @@ export function VillageScene({
     const mats: VillageMaterials = createVillageMaterials(renderer.capabilities.getMaxAnisotropy());
     const world: BuiltVillage = buildVillageWorld(scene, mats, useShadows);
 
+    // Dynamic glowing road route ribbon & destination ring (matches live navigation path)
+    const MAX_ROUTE_PTS = 64;
+    const routePositions = new Float32Array(MAX_ROUTE_PTS * 2 * 3);
+    const routeIndices: number[] = [];
+    for (let i = 0; i < MAX_ROUTE_PTS - 1; i++) {
+      const a = i * 2;
+      routeIndices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const routeGeo = new THREE.BufferGeometry();
+    routeGeo.setAttribute('position', new THREE.BufferAttribute(routePositions, 3));
+    routeGeo.setIndex(routeIndices);
+    routeGeo.setDrawRange(0, 0);
+    const routeMat = new THREE.MeshStandardMaterial({
+      color: 0xa3e635,
+      emissive: 0x65a30d,
+      emissiveIntensity: 0.72,
+      roughness: 0.35,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const routeMesh = new THREE.Mesh(routeGeo, routeMat);
+    routeMesh.frustumCulled = false;
+    routeMesh.visible = false;
+    scene.add(routeMesh);
+
+    const destBeaconGeo = new THREE.RingGeometry(0.42, 0.64, 28);
+    destBeaconGeo.rotateX(-Math.PI / 2);
+    const destBeaconMat = new THREE.MeshBasicMaterial({
+      color: 0xa3e635,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const destBeaconMesh = new THREE.Mesh(destBeaconGeo, destBeaconMat);
+    destBeaconMesh.visible = false;
+    scene.add(destBeaconMesh);
+
+    const destBeamGeo = new THREE.CylinderGeometry(0.16, 0.42, 5.4, 16, 1, true);
+    destBeamGeo.translate(0, 2.7, 0);
+    const destBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xa3e635,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const destBeamMesh = new THREE.Mesh(destBeamGeo, destBeamMat);
+    destBeamMesh.visible = false;
+    destBeaconMesh.add(destBeamMesh);
+
+    // Soft earthy hoof-dust puffs kicked up on dirt lanes while galloping
+    const DUST_COUNT = 22;
+    const dustGeo = new THREE.DodecahedronGeometry(0.085, 0);
+    const dustMat = new THREE.MeshBasicMaterial({
+      color: 0xd8c39a,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    const hoofDustMesh = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
+    hoofDustMesh.frustumCulled = false;
+    const dustParticles = Array.from({ length: DUST_COUNT }, (_, i) => ({
+      x: 0,
+      y: -10,
+      z: 0,
+      vx: 0,
+      vz: 0,
+      life: 1 + (i / DUST_COUNT) * 0.55,
+      maxLife: 0.55,
+    }));
+    const _dustDummy = new THREE.Object3D();
+    let dustSpawnAccum = 0;
+    let dustCursor = 0;
+    scene.add(hoofDustMesh);
+
     // Pre-allocated vectors for zero-GC updates
     const _proj = new THREE.Vector3();
     const _camDesiredTarget = new THREE.Vector3().copy(DEFAULT_TARGET);
@@ -390,6 +520,8 @@ export function VillageScene({
     const _pointer = new THREE.Vector2();
     const _fishPos = new THREE.Vector3();
     const _fishTan = new THREE.Vector3();
+    const _povEyeTarget = new THREE.Vector3();
+    const _povLookCurrent = new THREE.Vector3().copy(DEFAULT_TARGET);
 
     // Pre-allocated pool for zero-GC label collision decluttering
     const _pinEntries = VILLAGE_STOPS.map((stop) => ({
@@ -415,27 +547,28 @@ export function VillageScene({
     let explorerState: ExplorerState = 'camp_cooking';
     let currentTargetId: string | null = null;
     let pendingStopId: string | null = null;
+    let activeRoutePlan: RoutePlan | null = null;
+    let rideElapsedSec = 0;
+    let lastTelemetryEmit = 0;
     let gallopPhase = 0;
     let walkPhase = 0;
     let cameraAutoGlide = false;
     let hoveredStopId: string | null = null;
+    let steerBank = 0;
+    let trailYaw = ERA_CAMPS.day.stallYaw;
+    let peekYaw = 0;
+    let peekPitch = 0;
+    let wasInPov = false;
 
     let fireYaw = Math.atan2(
       ERA_CAMPS.day.firePos[0] - ERA_CAMPS.day.seatPos[0],
       ERA_CAMPS.day.firePos[1] - ERA_CAMPS.day.seatPos[1],
     );
 
-    const getVehicleRoot = (era: TownEra) =>
-      era === 'day'
-        ? world.rider.root
-        : era === 'afternoon'
-          ? world.modernCar.root
-          : world.eveningCar.root;
+    const getVehicleRoot = (_era: TownEra) => world.rider.root;
 
-    const setDriverVisible = (era: TownEra, visible: boolean) => {
-      world.rider.riderMounted.visible = era === 'day' && visible;
-      world.modernCar.driver.visible = era === 'afternoon' && visible;
-      world.eveningCar.driver.visible = era === 'evening' && visible;
+    const setDriverVisible = (_era: TownEra, visible: boolean) => {
+      world.rider.riderMounted.visible = visible;
     };
 
     const isSafeAnimalSpot = (x: number, z: number, era: TownEra = activeEraRef.current) => {
@@ -449,6 +582,9 @@ export function VillageScene({
         const p = getStopPlacement(s, era);
         const minDist = s.architecture === 'castle' ? 4.4 : 3.2;
         if (Math.hypot(x - p.position[0], z - p.position[1]) < minDist) return false;
+      }
+      for (const ez of world.districtExclusions) {
+        if (Math.hypot(x - ez.x, z - ez.z) < ez.radius + 0.5) return false;
       }
       return true;
     };
@@ -475,21 +611,18 @@ export function VillageScene({
       const p = getStopPlacement(stop, era);
       const vw = container.clientWidth || window.innerWidth;
       if (vw < 640) {
-        // Mobile: shift target south so building sits in upper 42% above the bottom sheet
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0], -20.0, 20.0),
           0.4,
           THREE.MathUtils.clamp(p.position[1] + 4.4, -19.5, 17.5),
         );
       } else if (vw < 1024) {
-        // Tablet: shift target east so building stays centered in left viewport beside drawer
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0] + 3.4, -20.5, 20.5),
           0.4,
           THREE.MathUtils.clamp(p.position[1] + 0.5, -19.5, 17.5),
         );
       } else {
-        // Desktop: shift target east so building stays clear of right-hand detail drawer
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0] + 4.3, -20.5, 20.5),
           0.4,
@@ -500,13 +633,8 @@ export function VillageScene({
     };
 
     const applyEra = (era: TownEra) => {
-      // 1. Toggle distinct era props, roads, bridges, and buildings
-      for (const obj of world.eraContainers.day) obj.visible = false;
-      for (const obj of world.eraContainers.afternoon) obj.visible = false;
-      for (const obj of world.eraContainers.evening) obj.visible = false;
-      for (const obj of world.eraContainers[era]) obj.visible = true;
+      for (const obj of world.eraContainers.day) obj.visible = true;
 
-      // 2. Reposition & orient every stop to this era's town layout
       for (const stop of VILLAGE_STOPS) {
         const grp = world.hutGroups.get(stop.id);
         if (!grp) continue;
@@ -515,7 +643,6 @@ export function VillageScene({
         grp.rotation.y = p.rotationY;
       }
 
-      // 3. Relocate Stable / Carports & Campfire Hearth
       const camp = ERA_CAMPS[era];
       world.stableAnchor.position.set(camp.stableCenter[0], 0, camp.stableCenter[1]);
       world.stableAnchor.rotation.y = camp.stallYaw;
@@ -524,178 +651,105 @@ export function VillageScene({
       fireYaw = Math.atan2(camp.firePos[0] - camp.seatPos[0], camp.firePos[1] - camp.seatPos[1]);
       world.benchGroup.rotation.y = fireYaw;
 
-      // 4. Sync active vehicle (Horse / Modern Car / Evening Car) with current explorer state
-      const prevPos =
-        world.rider.root.visible
-          ? world.rider.root.position.clone()
-          : world.modernCar.root.visible
-            ? world.modernCar.root.position.clone()
-            : world.eveningCar.root.visible
-              ? world.eveningCar.root.position.clone()
-              : new THREE.Vector3(camp.stallPos[0], 0, camp.stallPos[1]);
-
-      world.rider.root.visible = false;
-      world.modernCar.root.visible = false;
-      world.eveningCar.root.visible = false;
-      world.rider.root.position.set(ERA_CAMPS.day.stallPos[0], 0, ERA_CAMPS.day.stallPos[1]);
-      world.modernCar.root.position.set(
-        ERA_CAMPS.afternoon.stallPos[0],
-        0,
-        ERA_CAMPS.afternoon.stallPos[1],
-      );
-      world.eveningCar.root.position.set(
-        ERA_CAMPS.evening.stallPos[0],
-        0,
-        ERA_CAMPS.evening.stallPos[1],
-      );
-
-      const activeVehicle = getVehicleRoot(era);
+      const activeVehicle = world.rider.root;
       activeVehicle.visible = true;
-
       if (explorerState === 'camp_cooking') {
         world.manOnFoot.root.position.set(camp.seatPos[0], 0, camp.seatPos[1]);
         world.manOnFoot.root.rotation.y = fireYaw;
         activeVehicle.position.set(camp.stallPos[0], 0, camp.stallPos[1]);
         activeVehicle.rotation.y = camp.stallYaw;
         setDriverVisible(era, false);
-      } else if (explorerState === 'walking_to_horse' || explorerState === 'walking_to_fire') {
-        activeVehicle.position.set(camp.stallPos[0], 0, camp.stallPos[1]);
-        activeVehicle.rotation.y = camp.stallYaw;
-        setDriverVisible(era, false);
-        world.manOnFoot.root.position.set(camp.mountPos[0], 0, camp.mountPos[1]);
-      } else if (explorerState === 'at_hut') {
-        const st = currentTargetId ? stopMap.get(currentTargetId) : null;
-        if (st) {
-          const p = getStopPlacement(st, era);
-          activeVehicle.position.set(p.doorPosition[0], 0, p.doorPosition[1]);
-          activeVehicle.rotation.y = Math.atan2(
-            p.position[0] - p.doorPosition[0],
-            p.position[1] - p.doorPosition[1],
-          );
-          setDriverVisible(era, true);
-          frameStopCamera(st, era);
-        }
-      } else if (explorerState === 'riding') {
-        activeVehicle.position.set(prevPos.x, 0, prevPos.z);
-        setDriverVisible(era, true);
-        const st = currentTargetId ? stopMap.get(currentTargetId) : null;
-        if (st) {
-          const p = getStopPlacement(st, era);
-          waypoints.length = 0;
-          pushRideRoute(
-            activeVehicle.position.x,
-            activeVehicle.position.z,
-            p.doorPosition[0],
-            p.doorPosition[1],
-            era,
-          );
-          frameStopCamera(st, era);
-        }
-      } else if (explorerState === 'returning_to_stable') {
-        activeVehicle.position.set(prevPos.x, 0, prevPos.z);
-        setDriverVisible(era, true);
-        waypoints.length = 0;
-        pushRideRoute(
-          activeVehicle.position.x,
-          activeVehicle.position.z,
-          camp.mountPos[0],
-          camp.mountPos[1],
-          era,
-        );
-        waypoints.push(new THREE.Vector2(camp.stallPos[0], camp.stallPos[1]));
-      }
-
-      // 5. Nudge any animal overlapping relocated buildings onto nearest safe park ground
-      for (const a of world.animals) {
-        if (!isSafeAnimalSpot(a.root.position.x, a.root.position.z, era)) {
-          for (let ring = 1; ring <= 8; ring++) {
-            let moved = false;
-            for (let k = 0; k < 12; k++) {
-              const ang = (k / 12) * Math.PI * 2;
-              const nx = a.homeX + Math.cos(ang) * ring * 1.4;
-              const nz = a.homeZ + Math.sin(ang) * ring * 1.4;
-              if (Math.hypot(nx, nz) < 23 && isSafeAnimalSpot(nx, nz, era)) {
-                a.root.position.set(nx, getTerrainHeight(nx, nz), nz);
-                a.targetX = nx;
-                a.targetZ = nz;
-                moved = true;
-                break;
-              }
-            }
-            if (moved) break;
-          }
-        }
-      }
-
-      // 6. Distinct atmosphere, lighting, sky & terrain shader palette per era
-      const ringMat = world.selectionRing.material as THREE.MeshBasicMaterial;
-      if (era === 'day') {
-        skyColor.setHex(0x7ca936);
-        scene.fog = new THREE.FogExp2(0x7ca936, 0.0105);
-        scene.environmentIntensity = 0.55;
-        renderer.toneMappingExposure = 1.06;
-        hemiLight.color.setHex(0xd9f2ff);
-        hemiLight.groundColor.setHex(0x456b1d);
-        hemiLight.intensity = 0.92;
-        sunLight.color.setHex(0xfff1d0);
-        sunLight.intensity = 2.25;
-        sunLight.position.set(22, 32, 18);
-        mats.grass.color.setHex(0xffffff);
-        mats.grassBlades.color.setHex(0xffffff);
-        mats.dirtPath.color.setHex(0xa89268);
-        mats.dirtPath.emissive.setHex(0x000000);
-        mats.water.color.setHex(0x4cc4ff);
-        mats.water.emissive.setHex(0x000000);
-        mats.water.emissiveIntensity = 0;
-        mats.windowGlow.emissiveIntensity = 1.45;
-        ringMat.color.setHex(0xfff3b0);
-        for (const l of world.eveningLights) l.intensity = 0;
-      } else if (era === 'afternoon') {
-        skyColor.setHex(0x4ca1e8);
-        scene.fog = new THREE.FogExp2(0x88c8f5, 0.0058);
-        scene.environmentIntensity = 0.78;
-        renderer.toneMappingExposure = 1.08;
-        hemiLight.color.setHex(0xdbeafe);
-        hemiLight.groundColor.setHex(0x4b6a38);
-        hemiLight.intensity = 1.1;
-        sunLight.color.setHex(0xfff5e4);
-        sunLight.intensity = 2.65;
-        sunLight.position.set(28, 26, 16);
-        mats.grass.color.setHex(0xc8e4b0);
-        mats.grassBlades.color.setHex(0xdaf0c0);
-        mats.dirtPath.color.setHex(0x5c6670);
-        mats.dirtPath.emissive.setHex(0x000000);
-        mats.water.color.setHex(0x2898d8);
-        mats.water.emissive.setHex(0x000000);
-        mats.water.emissiveIntensity = 0;
-        mats.windowGlow.emissiveIntensity = 1.35;
-        ringMat.color.setHex(0x2a87e0);
-        for (const l of world.eveningLights) l.intensity = 0;
-      } else {
-        skyColor.setHex(0x99a6ae);
-        scene.fog = new THREE.FogExp2(0xa5b1b8, 0.0085);
-        scene.environmentIntensity = 0.72;
-        renderer.toneMappingExposure = 1.06;
-        hemiLight.color.setHex(0xdbe2e8);
-        hemiLight.groundColor.setHex(0x3b473a);
-        hemiLight.intensity = 1.05;
-        sunLight.color.setHex(0xffdcb8);
-        sunLight.intensity = 2.05;
-        sunLight.position.set(-24, 18, 12);
-        mats.grass.color.setHex(0x637d53);
-        mats.grassBlades.color.setHex(0x6d895d);
-        mats.dirtPath.color.setHex(0x252b31);
-        mats.dirtPath.emissive.setHex(0x000000);
-        mats.water.color.setHex(0x5b707a);
-        mats.water.emissive.setHex(0x1d2d35);
-        mats.water.emissiveIntensity = 0.18;
-        mats.windowGlow.emissiveIntensity = 2.1;
-        ringMat.color.setHex(0xffba5c);
-        for (const l of world.eveningLights) l.intensity = 2.8;
       }
     };
 
-    eraRuntimeRef.current = { applyEra };
+    const updateRouteRibbon = (vx: number, vz: number, _era: TownEra) => {
+      if (waypoints.length === 0 || (explorerState !== 'riding' && explorerState !== 'returning_to_stable')) {
+        routeMesh.visible = false;
+        destBeaconMesh.visible = false;
+        return;
+      }
+
+      const count = Math.min(MAX_ROUTE_PTS, waypoints.length + 1);
+      const yBase = 0.068;
+      const halfW = 0.24;
+
+      let prevX = vx;
+      let prevZ = vz;
+      for (let i = 0; i < count; i++) {
+        const px = i === 0 ? vx : waypoints[i - 1].x;
+        const pz = i === 0 ? vz : waypoints[i - 1].y;
+        const nx = i < count - 1 ? waypoints[i].x : px;
+        const nz = i < count - 1 ? waypoints[i].y : pz;
+
+        const dirX = i === 0 ? nx - px : i === count - 1 ? px - prevX : nx - prevX;
+        const dirZ = i === 0 ? nz - pz : i === count - 1 ? pz - prevZ : nz - prevZ;
+        const len = Math.hypot(dirX, dirZ) || 1;
+        const perpX = (-dirZ / len) * halfW;
+        const perpZ = (dirX / len) * halfW;
+
+        const vIdx = i * 6;
+        routePositions[vIdx] = px - perpX;
+        routePositions[vIdx + 1] = yBase;
+        routePositions[vIdx + 2] = pz - perpZ;
+
+        routePositions[vIdx + 3] = px + perpX;
+        routePositions[vIdx + 4] = yBase;
+        routePositions[vIdx + 5] = pz + perpZ;
+
+        prevX = px;
+        prevZ = pz;
+      }
+
+      (routeGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      routeGeo.setDrawRange(0, (count - 1) * 6);
+      routeMesh.visible = explorerState === 'riding';
+
+      if (explorerState === 'riding' && waypoints.length > 0) {
+        const lastWp = waypoints[waypoints.length - 1];
+        destBeaconMesh.position.set(lastWp.x, yBase + 0.008, lastWp.y);
+        destBeaconMesh.visible = true;
+      } else {
+        destBeaconMesh.visible = false;
+      }
+    };
+
+    const syncCameraMode = (mode: CameraPerspective) => {
+      if (mode === 'overview') {
+        wasInPov = false;
+        world.rider.root.visible = true;
+        controls.enabled = true;
+        if (Math.abs(camera.fov - 40) > 0.1) {
+          camera.fov = 40;
+          camera.updateProjectionMatrix();
+        }
+        const st = (currentTargetId && stopMap.get(currentTargetId)) || null;
+        if (st) {
+          frameStopCamera(st, activeEraRef.current);
+        } else {
+          _camDesiredTarget.copy(DEFAULT_TARGET);
+          cameraAutoGlide = true;
+        }
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        const scale = getResponsiveCamScale(w, h);
+        camera.position.copy(_camDesiredTarget).addScaledVector(DEFAULT_CAM_OFFSET, scale);
+        controls.target.copy(_camDesiredTarget);
+        controls.update();
+      } else {
+        cameraAutoGlide = false;
+        const subj = explorerState === 'walking_to_horse' ? world.manOnFoot.root : world.rider.root;
+        trailYaw = subj.rotation.y;
+        peekYaw = 0;
+        peekPitch = 0;
+        _povLookCurrent.set(
+          subj.position.x + Math.sin(trailYaw) * 5.0,
+          1.05,
+          subj.position.z + Math.cos(trailYaw) * 5.0,
+        );
+      }
+    };
+
+    eraRuntimeRef.current = { applyEra, syncCameraMode };
     applyEra(activeEraRef.current);
 
     const startRideTo = (stopId: string) => {
@@ -704,7 +758,9 @@ export function VillageScene({
 
       const era = activeEraRef.current;
       const p = getStopPlacement(stop, era);
-      frameStopCamera(stop, era);
+      if (cameraModeRef.current === 'overview') {
+        frameStopCamera(stop, era);
+      }
 
       if (explorerState === 'camp_cooking' || explorerState === 'walking_to_fire') {
         pendingStopId = stopId;
@@ -735,12 +791,23 @@ export function VillageScene({
         p.doorPosition[1],
         era,
       );
+      activeRoutePlan = buildRoutePlan(
+        era,
+        activeVehicle.position.x,
+        activeVehicle.position.z,
+        waypoints.map((w) => ({ x: w.x, z: w.y })),
+      );
+      rideElapsedSec = 0;
       explorerState = 'riding';
+      updateRouteRibbon(activeVehicle.position.x, activeVehicle.position.z, era);
     };
 
     const returnToStable = () => {
       currentTargetId = null;
       pendingStopId = null;
+      activeRoutePlan = null;
+      rideElapsedSec = 0;
+      callbacksRef.current.onTelemetryUpdate?.(null);
 
       if (explorerState === 'camp_cooking' || explorerState === 'walking_to_fire') {
         return;
@@ -768,12 +835,18 @@ export function VillageScene({
         explorerState = 'returning_to_stable';
       }
 
-      _camDesiredTarget.copy(DEFAULT_TARGET);
-      cameraAutoGlide = true;
+      routeMesh.visible = false;
+      destBeaconMesh.visible = false;
+
+      if (cameraModeRef.current === 'overview') {
+        _camDesiredTarget.copy(DEFAULT_TARGET);
+        cameraAutoGlide = true;
+      }
     };
 
     callbacksRef.current.onControlsReady({
       zoomIn: () => {
+        if (cameraModeRef.current === 'pov') return;
         cameraAutoGlide = false;
         const offset = camera.position.clone().sub(controls.target);
         offset.multiplyScalar(0.8);
@@ -783,6 +856,7 @@ export function VillageScene({
         }
       },
       zoomOut: () => {
+        if (cameraModeRef.current === 'pov') return;
         cameraAutoGlide = false;
         const offset = camera.position.clone().sub(controls.target);
         offset.multiplyScalar(1.24);
@@ -799,6 +873,10 @@ export function VillageScene({
         _camDesiredTarget.copy(DEFAULT_TARGET);
         controls.target.copy(DEFAULT_TARGET);
         camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(scale);
+        camera.fov = 40;
+        camera.updateProjectionMatrix();
+        controls.enabled = true;
+        world.rider.root.visible = true;
         cameraAutoGlide = false;
         controls.update();
       },
@@ -807,6 +885,8 @@ export function VillageScene({
     });
 
     let pointerDownPos = { x: 0, y: 0 };
+    let isPovDragging = false;
+    let lastPovPointer = { x: 0, y: 0 };
 
     const getStopFromPointer = (clientX: number, clientY: number): string | null => {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -820,9 +900,22 @@ export function VillageScene({
 
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (cameraModeRef.current === 'pov') {
+        isPovDragging = true;
+        lastPovPointer = { x: e.clientX, y: e.clientY };
+        renderer.domElement.style.cursor = 'grabbing';
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (isPovDragging && cameraModeRef.current === 'pov') {
+        const dx = e.clientX - lastPovPointer.x;
+        const dy = e.clientY - lastPovPointer.y;
+        lastPovPointer = { x: e.clientX, y: e.clientY };
+        peekYaw = THREE.MathUtils.clamp(peekYaw - dx * 0.006, -2.35, 2.35);
+        peekPitch = THREE.MathUtils.clamp(peekPitch - dy * 0.004, -0.25, 0.44);
+        return;
+      }
       if (e.pointerType !== 'mouse') return;
       const hitId = getStopFromPointer(e.clientX, e.clientY);
       if (hitId !== hoveredStopId) {
@@ -831,7 +924,15 @@ export function VillageScene({
       }
     };
 
+    const endPovDrag = () => {
+      if (isPovDragging) {
+        isPovDragging = false;
+        renderer.domElement.style.cursor = hoveredStopId ? 'pointer' : 'grab';
+      }
+    };
+
     const onPointerUp = (e: PointerEvent) => {
+      endPovDrag();
       const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (moved > 8) return;
       const hitId = getStopFromPointer(e.clientX, e.clientY);
@@ -851,6 +952,8 @@ export function VillageScene({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', endPovDrag);
+    renderer.domElement.addEventListener('pointerleave', endPovDrag);
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
@@ -888,23 +991,52 @@ export function VillageScene({
       const camp = ERA_CAMPS[era];
       const activeVehicle = getVehicleRoot(era);
 
-      // 1. Clamp pan bounds
-      controls.target.x = THREE.MathUtils.clamp(controls.target.x, -21.0, 21.0);
-      controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20.0, 18.0);
-      controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.0);
+      // 1. Clamp pan bounds & update camera (Overview vs Over-the-Shoulder Rider View)
+      const usePovCamera =
+        cameraModeRef.current === 'pov' &&
+        (explorerState === 'walking_to_horse' ||
+          explorerState === 'riding' ||
+          explorerState === 'at_hut' ||
+          explorerState === 'returning_to_stable');
 
-      // 2. Gentle auto-camera glide when selecting a hut
-      if (cameraAutoGlide) {
-        const lerpAlpha = 1 - Math.exp(-3.6 * dt);
-        _deltaTarget.copy(_camDesiredTarget).sub(controls.target).multiplyScalar(lerpAlpha);
-        controls.target.add(_deltaTarget);
-        camera.position.add(_deltaTarget);
-        if (_camDesiredTarget.distanceTo(controls.target) < 0.03) {
-          cameraAutoGlide = false;
+      if (!usePovCamera) {
+        if (wasInPov) {
+          wasInPov = false;
+          syncCameraMode('overview');
         }
-      }
+        bgColor.lerp(overviewSkyColor, 1 - Math.exp(-5.5 * dt));
+        sceneFog.color.lerp(overviewFogColor, 1 - Math.exp(-5.5 * dt));
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 48, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 125, 5.5, dt);
 
-      controls.update();
+        controls.enabled = true;
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -21.0, 21.0);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20.0, 18.0);
+        controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.0);
+
+        if (cameraAutoGlide) {
+          const lerpAlpha = 1 - Math.exp(-3.6 * dt);
+          _deltaTarget.copy(_camDesiredTarget).sub(controls.target).multiplyScalar(lerpAlpha);
+          controls.target.add(_deltaTarget);
+          camera.position.add(_deltaTarget);
+          if (_camDesiredTarget.distanceTo(controls.target) < 0.03) {
+            cameraAutoGlide = false;
+          }
+        }
+        const targetOverviewFov = 40;
+        if (Math.abs(camera.fov - targetOverviewFov) > 0.08) {
+          camera.fov = THREE.MathUtils.damp(camera.fov, targetOverviewFov, 7, dt);
+          camera.updateProjectionMatrix();
+        }
+        controls.update();
+      } else {
+        wasInPov = true;
+        controls.enabled = false;
+        bgColor.lerp(riderSkyColor, 1 - Math.exp(-5.5 * dt));
+        sceneFog.color.lerp(riderFogColor, 1 - Math.exp(-5.5 * dt));
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 28, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 74, 5.5, dt);
+      }
 
       // 3. Ambient village & nature animations
       const ambientRate = prefersReducedMotion ? 0.25 : 1.0;
@@ -963,25 +1095,15 @@ export function VillageScene({
 
       const animateVehicleIdle = () => {
         const settle = Math.min(1, dt * 10);
-        if (era === 'day') {
-          world.rider.frontLeftLeg.rotation.x *= 1 - settle;
-          world.rider.frontRightLeg.rotation.x *= 1 - settle;
-          world.rider.backLeftLeg.rotation.x *= 1 - settle;
-          world.rider.backRightLeg.rotation.x *= 1 - settle;
-          world.rider.horseBody.rotation.x *= 1 - settle;
-          world.rider.horseBody.position.y = Math.sin(elapsed * 2.1) * 0.012;
-          world.rider.neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
-          world.rider.tailPivot.rotation.x = Math.sin(elapsed * 2.6) * 0.08;
-          world.rider.riderMounted.rotation.x *= 1 - settle;
-        } else if (era === 'afternoon') {
-          world.modernCar.chassis.position.y = Math.sin(elapsed * 2.2) * 0.004;
-          world.modernCar.chassis.rotation.x *= 1 - settle;
-          world.modernCar.chassis.rotation.z *= 1 - settle;
-        } else {
-          world.eveningCar.chassis.position.y = 0.24 + Math.sin(elapsed * 2.8) * 0.055;
-          world.eveningCar.chassis.rotation.x *= 1 - settle;
-          world.eveningCar.chassis.rotation.z *= 1 - settle;
-        }
+        world.rider.frontLeftLeg.rotation.x *= 1 - settle;
+        world.rider.frontRightLeg.rotation.x *= 1 - settle;
+        world.rider.backLeftLeg.rotation.x *= 1 - settle;
+        world.rider.backRightLeg.rotation.x *= 1 - settle;
+        world.rider.horseBody.rotation.x *= 1 - settle;
+        world.rider.horseBody.position.y = Math.sin(elapsed * 2.1) * 0.012;
+        world.rider.neckPivot.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
+        world.rider.tailPivot.rotation.x = Math.sin(elapsed * 2.6) * 0.08;
+        world.rider.riderMounted.rotation.x *= 1 - settle;
       };
 
       const stepManWalkToward = (tx: number, tz: number, speed: number): boolean => {
@@ -1013,6 +1135,8 @@ export function VillageScene({
         return false;
       };
 
+      const paceCfg = getRidePaceConfig(ridePaceRef.current);
+
       if (explorerState === 'camp_cooking') {
         world.manOnFoot.root.visible = true;
         world.manOnFoot.spoon.visible = true;
@@ -1031,7 +1155,8 @@ export function VillageScene({
         world.manOnFoot.head.rotation.x = 0.16 + Math.sin(elapsed * 1.9) * 0.05;
       } else if (explorerState === 'walking_to_horse') {
         animateVehicleIdle();
-        const arrivedMount = stepManWalkToward(camp.mountPos[0], camp.mountPos[1], 5.0);
+        const mountWalkSpeed = cameraModeRef.current === 'pov' ? 2.8 : 4.8;
+        const arrivedMount = stepManWalkToward(camp.mountPos[0], camp.mountPos[1], mountWalkSpeed);
         if (arrivedMount) {
           world.manOnFoot.root.visible = false;
           setDriverVisible(era, true);
@@ -1050,7 +1175,15 @@ export function VillageScene({
               p.doorPosition[1],
               era,
             );
+            activeRoutePlan = buildRoutePlan(
+              era,
+              activeVehicle.position.x,
+              activeVehicle.position.z,
+              waypoints.map((w) => ({ x: w.x, z: w.y })),
+            );
+            rideElapsedSec = 0;
             explorerState = 'riding';
+            updateRouteRibbon(activeVehicle.position.x, activeVehicle.position.z, era);
           } else {
             world.manOnFoot.root.visible = true;
             setDriverVisible(era, false);
@@ -1068,78 +1201,243 @@ export function VillageScene({
         (explorerState === 'riding' || explorerState === 'returning_to_stable') &&
         waypoints.length > 0
       ) {
-        const wp = waypoints[0];
-        const rx = activeVehicle.position.x;
-        const rz = activeVehicle.position.z;
-        const dx = wp.x - rx;
-        const dz = wp.y - rz;
-        const dist = Math.hypot(dx, dz);
+        if (explorerState === 'riding' && isRidePausedRef.current) {
+          animateVehicleIdle();
+          steerBank = THREE.MathUtils.damp(steerBank, 0, 8, dt);
+        } else {
+          if (explorerState === 'riding') {
+            rideElapsedSec += dt;
+          }
+          const wp = waypoints[0];
+          const rx = activeVehicle.position.x;
+          const rz = activeVehicle.position.z;
+          const dx = wp.x - rx;
+          const dz = wp.y - rz;
+          const dist = Math.hypot(dx, dz);
 
-        const rideSpeed = era === 'day' ? 10.5 : 13.4;
-        if (dist <= 0.2) {
-          activeVehicle.position.x = wp.x;
-          activeVehicle.position.z = wp.y;
-          waypoints.shift();
+          const rideSpeed = cameraModeRef.current === 'pov' ? paceCfg.worldSpeed : 6.4;
+          if (dist <= 0.2) {
+            activeVehicle.position.x = wp.x;
+            activeVehicle.position.z = wp.y;
+            waypoints.shift();
 
-          if (waypoints.length === 0) {
-            if (explorerState === 'riding') {
-              explorerState = 'at_hut';
-              const arrivedId = currentTargetId;
-              if (arrivedId) {
-                const st = stopMap.get(arrivedId);
-                if (st) {
-                  const p = getStopPlacement(st, era);
-                  activeVehicle.rotation.y = Math.atan2(
-                    p.position[0] - activeVehicle.position.x,
-                    p.position[1] - activeVehicle.position.z,
-                  );
+            if (waypoints.length === 0) {
+              routeMesh.visible = false;
+              destBeaconMesh.visible = false;
+              if (explorerState === 'riding') {
+                explorerState = 'at_hut';
+                const arrivedId = currentTargetId;
+                if (arrivedId) {
+                  const st = stopMap.get(arrivedId);
+                  if (st) {
+                    const p = getStopPlacement(st, era);
+                    activeVehicle.rotation.y = Math.atan2(
+                      p.position[0] - activeVehicle.position.x,
+                      p.position[1] - activeVehicle.position.z,
+                    );
+                    if (activeRoutePlan) {
+                      callbacksRef.current.onRideCompleted?.({
+                        stopId: st.id,
+                        stopTitle: st.title,
+                        era,
+                        distanceM: Math.max(15, Math.round(activeRoutePlan.totalWorldDist * 14)),
+                        durationSec: Math.max(1, Math.round(rideElapsedSec)),
+                        rating: null,
+                      });
+                    }
+                  }
+                  callbacksRef.current.onTelemetryUpdate?.(null);
+                  callbacksRef.current.onArriveStop(arrivedId);
                 }
-                callbacksRef.current.onArriveStop(arrivedId);
+              } else {
+                // Arrived back inside stable -> dismount & walk to campfire seat
+                activeVehicle.rotation.y = camp.stallYaw;
+                setDriverVisible(era, false);
+                world.manOnFoot.root.position.set(camp.mountPos[0], 0, camp.mountPos[1]);
+                world.manOnFoot.spoon.visible = false;
+                world.manOnFoot.body.position.y = 0;
+                world.manOnFoot.root.visible = true;
+                explorerState = 'walking_to_fire';
               }
             } else {
-              // Arrived back inside stable / carport -> exit & walk to fire seat
-              activeVehicle.rotation.y = camp.stallYaw;
-              setDriverVisible(era, false);
-              world.manOnFoot.root.position.set(camp.mountPos[0], 0, camp.mountPos[1]);
-              world.manOnFoot.spoon.visible = false;
-              world.manOnFoot.body.position.y = 0;
-              world.manOnFoot.root.visible = true;
-              explorerState = 'walking_to_fire';
+              updateRouteRibbon(activeVehicle.position.x, activeVehicle.position.z, era);
             }
-          }
-        } else {
-          const step = Math.min(dist, rideSpeed * dt);
-          activeVehicle.position.x += (dx / dist) * step;
-          activeVehicle.position.z += (dz / dist) * step;
+          } else {
+            const step = Math.min(dist, rideSpeed * dt);
+            activeVehicle.position.x += (dx / dist) * step;
+            activeVehicle.position.z += (dz / dist) * step;
 
-          const yawDiff = rotateToward(activeVehicle, Math.atan2(dx, dz), era === 'day' ? 13 : 10);
+            const yawDiff = rotateToward(activeVehicle, Math.atan2(dx, dz), 9.5);
+            steerBank = THREE.MathUtils.damp(steerBank, THREE.MathUtils.clamp(yawDiff, -0.45, 0.45), 10, dt);
 
-          if (era === 'day') {
-            gallopPhase += dt * 16.5;
+            gallopPhase += dt * (rideSpeed * 3.15);
             world.rider.frontLeftLeg.rotation.x = Math.sin(gallopPhase) * 0.72;
             world.rider.frontRightLeg.rotation.x = Math.sin(gallopPhase + 0.55) * 0.72;
             world.rider.backLeftLeg.rotation.x = Math.sin(gallopPhase + Math.PI) * 0.68;
             world.rider.backRightLeg.rotation.x = Math.sin(gallopPhase + Math.PI + 0.55) * 0.68;
-            world.rider.horseBody.position.y = Math.abs(Math.sin(gallopPhase)) * 0.075;
-            world.rider.horseBody.rotation.x = Math.cos(gallopPhase) * 0.055;
-            world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.1;
-            world.rider.tailPivot.rotation.x = 0.25 + Math.sin(gallopPhase * 1.1) * 0.2;
-            world.rider.riderMounted.rotation.x = 0.12 + Math.cos(gallopPhase) * 0.045;
-          } else if (era === 'afternoon') {
-            for (const wheel of world.modernCar.wheels) {
-              wheel.rotation.x += step * 4.5;
+            world.rider.horseBody.position.y = Math.abs(Math.sin(gallopPhase)) * 0.065;
+            world.rider.horseBody.rotation.x = Math.cos(gallopPhase) * 0.045;
+            world.rider.neckPivot.rotation.x = Math.sin(gallopPhase - 0.45) * 0.09;
+            world.rider.tailPivot.rotation.x = 0.25 + Math.sin(gallopPhase * 1.1) * 0.18;
+            world.rider.riderMounted.rotation.x = 0.1 + Math.cos(gallopPhase) * 0.04;
+
+            if (explorerState === 'riding') {
+              updateRouteRibbon(activeVehicle.position.x, activeVehicle.position.z, era);
             }
-            world.modernCar.chassis.position.y = Math.sin(elapsed * 20) * 0.012;
-            world.modernCar.chassis.rotation.x = -0.025;
-            world.modernCar.chassis.rotation.z = THREE.MathUtils.clamp(-yawDiff * 0.14, -0.14, 0.14);
-          } else {
-            world.eveningCar.chassis.position.y = 0.28 + Math.sin(elapsed * 3.4) * 0.045;
-            world.eveningCar.chassis.rotation.x = -0.045;
-            world.eveningCar.chassis.rotation.z = THREE.MathUtils.clamp(-yawDiff * 0.28, -0.24, 0.24);
           }
         }
       } else {
         animateVehicleIdle();
+        steerBank = THREE.MathUtils.damp(steerBank, 0, 8, dt);
+      }
+
+      // 5a. Update earthy hoof-dust puffs while galloping
+      const isGalloping =
+        (explorerState === 'riding' || explorerState === 'returning_to_stable') &&
+        waypoints.length > 0 &&
+        !(explorerState === 'riding' && isRidePausedRef.current) &&
+        !prefersReducedMotion;
+      if (isGalloping) {
+        dustSpawnAccum += dt;
+        if (dustSpawnAccum >= 0.055) {
+          dustSpawnAccum = 0;
+          const dp = dustParticles[dustCursor % DUST_COUNT];
+          dustCursor++;
+          const hyaw = world.rider.root.rotation.y;
+          const sideJitter = ((dustCursor % 3) - 1) * 0.16;
+          dp.x = world.rider.root.position.x - Math.sin(hyaw) * 0.48 - Math.cos(hyaw) * sideJitter;
+          dp.y = 0.07;
+          dp.z = world.rider.root.position.z - Math.cos(hyaw) * 0.48 + Math.sin(hyaw) * sideJitter;
+          dp.vx = -Math.sin(hyaw) * 0.55 + sideJitter * 0.6;
+          dp.vz = -Math.cos(hyaw) * 0.55 - sideJitter * 0.6;
+          dp.life = 0;
+        }
+      }
+      for (let i = 0; i < DUST_COUNT; i++) {
+        const dp = dustParticles[i];
+        dp.life += dt;
+        if (dp.life < dp.maxLife) {
+          dp.x += dp.vx * dt;
+          dp.y += 0.34 * dt;
+          dp.z += dp.vz * dt;
+          const t = dp.life / dp.maxLife;
+          const s = (1 - t) * (0.65 + t * 0.85);
+          _dustDummy.position.set(dp.x, dp.y, dp.z);
+          _dustDummy.scale.setScalar(s);
+        } else {
+          _dustDummy.position.set(0, -10, 0);
+          _dustDummy.scale.setScalar(0.001);
+        }
+        _dustDummy.updateMatrix();
+        hoofDustMesh.setMatrixAt(i, _dustDummy.matrix);
+      }
+      hoofDustMesh.instanceMatrix.needsUpdate = true;
+
+      // 5b. Position & animate elevated chase Rider View camera + emit live telemetry
+      if (!isPovDragging) {
+        peekYaw = THREE.MathUtils.damp(peekYaw, 0, 2.4, dt);
+        peekPitch = THREE.MathUtils.damp(peekPitch, 0, 2.8, dt);
+      }
+
+      if (usePovCamera) {
+        const subject = explorerState === 'walking_to_horse' ? world.manOnFoot.root : world.rider.root;
+        const isMoving =
+          (explorerState === 'riding' || explorerState === 'returning_to_stable' || explorerState === 'walking_to_horse') &&
+          !isRidePausedRef.current;
+
+        let yawDelta = subject.rotation.y - trailYaw;
+        while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+        while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+        trailYaw += yawDelta * Math.min(1, dt * 3.6);
+
+        const camYaw = trailYaw + peekYaw;
+        const fwdX = Math.sin(camYaw);
+        const fwdZ = Math.cos(camYaw);
+        const rightX = -Math.cos(camYaw);
+        const rightZ = Math.sin(camYaw);
+
+        const isAtStop = explorerState === 'at_hut';
+        const isWalkingMount = explorerState === 'walking_to_horse';
+        const followDist = isAtStop ? 8.8 : isWalkingMount ? 6.0 : 8.2;
+        const shoulderOffset = isAtStop ? -1.4 : isWalkingMount ? 0.7 : 0.6;
+        const baseEyeY = isAtStop ? 5.2 : isWalkingMount ? 3.8 : 4.9;
+        const cadenceBob =
+          isMoving && !isWalkingMount
+            ? Math.abs(Math.sin(gallopPhase)) * 0.02
+            : Math.sin(elapsed * 2.0) * 0.005;
+
+        _povEyeTarget.set(
+          subject.position.x - fwdX * followDist + rightX * shoulderOffset,
+          Math.max(1.8, baseEyeY + cadenceBob + peekPitch * 1.4),
+          subject.position.z - fwdZ * followDist + rightZ * shoulderOffset,
+        );
+        camera.position.lerp(_povEyeTarget, 1 - Math.exp(-7.5 * dt));
+
+        const lookAhead = isWalkingMount ? 2.6 : 3.2;
+        let desiredLookX = subject.position.x + fwdX * lookAhead + rightX * 0.14;
+        let desiredLookY = (isAtStop ? 1.2 : 1.05) + peekPitch * 3.4;
+        let desiredLookZ = subject.position.z + fwdZ * lookAhead + rightZ * 0.14;
+
+        if (isAtStop && currentTargetId) {
+          const arrivedStop = stopMap.get(currentTargetId);
+          if (arrivedStop) {
+            const sp = getStopPlacement(arrivedStop, era);
+            const vw = renderer.domElement.clientWidth || window.innerWidth;
+            const drawerShift = vw >= 640 ? 1.5 : 0;
+            desiredLookX = (subject.position.x + sp.position[0]) * 0.5 + rightX * drawerShift;
+            desiredLookZ = (subject.position.z + sp.position[1]) * 0.5 + rightZ * drawerShift;
+            desiredLookY = 1.3 + peekPitch * 3.0;
+          }
+        }
+
+        _povLookCurrent.x = THREE.MathUtils.damp(_povLookCurrent.x, desiredLookX, 8, dt);
+        _povLookCurrent.y = THREE.MathUtils.damp(_povLookCurrent.y, desiredLookY, 8, dt);
+        _povLookCurrent.z = THREE.MathUtils.damp(_povLookCurrent.z, desiredLookZ, 8, dt);
+        camera.lookAt(_povLookCurrent);
+
+        const targetPovFov = 44;
+        if (Math.abs(camera.fov - targetPovFov) > 0.08) {
+          camera.fov = THREE.MathUtils.damp(camera.fov, targetPovFov, 6, dt);
+          camera.updateProjectionMatrix();
+        }
+
+        world.rider.root.visible = true;
+      } else {
+        world.rider.root.visible = true;
+      }
+
+      if (explorerState === 'riding' && currentTargetId) {
+        if (now - lastTelemetryEmit >= 120) {
+          lastTelemetryEmit = now;
+          const targetStop = stopMap.get(currentTargetId) ?? null;
+          const activeRideSpeed = cameraModeRef.current === 'pov' ? paceCfg.worldSpeed : 6.4;
+          const activeKmh = cameraModeRef.current === 'pov' ? paceCfg.speedKmh : 18;
+          const snap = computeRideTelemetry(
+            activeRoutePlan,
+            era,
+            targetStop,
+            activeVehicle.position.x,
+            activeVehicle.position.z,
+            activeVehicle.rotation.y,
+            waypoints.length,
+            rideElapsedSec,
+            isRidePausedRef.current,
+            activeRideSpeed,
+            activeKmh,
+          );
+          callbacksRef.current.onTelemetryUpdate?.(snap);
+        }
+      } else if (explorerState !== 'riding') {
+        if (lastTelemetryEmit !== 0) {
+          lastTelemetryEmit = 0;
+          callbacksRef.current.onTelemetryUpdate?.(null);
+        }
+      }
+
+      destBeamMesh.visible = destBeaconMesh.visible && usePovCamera;
+      if (destBeaconMesh.visible) {
+        const pulseScale = 1 + Math.sin(elapsed * 4.5) * 0.14;
+        destBeaconMesh.scale.set(pulseScale, pulseScale, 1);
       }
 
       // 6. Animate roaming animals (grazing sheep, cows & woodland deer - Day Village only)
@@ -1190,6 +1488,66 @@ export function VillageScene({
               a.legs[1].rotation.x = -swing;
               a.legs[2].rotation.x = -swing;
             }
+          }
+        }
+      }
+
+      // 6b. Animate bustling town NPCs (merchants, shoppers, nobles, blacksmith, sparring soldiers, patrols & walkers)
+      for (let i = 0; i < world.townNpcs.length; i++) {
+        const npc = world.townNpcs[i];
+        const t = elapsed * ambientRate + npc.phase;
+        if (npc.kind === 'merchant' || npc.kind === 'villager') {
+          npc.torso.rotation.y = Math.sin(t * 1.4) * 0.16;
+          npc.leftArm.rotation.x = -0.35 + Math.sin(t * 2.2) * 0.24;
+          npc.rightArm.rotation.x = -0.38 + Math.cos(t * 2.1) * 0.28;
+        } else if (npc.kind === 'performer') {
+          npc.torso.rotation.y = Math.sin(t * 2.4) * 0.25;
+          npc.torso.rotation.x = 0.06 + Math.abs(Math.sin(t * 4.2)) * 0.08;
+          npc.leftArm.rotation.x = -0.68 + Math.sin(t * 4.2) * 0.24;
+          npc.rightArm.rotation.x = -0.58 + Math.cos(t * 6.4) * 0.34;
+        } else if (npc.kind === 'smith') {
+          const strike = Math.pow(Math.max(0, Math.sin(t * 3.6)), 2);
+          npc.torso.rotation.x = 0.12 + strike * 0.28;
+          npc.rightArm.rotation.x = -1.35 + strike * 1.1;
+          npc.leftArm.rotation.x = -0.42;
+        } else if (npc.kind === 'soldier_spar') {
+          const lunge = Math.sin(t * 3.8);
+          npc.torso.rotation.y = lunge * 0.22;
+          npc.rightArm.rotation.x = -0.78 + lunge * 0.56;
+          npc.leftArm.rotation.x = -0.65 - lunge * 0.2;
+          npc.leftLeg.rotation.x = lunge * 0.22;
+          npc.rightLeg.rotation.x = -lunge * 0.22;
+        } else if (npc.kind === 'guard') {
+          npc.torso.rotation.y = Math.sin(t * 0.7) * 0.14;
+          npc.rightArm.rotation.x = -0.45 + Math.sin(t * 0.9) * 0.06;
+        } else if ((npc.kind === 'patrol' || npc.kind === 'walker') && npc.waypoints && npc.waypoints.length > 1) {
+          const wps = npc.waypoints;
+          const idx = npc.wpIdx ?? 0;
+          const target = wps[idx];
+          const ndx = target[0] - npc.root.position.x;
+          const ndz = target[1] - npc.root.position.z;
+          const ndist = Math.hypot(ndx, ndz);
+          const spd = (npc.speed ?? 1.05) * ambientRate;
+          if (ndist < 0.14) {
+            npc.wpIdx = (idx + 1) % wps.length;
+          } else if (spd > 0) {
+            const step = Math.min(ndist, spd * dt);
+            npc.root.position.x += (ndx / ndist) * step;
+            npc.root.position.z += (ndz / ndist) * step;
+            npc.root.position.y = getTerrainHeight(npc.root.position.x, npc.root.position.z);
+
+            const targetYaw = Math.atan2(ndx, ndz);
+            let yDiff = targetYaw - npc.root.rotation.y;
+            while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+            while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+            npc.root.rotation.y += yDiff * Math.min(1, dt * 6);
+
+            npc.phase += dt * spd * 6.2;
+            const swing = Math.sin(npc.phase) * 0.52;
+            npc.leftLeg.rotation.x = swing;
+            npc.rightLeg.rotation.x = -swing;
+            npc.leftArm.rotation.x = -swing * 0.72;
+            npc.rightArm.rotation.x = swing * 0.72;
           }
         }
       }
@@ -1324,15 +1682,41 @@ export function VillageScene({
       // 9. Project hut labels onto DOM buttons with 2D collision decluttering
       const viewW = renderer.domElement.clientWidth || width;
       const viewH = renderer.domElement.clientHeight || height;
-      const topSafeY = viewW < 640 ? 68 : 74;
+      const topSafeY = usePovCamera
+        ? viewW < 640
+          ? 106
+          : 112
+        : viewW < 640
+          ? 64
+          : 68;
       const drawerOpen = Boolean(activeIdRef.current);
-      const bottomSafeY = drawerOpen && viewW < 640 ? viewH * 0.42 : viewH - (viewW < 640 ? 84 : 78);
-      const desktopDrawerWidth = viewW >= 1024 ? 448 : viewW >= 768 ? 416 : 380;
+      const bottomSafeY = usePovCamera
+        ? viewH - 96
+        : drawerOpen && viewW < 640
+          ? viewH * 0.39
+          : viewH - (viewW < 640 ? 78 : 72);
+      const desktopDrawerWidth = viewW >= 1024 ? 460 : viewW >= 768 ? 428 : 388;
 
       for (let i = 0; i < _pinEntries.length; i++) {
         const entry = _pinEntries[i];
         const stop = entry.stop;
         const p = getStopPlacement(stop, era);
+        const isFocus =
+          activeIdRef.current === stop.id ||
+          walkingIdRef.current === stop.id ||
+          hoveredStopId === stop.id;
+
+        if (usePovCamera && !isFocus) {
+          const distToCam = Math.hypot(
+            p.position[0] - camera.position.x,
+            p.position[1] - camera.position.z,
+          );
+          if (distToCam > 19) {
+            entry.visible = false;
+            continue;
+          }
+        }
+
         _proj.set(p.position[0], stop.labelHeight, p.position[1]);
         _proj.project(camera);
 
@@ -1344,13 +1728,14 @@ export function VillageScene({
         const rawSx = (_proj.x * 0.5 + 0.5) * viewW;
         const rawSy = (-_proj.y * 0.5 + 0.5) * viewH;
 
-        const outOfView =
-          rawSx < 18 || rawSx > viewW - 18 || rawSy < 36 || rawSy > viewH - 12;
+        const outOfView = usePovCamera
+          ? rawSx < 44 || rawSx > viewW - 44 || rawSy < topSafeY || rawSy > bottomSafeY
+          : rawSx < 18 || rawSx > viewW - 18 || rawSy < topSafeY || rawSy > bottomSafeY;
 
         const hiddenBehindDrawer =
           drawerOpen &&
           (viewW < 640
-            ? rawSy > viewH * 0.43
+            ? rawSy > viewH * 0.39
             : rawSx > viewW - desktopDrawerWidth - 28 && rawSy > 64);
 
         if (outOfView || hiddenBehindDrawer) {
@@ -1363,17 +1748,13 @@ export function VillageScene({
         entry.sx = THREE.MathUtils.clamp(rawSx, 50, viewW - 50);
         entry.sy = THREE.MathUtils.clamp(rawSy, topSafeY, Math.max(topSafeY + 10, bottomSafeY));
         entry.z = _proj.z;
-        const isFocus =
-          activeIdRef.current === stop.id ||
-          walkingIdRef.current === stop.id ||
-          hoveredStopId === stop.id;
         entry.priority = isFocus ? 2 : 1;
       }
 
       // Sort copy-free via index ranking: higher priority & nearer pins claim anchor spots first
       _placedPins.length = 0;
-      const minX = viewW < 640 ? 86 : 104;
-      const minY = viewW < 640 ? 28 : 30;
+      const minX = viewW < 640 ? 90 : 108;
+      const minY = viewW < 640 ? 32 : 34;
 
       for (let pass = 2; pass >= 1; pass--) {
         for (let i = 0; i < _pinEntries.length; i++) {
@@ -1431,10 +1812,20 @@ export function VillageScene({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', endPovDrag);
+      renderer.domElement.removeEventListener('pointerleave', endPovDrag);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
       for (const g of world.disposables) g.dispose();
+      dustGeo.dispose();
+      dustMat.dispose();
+      routeGeo.dispose();
+      routeMat.dispose();
+      destBeaconGeo.dispose();
+      destBeaconMat.dispose();
+      destBeamGeo.dispose();
+      destBeamMat.dispose();
       for (const t of mats.textures) t.dispose();
       for (const m of mats.materials) m.dispose();
       envRT.dispose();

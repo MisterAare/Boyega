@@ -1,12 +1,7 @@
-export type TownEra = 'day' | 'afternoon' | 'evening';
-export type TownModePreference = 'auto' | TownEra;
+export type TownEra = 'day';
 
-export function resolveTownEra(pref: TownModePreference, date = new Date()): TownEra {
-  if (pref !== 'auto') return pref;
-  const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return 'day';
-  if (hour >= 12 && hour < 17) return 'afternoon';
-  return 'evening';
+export function resolveTownEra(): TownEra {
+  return 'day';
 }
 
 export interface SkillBarMetric {
@@ -409,22 +404,6 @@ export const ERA_CAMPS: Record<TownEra, EraCampConfig> = {
     firePos: [-8.95, 1.2],
     seatPos: [-8.1, 1.25],
   },
-  afternoon: {
-    stableCenter: [-10.8, 3.6],
-    stallPos: [-10.6, 3.7],
-    stallYaw: Math.PI / 2,
-    mountPos: [-8.6, 3.7],
-    firePos: [-7.1, 4.35],
-    seatPos: [-6.1, 4.35],
-  },
-  evening: {
-    stableCenter: [8.4, 4.8],
-    stallPos: [8.4, 4.7],
-    stallYaw: -Math.PI / 2,
-    mountPos: [6.4, 4.7],
-    firePos: [5.0, 5.4],
-    seatPos: [4.1, 5.45],
-  },
 };
 
 export interface EraStopPlacement {
@@ -433,47 +412,7 @@ export interface EraStopPlacement {
   rotationY: number;
 }
 
-const MODERN_PLACEMENTS: Record<string, EraStopPlacement> = {
-  summary: { position: [-14.2, -4.4], doorPosition: [-11.8, -4.4], rotationY: Math.PI / 2 },
-  'tech-core': { position: [-5.6, -12.8], doorPosition: [-5.6, -10.2], rotationY: 0 },
-  'data-analyst': { position: [6.0, -12.6], doorPosition: [6.0, -10.0], rotationY: 0 },
-  'bi-experience': { position: [16.4, -8.8], doorPosition: [13.8, -8.8], rotationY: -Math.PI / 2 },
-  'market-intel': { position: [14.8, 2.6], doorPosition: [12.4, 2.6], rotationY: -Math.PI / 2 },
-  education: { position: [7.6, 9.2], doorPosition: [7.6, 6.8], rotationY: Math.PI },
-  certifications: { position: [-3.2, 9.6], doorPosition: [-3.2, 7.2], rotationY: Math.PI },
-  skills: { position: [-14.6, 11.4], doorPosition: [-12.6, 9.6], rotationY: 0.72 },
-  hobbies: { position: [11.8, -17.6], doorPosition: [11.8, -14.6], rotationY: 0 },
-  contact: { position: [0, 0], doorPosition: [0, 2.0], rotationY: 0 },
-};
-
-const EVENING_PLACEMENTS: Record<string, EraStopPlacement> = {
-  summary: { position: [6.8, -6.2], doorPosition: [5.4, -4.2], rotationY: -0.58 },
-  'tech-core': { position: [-15.4, -6.8], doorPosition: [-13.0, -5.8], rotationY: 1.1 },
-  'data-analyst': { position: [-6.8, -14.8], doorPosition: [-6.8, -12.2], rotationY: 0 },
-  'bi-experience': { position: [15.8, -12.4], doorPosition: [13.4, -10.8], rotationY: -0.82 },
-  'market-intel': { position: [16.4, 2.8], doorPosition: [13.8, 2.8], rotationY: -Math.PI / 2 },
-  education: { position: [-9.2, 8.6], doorPosition: [-9.2, 6.2], rotationY: Math.PI },
-  certifications: { position: [3.8, 10.6], doorPosition: [3.8, 8.2], rotationY: Math.PI },
-  skills: { position: [-16.2, 12.0], doorPosition: [-14.0, 10.2], rotationY: 0.65 },
-  hobbies: { position: [-13.8, -17.4], doorPosition: [-13.8, -14.4], rotationY: 0.25 },
-  contact: { position: [0, 0], doorPosition: [0.5, 1.9], rotationY: 0 },
-};
-
-export function getStopPlacement(stop: VillageStop, era: TownEra): EraStopPlacement {
-  if (era === 'afternoon') {
-    return MODERN_PLACEMENTS[stop.id] ?? {
-      position: stop.position,
-      doorPosition: stop.doorPosition,
-      rotationY: stop.rotationY,
-    };
-  }
-  if (era === 'evening') {
-    return EVENING_PLACEMENTS[stop.id] ?? {
-      position: stop.position,
-      doorPosition: stop.doorPosition,
-      rotationY: stop.rotationY,
-    };
-  }
+export function getStopPlacement(stop: VillageStop, _era?: TownEra): EraStopPlacement {
   return {
     position: stop.position,
     doorPosition: stop.doorPosition,
@@ -483,7 +422,7 @@ export function getStopPlacement(stop: VillageStop, era: TownEra): EraStopPlacem
 
 export type RoadSegment = [number, number, number, number];
 
-// Visible road segments per era (every doorPosition & camp mountPos connects directly to these roads)
+// Visible road segments (every doorPosition & camp mountPos connects directly to these roads)
 export const ERA_ROAD_EDGES: Record<TownEra, RoadSegment[]> = {
   day: [
     // High Street (Stableyard -> Plaza West & Plaza East -> Market -> Windmill)
@@ -518,65 +457,6 @@ export const ERA_ROAD_EDGES: Record<TownEra, RoadSegment[]> = {
     [-11.2, -8.8, ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1]],
     [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -13.2, 9.4],
   ],
-  afternoon: [
-    // Carport driveway apron + West Boulevard
-    [ERA_CAMPS.afternoon.stallPos[0], ERA_CAMPS.afternoon.stallPos[1], ERA_CAMPS.afternoon.mountPos[0], ERA_CAMPS.afternoon.mountPos[1]],
-    [ERA_CAMPS.afternoon.mountPos[0], ERA_CAMPS.afternoon.mountPos[1], -1.85, 0],
-    [ERA_CAMPS.afternoon.mountPos[0], ERA_CAMPS.afternoon.mountPos[1], -11.8, -4.4],
-    [ERA_CAMPS.afternoon.mountPos[0], ERA_CAMPS.afternoon.mountPos[1], -12.6, 9.6],
-
-    // North Boulevard & Uptown Grid
-    [0, -1.85, 0, -10.1],
-    [-11.8, -4.4, -5.6, -10.2],
-    [-5.6, -10.2, 0, -10.1],
-    [0, -10.1, 6.0, -10.0],
-    [6.0, -10.0, 11.8, -14.6],
-    [6.0, -10.0, 13.8, -8.8],
-
-    // East Financial Avenue
-    [13.8, -8.8, 12.4, 2.6],
-    [1.85, 0, 12.4, 2.6],
-
-    // South Downtown Boulevard & Bridge Approach
-    [0, 2.0, 0, 7.0],
-    [0, 7.0, -3.2, 7.2],
-    [-3.2, 7.2, -12.6, 9.6],
-    [0, 7.0, 7.6, 6.8],
-    [7.6, 6.8, 12.4, 2.6],
-    [0, 7.0, -2.5, 14.0],
-  ],
-  evening: [
-    // East Carport driveway + Lantern-lit East Avenue
-    [ERA_CAMPS.evening.stallPos[0], ERA_CAMPS.evening.stallPos[1], ERA_CAMPS.evening.mountPos[0], ERA_CAMPS.evening.mountPos[1]],
-    [ERA_CAMPS.evening.mountPos[0], ERA_CAMPS.evening.mountPos[1], 1.9, 0],
-    [ERA_CAMPS.evening.mountPos[0], ERA_CAMPS.evening.mountPos[1], 13.8, 2.8],
-    [13.8, 2.8, 5.4, -4.2],
-
-    // North-East Square Boulevard (routing cleanly around Townhouse [6.8, -6.2])
-    [1.9, 0, 5.4, -4.2],
-    [0, -1.9, 4.2, -9.2],
-    [4.2, -9.2, 5.4, -4.2],
-    [4.2, -9.2, 13.4, -10.8],
-
-    // North Brick Lane (to Castle Estate)
-    [0, -1.9, -6.8, -12.2],
-    [-6.8, -12.2, 4.2, -9.2],
-    [-6.8, -12.2, -13.8, -14.4],
-
-    // West Promenade Street
-    [-1.9, 0, -13.0, -5.8],
-    [-13.0, -5.8, -13.8, -14.4],
-    [-13.0, -5.8, -9.2, 6.2],
-    [-9.2, 6.2, -14.0, 6.4],
-    [-14.0, 6.4, -14.0, 10.2],
-
-    // South Town Square & Stone Bridge Approach
-    [0.5, 1.9, -2.5, 9.2],
-    [-2.5, 9.2, -2.5, 14.0],
-    [-2.5, 9.2, -9.2, 6.2],
-    [-2.5, 9.2, 3.8, 8.2],
-    [3.8, 8.2, ERA_CAMPS.evening.mountPos[0], ERA_CAMPS.evening.mountPos[1]],
-  ],
 };
 
 // Paved roundabout segments circling the central monument inside the central plaza pad
@@ -586,18 +466,6 @@ export const ERA_PLAZA_EDGES: Record<TownEra, RoadSegment[]> = {
     [0, -1.85, 1.85, 0],
     [1.85, 0, 0.45, 1.55],
     [0.45, 1.55, -1.85, 0],
-  ],
-  afternoon: [
-    [-1.85, 0, 0, -1.85],
-    [0, -1.85, 1.85, 0],
-    [1.85, 0, 0, 2.0],
-    [0, 2.0, -1.85, 0],
-  ],
-  evening: [
-    [-1.9, 0, 0, -1.9],
-    [0, -1.9, 1.9, 0],
-    [1.9, 0, 0.5, 1.9],
-    [0.5, 1.9, -1.9, 0],
   ],
 };
 
