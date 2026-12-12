@@ -579,34 +579,54 @@ export function buildCowMesh(
   const body = new THREE.Group();
   root.add(body);
 
-  // Dairy cow barrel torso + brown patches
-  addPart(body, trackGeo(new THREE.BoxGeometry(0.46, 0.42, 0.84), d), mats.cowHide, [0, 0.56, 0]);
-  addPart(body, trackGeo(new THREE.BoxGeometry(0.48, 0.24, 0.32), d), mats.cowPatch, [0, 0.62, 0.06]);
-  addPart(body, trackGeo(new THREE.BoxGeometry(0.48, 0.2, 0.22), d), mats.cowPatch, [0, 0.56, -0.26]);
+  // Rounded bovine barrel torso, organic hide patches, pink udder & hanging tail
+  addPart(body, trackGeo(new THREE.CapsuleGeometry(0.225, 0.44, 6, 12), d), mats.cowHide, [0, 0.56, 0], [Math.PI / 2, 0, 0], [1.0, 1.0, 0.96]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.225, 10, 8), d), mats.cowPatch, [0.02, 0.58, 0.08], [0, 0, 0], [1.04, 0.94, 0.85]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.205, 10, 8), d), mats.cowPatch, [-0.03, 0.57, -0.22], [0, 0, 0], [1.02, 0.92, 0.72]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.085, 8, 6), d), mats.skin, [0, 0.37, -0.18], [0, 0, 0], [1.1, 0.75, 1.0]);
 
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.085, 0.34, 0.085), d);
+  // Tail with dark brush tip
+  addPart(body, trackGeo(new THREE.CylinderGeometry(0.018, 0.012, 0.34, 6), d), mats.cowHide, [0, 0.46, -0.45], [0.22, 0, 0]);
+  addPart(body, trackGeo(new THREE.ConeGeometry(0.03, 0.09, 6), d), mats.cowPatch, [0, 0.29, -0.49], [Math.PI, 0, 0]);
+
+  // Leather neck collar + brass cowbell
+  addPart(body, trackGeo(new THREE.TorusGeometry(0.14, 0.018, 5, 12), d), mats.horseSaddle, [0, 0.62, 0.36], [0.45, 0, 0]);
+  addPart(body, trackGeo(new THREE.ConeGeometry(0.04, 0.07, 6), d), mats.brass, [0, 0.46, 0.44]);
+
+  // Stout tapered legs with knee joints & dark hooves
+  const upperGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.042, 0.19, 8), d);
+  const lowerGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.032, 0.15, 8), d);
+  const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.044, 0.045, 8), d);
   const legs: THREE.Group[] = [];
   for (const [lx, lz] of [
-    [-0.14, 0.28],
-    [0.14, 0.28],
-    [-0.14, -0.28],
-    [0.14, -0.28],
+    [-0.135, 0.26],
+    [0.135, 0.26],
+    [-0.135, -0.26],
+    [0.135, -0.26],
   ]) {
     const leg = new THREE.Group();
-    leg.position.set(lx, 0.36, lz);
-    addPart(leg, legGeo, mats.cowHide, [0, -0.17, 0]);
+    leg.position.set(lx, 0.37, lz);
+    addPart(leg, upperGeo, mats.cowHide, [0, -0.09, 0]);
+    addPart(leg, lowerGeo, mats.cowHide, [0, -0.24, 0]);
+    addPart(leg, hoofGeo, mats.cowPatch, [0, -0.34, 0.005]);
     body.add(leg);
     legs.push(leg);
   }
 
+  // Broad sculpted cow head, soft pink muzzle, nostrils, eyes, ears & curved horns
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.62, 0.42);
-  addPart(headPivot, trackGeo(new THREE.BoxGeometry(0.24, 0.24, 0.3), d), mats.cowPatch, [0, 0.04, 0.14], [0.2, 0, 0]);
-  addPart(headPivot, trackGeo(new THREE.BoxGeometry(0.2, 0.12, 0.12), d), mats.skin, [0, -0.02, 0.28], [0.2, 0, 0]);
-  // Little horns
-  const hornGeo = trackGeo(new THREE.ConeGeometry(0.03, 0.11, 5), d);
-  addPart(headPivot, hornGeo, mats.sailCanvas, [-0.1, 0.18, 0.1], [0, 0, 0.4]);
-  addPart(headPivot, hornGeo, mats.sailCanvas, [0.1, 0.18, 0.1], [0, 0, -0.4]);
+  headPivot.position.set(0, 0.62, 0.4);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.135, 10, 8), d), mats.cowPatch, [0, 0.04, 0.12], [0.22, 0, 0], [0.95, 0.95, 1.15]);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.09, 10, 8), d), mats.skin, [0, -0.02, 0.24], [0.2, 0, 0], [1.05, 0.72, 0.85]);
+  const cEyeGeo = trackGeo(new THREE.SphereGeometry(0.018, 6, 6), d);
+  addPart(headPivot, cEyeGeo, mats.castIron, [-0.1, 0.08, 0.17]);
+  addPart(headPivot, cEyeGeo, mats.castIron, [0.1, 0.08, 0.17]);
+  const cEarGeo = trackGeo(new THREE.CapsuleGeometry(0.025, 0.07, 4, 6), d);
+  addPart(headPivot, cEarGeo, mats.cowPatch, [-0.15, 0.09, 0.08], [0, 0, 1.2]);
+  addPart(headPivot, cEarGeo, mats.cowPatch, [0.15, 0.09, 0.08], [0, 0, -1.2]);
+  const hornGeo = trackGeo(new THREE.ConeGeometry(0.026, 0.12, 6), d);
+  addPart(headPivot, hornGeo, mats.sailCanvas, [-0.095, 0.16, 0.09], [0.2, 0, 0.62]);
+  addPart(headPivot, hornGeo, mats.sailCanvas, [0.095, 0.16, 0.09], [0.2, 0, -0.62]);
   body.add(headPivot);
 
   return { root, body, headPivot, legs };
@@ -617,12 +637,19 @@ export function buildDuckMesh(
   d: THREE.BufferGeometry[],
 ): { root: THREE.Group; tailPivot: THREE.Group } {
   const root = new THREE.Group();
-  addPart(root, trackGeo(new THREE.SphereGeometry(0.14, 10, 8), d), mats.duckBody, [0, 0.08, 0], [0, 0, 0], [0.85, 0.75, 1.4]);
-  addPart(root, trackGeo(new THREE.SphereGeometry(0.09, 8, 8), d), mats.duckHead, [0, 0.2, 0.14]);
-  addPart(root, trackGeo(new THREE.BoxGeometry(0.07, 0.035, 0.1), d), mats.duckBeak, [0, 0.19, 0.24]);
+  // Streamlined waterfowl hull, folded wing flanks, S-neck, green head, eyes & wide rounded bill
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.135, 12, 8), d), mats.duckBody, [0, 0.08, 0], [0, 0, 0], [0.85, 0.72, 1.45]);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.085, 8, 6), d), mats.deerCoat, [-0.085, 0.1, -0.02], [0, -0.1, 0.15], [0.35, 0.55, 1.3]);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.085, 8, 6), d), mats.deerCoat, [0.085, 0.1, -0.02], [0, 0.1, -0.15], [0.35, 0.55, 1.3]);
+  addPart(root, trackGeo(new THREE.CylinderGeometry(0.042, 0.056, 0.14, 8), d), mats.duckHead, [0, 0.16, 0.12], [0.25, 0, 0]);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.072, 10, 8), d), mats.duckHead, [0, 0.23, 0.15], [0, 0, 0], [0.92, 0.95, 1.08]);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.012, 6, 6), d), mats.castIron, [-0.055, 0.245, 0.18]);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.012, 6, 6), d), mats.castIron, [0.055, 0.245, 0.18]);
+  addPart(root, trackGeo(new THREE.CapsuleGeometry(0.024, 0.06, 4, 6), d), mats.duckBeak, [0, 0.215, 0.24], [Math.PI / 2, 0, 0], [1.25, 1.0, 0.52]);
+
   const tailPivot = new THREE.Group();
   tailPivot.position.set(0, 0.12, -0.18);
-  addPart(tailPivot, trackGeo(new THREE.ConeGeometry(0.06, 0.14, 5), d), mats.duckBody, [0, 0.04, -0.04], [-0.9, 0, 0]);
+  addPart(tailPivot, trackGeo(new THREE.ConeGeometry(0.055, 0.14, 6), d), mats.duckBody, [0, 0.04, -0.04], [-0.92, 0, 0], [1.1, 1.0, 0.55]);
   root.add(tailPivot);
   return { root, tailPivot };
 }
@@ -636,21 +663,28 @@ export function buildBirdMesh(
   const s = isHawk ? 1.55 : 1.15;
   const bodyMat = isHawk ? mats.horseCoat : mats.birdFeather;
   const wingMat = isHawk ? mats.deerCoat : mats.sailCanvas;
+  const tipMat = isHawk ? mats.horseMane : mats.birdFeather;
 
-  addPart(root, trackGeo(new THREE.SphereGeometry(0.085 * s, 8, 6), d), bodyMat, [0, 0, 0], [0, 0, 0], [0.72, 0.72, 1.75]);
-  // Pointed beak & fanned tail feathers so birds read clearly in flight
-  addPart(root, trackGeo(new THREE.ConeGeometry(0.028 * s, 0.09 * s, 5), d), mats.duckBeak, [0, 0.01 * s, 0.16 * s], [Math.PI / 2, 0, 0]);
-  addPart(root, trackGeo(new THREE.BoxGeometry(0.12 * s, 0.015 * s, 0.14 * s), d), bodyMat, [0, 0.01 * s, -0.17 * s]);
+  // Aerodynamic avian body, distinct head, eyes, curved/pointed beak & fanned tail wedge
+  addPart(root, trackGeo(new THREE.CapsuleGeometry(0.056 * s, 0.14 * s, 5, 10), d), bodyMat, [0, 0, 0], [Math.PI / 2, 0, 0], [0.95, 1.0, 0.85]);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.048 * s, 8, 8), d), bodyMat, [0, 0.015 * s, 0.11 * s]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.02 * s, 0.075 * s, 6), d), mats.duckBeak, [0, 0.008 * s, 0.18 * s], [Math.PI / 2 + (isHawk ? 0.18 : 0), 0, 0]);
+  addPart(root, trackGeo(new THREE.CylinderGeometry(0.025 * s, 0.095 * s, 0.16 * s, 6), d), tipMat, [0, 0.008 * s, -0.17 * s], [Math.PI / 2, 0, 0], [1.15, 1.0, 0.16]);
 
-  const wingGeo = trackGeo(new THREE.BoxGeometry(0.32 * s, 0.022 * s, 0.13 * s), d);
+  // Swept two-segment dihedral wings (inner covert + angled outer primary feather wingtip)
+  const innerWingGeo = trackGeo(new THREE.CylinderGeometry(0.055 * s, 0.072 * s, 0.2 * s, 6), d);
+  const outerWingGeo = trackGeo(new THREE.ConeGeometry(0.052 * s, 0.22 * s, 5), d);
+
   const leftWing = new THREE.Group();
-  leftWing.position.set(-0.04 * s, 0.02 * s, 0);
-  addPart(leftWing, wingGeo, wingMat, [-0.16 * s, 0, -0.01 * s], [0, 0.12, 0]);
+  leftWing.position.set(-0.04 * s, 0.018 * s, 0.01 * s);
+  addPart(leftWing, innerWingGeo, wingMat, [-0.1 * s, 0.01 * s, 0], [0, 0.12, Math.PI / 2 - 0.08], [0.22, 1.0, 1.0]);
+  addPart(leftWing, outerWingGeo, tipMat, [-0.28 * s, 0.025 * s, -0.04 * s], [0, 0.28, Math.PI / 2 + 0.05], [0.18, 1.0, 1.0]);
   root.add(leftWing);
 
   const rightWing = new THREE.Group();
-  rightWing.position.set(0.04 * s, 0.02 * s, 0);
-  addPart(rightWing, wingGeo, wingMat, [0.16 * s, 0, -0.01 * s], [0, -0.12, 0]);
+  rightWing.position.set(0.04 * s, 0.018 * s, 0.01 * s);
+  addPart(rightWing, innerWingGeo, wingMat, [0.1 * s, 0.01 * s, 0], [0, -0.12, -Math.PI / 2 + 0.08], [0.22, 1.0, 1.0]);
+  addPart(rightWing, outerWingGeo, tipMat, [0.28 * s, 0.025 * s, -0.04 * s], [0, -0.28, -Math.PI / 2 - 0.05], [0.18, 1.0, 1.0]);
   root.add(rightWing);
 
   return { root, leftWing, rightWing };

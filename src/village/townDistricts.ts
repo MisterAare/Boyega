@@ -94,25 +94,33 @@ function buildTownPerson(
   rightLeg: THREE.Group;
 } {
   const root = new THREE.Group();
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.34, 0.11), d);
+  const thighGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.044, 0.19, 8), d);
+  const shinGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.036, 0.14, 8), d);
+  const bootFootGeo = trackGeo(new THREE.CapsuleGeometry(0.038, 0.08, 4, 6), d);
 
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.08, seated ? 0.2 : 0.34, 0);
+  leftLeg.position.set(-0.08, seated ? 0.2 : 0.35, 0);
   if (seated) {
-    addPart(leftLeg, trackGeo(new THREE.BoxGeometry(0.11, 0.11, 0.22), d), outfit.pants, [0, -0.02, 0.08]);
-    addPart(leftLeg, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.1), d), outfit.pants, [0, -0.13, 0.17]);
+    addPart(leftLeg, thighGeo, outfit.pants, [0, -0.02, 0.09], [Math.PI / 2, 0, 0]);
+    addPart(leftLeg, shinGeo, outfit.pants, [0, -0.1, 0.17]);
+    addPart(leftLeg, bootFootGeo, mats.walkerBoots, [0, -0.17, 0.2], [Math.PI / 2, 0, 0]);
   } else {
-    addPart(leftLeg, legGeo, outfit.pants, [0, -0.15, 0]);
+    addPart(leftLeg, thighGeo, outfit.pants, [0, -0.09, 0]);
+    addPart(leftLeg, shinGeo, mats.walkerBoots, [0, -0.24, 0]);
+    addPart(leftLeg, bootFootGeo, mats.walkerBoots, [0, -0.32, 0.03], [Math.PI / 2, 0, 0]);
   }
   root.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.08, seated ? 0.2 : 0.34, 0);
+  rightLeg.position.set(0.08, seated ? 0.2 : 0.35, 0);
   if (seated) {
-    addPart(rightLeg, trackGeo(new THREE.BoxGeometry(0.11, 0.11, 0.22), d), outfit.pants, [0, -0.02, 0.08]);
-    addPart(rightLeg, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.1), d), outfit.pants, [0, -0.13, 0.17]);
+    addPart(rightLeg, thighGeo, outfit.pants, [0, -0.02, 0.09], [Math.PI / 2, 0, 0]);
+    addPart(rightLeg, shinGeo, outfit.pants, [0, -0.1, 0.17]);
+    addPart(rightLeg, bootFootGeo, mats.walkerBoots, [0, -0.17, 0.2], [Math.PI / 2, 0, 0]);
   } else {
-    addPart(rightLeg, legGeo, outfit.pants, [0, -0.15, 0]);
+    addPart(rightLeg, thighGeo, outfit.pants, [0, -0.09, 0]);
+    addPart(rightLeg, shinGeo, mats.walkerBoots, [0, -0.24, 0]);
+    addPart(rightLeg, bootFootGeo, mats.walkerBoots, [0, -0.32, 0.03], [Math.PI / 2, 0, 0]);
   }
   root.add(rightLeg);
 
@@ -120,53 +128,71 @@ function buildTownPerson(
   torso.position.set(0, seated ? 0.22 : 0.38, 0);
   root.add(torso);
 
-  addPart(torso, trackGeo(new THREE.BoxGeometry(0.32, 0.4, 0.2), d), outfit.tunic, [0, 0.2, 0]);
-  addPart(torso, trackGeo(new THREE.SphereGeometry(0.115, 10, 8), d), mats.skin, [0, 0.51, 0]);
+  // Tailored tunic torso, pelvis, belt + collar + neck + sculpted oval head & facial features
+  addPart(torso, trackGeo(new THREE.SphereGeometry(0.115, 8, 6), d), outfit.pants, [0, 0.02, 0], [0, 0, 0], [1.1, 0.6, 0.8]);
+  addPart(torso, trackGeo(new THREE.CylinderGeometry(0.148, 0.122, 0.36, 10), d), outfit.tunic, [0, 0.2, 0], [0, 0, 0], [1.06, 1.0, 0.72]);
+  addPart(torso, trackGeo(new THREE.CylinderGeometry(0.128, 0.13, 0.05, 10), d), mats.walkerBoots, [0, 0.06, 0], [0, 0, 0], [1.06, 1.0, 0.74]);
+  addPart(torso, trackGeo(new THREE.CylinderGeometry(0.044, 0.055, 0.07, 8), d), mats.skin, [0, 0.4, 0]);
+  addPart(torso, trackGeo(new THREE.SphereGeometry(0.115, 12, 10), d), mats.skin, [0, 0.51, 0], [0, 0, 0], [0.92, 1.08, 0.96]);
+  addPart(torso, trackGeo(new THREE.ConeGeometry(0.016, 0.04, 5), d), mats.skin, [0, 0.505, 0.11], [Math.PI / 2.2, 0, 0]);
+  const pEyeGeo = trackGeo(new THREE.SphereGeometry(0.012, 5, 5), d);
+  addPart(torso, pEyeGeo, mats.castIron, [-0.038, 0.53, 0.095]);
+  addPart(torso, pEyeGeo, mats.castIron, [0.038, 0.53, 0.095]);
 
   if (outfit.helmet) {
-    addPart(torso, trackGeo(new THREE.SphereGeometry(0.132, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), d), mats.modernSteel, [0, 0.52, 0]);
-    addPart(torso, trackGeo(new THREE.BoxGeometry(0.05, 0.12, 0.14), d), mats.terracottaRoof, [0, 0.64, -0.02]);
+    addPart(torso, trackGeo(new THREE.SphereGeometry(0.128, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), d), mats.modernSteel, [0, 0.525, 0], [0, 0, 0], [0.94, 1.06, 0.98]);
+    addPart(torso, trackGeo(new THREE.TorusGeometry(0.08, 0.022, 5, 10, Math.PI), d), mats.terracottaRoof, [0, 0.61, -0.01], [0, Math.PI / 2, 0]);
   } else if (outfit.hat) {
-    addPart(torso, trackGeo(new THREE.CylinderGeometry(0.22, 0.24, 0.03, 10), d), outfit.hat, [0, 0.58, 0]);
-    addPart(torso, trackGeo(new THREE.ConeGeometry(0.13, 0.13, 10), d), outfit.hat, [0, 0.66, 0]);
+    addPart(torso, trackGeo(new THREE.CylinderGeometry(0.21, 0.23, 0.024, 12), d), outfit.hat, [0, 0.58, 0]);
+    addPart(torso, trackGeo(new THREE.ConeGeometry(0.12, 0.13, 10), d), outfit.hat, [0, 0.65, 0]);
   } else {
     addPart(
       torso,
-      trackGeo(new THREE.SphereGeometry(0.122, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), d),
+      trackGeo(new THREE.SphereGeometry(0.122, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), d),
       mats.walkerHair,
-      [0, 0.52, 0],
+      [0, 0.52, -0.005],
+      [-0.08, 0, 0],
+      [0.94, 1.04, 0.98],
     );
   }
 
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.085, 0.28, 0.085), d);
+  // Shoulders, tapered sleeves & sculpted skin hands
+  const shoulderGeo = trackGeo(new THREE.SphereGeometry(0.052, 8, 6), d);
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.034, 0.26, 8), d);
+  const handGeo = trackGeo(new THREE.SphereGeometry(0.038, 6, 6), d);
+
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.21, 0.36, 0);
-  addPart(leftArm, armGeo, outfit.tunic, [0, -0.12, 0]);
+  leftArm.position.set(-0.19, 0.35, 0);
+  addPart(leftArm, shoulderGeo, outfit.tunic, [0.02, -0.01, 0]);
+  addPart(leftArm, armGeo, outfit.tunic, [0, -0.13, 0]);
+  addPart(leftArm, handGeo, mats.skin, [0, -0.27, 0]);
   torso.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.21, 0.36, 0);
-  addPart(rightArm, armGeo, outfit.tunic, [0, -0.12, 0]);
+  rightArm.position.set(0.19, 0.35, 0);
+  addPart(rightArm, shoulderGeo, outfit.tunic, [-0.02, -0.01, 0]);
+  addPart(rightArm, armGeo, outfit.tunic, [0, -0.13, 0]);
+  addPart(rightArm, handGeo, mats.skin, [0, -0.27, 0]);
   torso.add(rightArm);
 
   if (outfit.shield) {
-    addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 10), d), mats.terracottaRoof, [-0.05, -0.16, 0.08], [0, 0, Math.PI / 2]);
-    addPart(leftArm, trackGeo(new THREE.SphereGeometry(0.05, 6, 6), d), mats.brass, [-0.075, -0.16, 0.08]);
+    addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 12), d), mats.terracottaRoof, [-0.05, -0.16, 0.08], [0, 0, Math.PI / 2]);
+    addPart(leftArm, trackGeo(new THREE.SphereGeometry(0.05, 8, 6), d), mats.brass, [-0.075, -0.16, 0.08]);
   }
   if (outfit.spear) {
     addPart(rightArm, trackGeo(new THREE.CylinderGeometry(0.016, 0.018, 1.32, 6), d), mats.timberDark, [0, 0.15, 0.09], [0.15, 0, 0]);
-    addPart(rightArm, trackGeo(new THREE.ConeGeometry(0.04, 0.16, 4), d), mats.modernSteel, [0, 0.84, 0.19], [0.15, 0, 0]);
+    addPart(rightArm, trackGeo(new THREE.ConeGeometry(0.04, 0.16, 5), d), mats.modernSteel, [0, 0.84, 0.19], [0.15, 0, 0]);
   }
   if (outfit.hammer) {
     addPart(rightArm, trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 6), d), mats.timberWarm, [0, -0.24, 0.18], [Math.PI / 2, 0, 0]);
-    addPart(rightArm, trackGeo(new THREE.BoxGeometry(0.12, 0.12, 0.2), d), mats.castIron, [0, -0.24, 0.38]);
+    addPart(rightArm, trackGeo(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8), d), mats.castIron, [0, -0.24, 0.38], [Math.PI / 2, 0, 0]);
   }
   if (outfit.basket) {
-    addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.12, 0.09, 0.16, 8), d), mats.thatchRoof, [-0.04, -0.22, 0.08]);
+    addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.12, 0.09, 0.16, 10), d), mats.thatchRoof, [-0.04, -0.22, 0.08]);
   }
   if (outfit.lute) {
-    addPart(torso, trackGeo(new THREE.SphereGeometry(0.14, 8, 6), d), mats.timberWarm, [0, 0.14, 0.16], [0, 0, 0], [1, 1.2, 0.5]);
-    addPart(torso, trackGeo(new THREE.BoxGeometry(0.04, 0.38, 0.04), d), mats.timberDark, [0.16, 0.32, 0.16], [0, 0, -0.65]);
+    addPart(torso, trackGeo(new THREE.SphereGeometry(0.14, 10, 8), d), mats.timberWarm, [0, 0.14, 0.16], [0, 0, 0], [1, 1.2, 0.5]);
+    addPart(torso, trackGeo(new THREE.CylinderGeometry(0.022, 0.025, 0.38, 6), d), mats.timberDark, [0.16, 0.32, 0.16], [0, 0, -0.65]);
   }
   if (outfit.bow) {
     // Curved wooden hunting bow + bowstring + arrow in left hand, quiver on back
@@ -175,8 +201,8 @@ function buildTownPerson(
     addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.44, 5), d), mats.timberDark, [0.02, -0.22, 0.18], [Math.PI / 2, 0, 0]);
     addPart(leftArm, trackGeo(new THREE.ConeGeometry(0.024, 0.06, 4), d), mats.modernSteel, [0.02, -0.22, 0.42], [Math.PI / 2, 0, 0]);
     // Quiver with feathered arrows strapped across back
-    addPart(torso, trackGeo(new THREE.CylinderGeometry(0.05, 0.04, 0.38, 6), d), mats.horseSaddle, [-0.04, 0.26, -0.14], [0, 0, 0.42]);
-    addPart(torso, trackGeo(new THREE.SphereGeometry(0.028, 5, 5), d), mats.terracottaRoof, [0.04, 0.46, -0.14]);
+    addPart(torso, trackGeo(new THREE.CylinderGeometry(0.05, 0.04, 0.38, 8), d), mats.horseSaddle, [-0.04, 0.26, -0.14], [0, 0, 0.42]);
+    addPart(torso, trackGeo(new THREE.ConeGeometry(0.026, 0.055, 5), d), mats.terracottaRoof, [0.04, 0.46, -0.14], [0, 0, 0.42]);
   }
 
   return { root, torso, leftArm, rightArm, leftLeg, rightLeg };

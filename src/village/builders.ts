@@ -750,106 +750,177 @@ function buildHorseRider(mats: VillageMaterials, d: THREE.BufferGeometry[]): Hor
   const horseBody = new THREE.Group();
   root.add(horseBody);
 
-  // Horse torso & hindquarters (centered around y = 0.78)
-  const barrelGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.44, 1.08), d);
-  addPart(horseBody, barrelGeo, mats.horseCoat, [0, 0.78, 0]);
+  // Muscular equine ribcage barrel, chest, withers & croup (centered around y = 0.78)
+  const barrelGeo = trackGeo(new THREE.CapsuleGeometry(0.22, 0.56, 6, 14), d);
+  addPart(horseBody, barrelGeo, mats.horseCoat, [0, 0.78, -0.02], [Math.PI / 2, 0, 0], [0.96, 1.0, 1.02]);
 
-  const chestGeo = trackGeo(new THREE.BoxGeometry(0.44, 0.4, 0.34), d);
-  addPart(horseBody, chestGeo, mats.horseCoat, [0, 0.8, 0.42]);
+  const chestGeo = trackGeo(new THREE.SphereGeometry(0.235, 12, 10), d);
+  addPart(horseBody, chestGeo, mats.horseCoat, [0, 0.8, 0.34], [0, 0, 0], [0.95, 1.05, 1.06]);
 
-  // Saddle & blanket on horse back
-  const blanketGeo = trackGeo(new THREE.BoxGeometry(0.52, 0.06, 0.48), d);
-  addPart(horseBody, blanketGeo, mats.sailCanvas, [0, 1.0, -0.02]);
+  const withersGeo = trackGeo(new THREE.SphereGeometry(0.155, 10, 8), d);
+  addPart(horseBody, withersGeo, mats.horseCoat, [0, 0.94, 0.25], [0, 0, 0], [0.9, 0.9, 1.15]);
 
-  const saddleGeo = trackGeo(new THREE.BoxGeometry(0.48, 0.1, 0.42), d);
-  addPart(horseBody, saddleGeo, mats.horseSaddle, [0, 1.04, -0.02]);
+  const croupGeo = trackGeo(new THREE.SphereGeometry(0.23, 12, 10), d);
+  addPart(horseBody, croupGeo, mats.horseCoat, [0, 0.81, -0.35], [0, 0, 0], [0.96, 1.04, 1.1]);
 
-  // 4 articulated horse legs pivoted at y = 0.60 down to hooves at y = 0
-  const upperLegGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.52, 0.12), d);
-  const hoofGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.09, 0.14), d);
+  // Quilted saddle cloth, contoured leather saddle, pommel/cantle, girth & iron stirrups
+  const blanketGeo = trackGeo(new THREE.CylinderGeometry(0.245, 0.25, 0.48, 12, 1, false, -Math.PI * 0.65, Math.PI * 1.3), d);
+  addPart(horseBody, blanketGeo, mats.sailCanvas, [0, 0.8, -0.03], [Math.PI / 2, 0, 0], [0.98, 1.0, 1.0]);
 
-  const makeLeg = (x: number, z: number) => {
+  const saddleSeatGeo = trackGeo(new THREE.SphereGeometry(0.235, 12, 10), d);
+  addPart(horseBody, saddleSeatGeo, mats.horseSaddle, [0, 0.96, -0.03], [0, 0, 0], [0.96, 0.45, 1.08]);
+
+  const archGeo = trackGeo(new THREE.TorusGeometry(0.14, 0.028, 6, 12, Math.PI), d);
+  addPart(horseBody, archGeo, mats.horseSaddle, [0, 0.99, 0.14], [-0.25, 0, 0]);
+  addPart(horseBody, archGeo, mats.horseSaddle, [0, 1.01, -0.2], [0.35, 0, 0]);
+
+  const girthGeo = trackGeo(new THREE.TorusGeometry(0.228, 0.022, 6, 16), d);
+  addPart(horseBody, girthGeo, mats.horseSaddle, [0, 0.79, 0.05], [0, 0, 0], [0.98, 1.02, 1.0]);
+
+  const stirrupStrapGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 6), d);
+  const stirrupIronGeo = trackGeo(new THREE.TorusGeometry(0.044, 0.009, 5, 10), d);
+  addPart(horseBody, stirrupStrapGeo, mats.horseSaddle, [-0.26, 0.88, 0.03], [0, 0, -0.18]);
+  addPart(horseBody, stirrupIronGeo, mats.castIron, [-0.3, 0.7, 0.04], [0, Math.PI / 2, 0]);
+  addPart(horseBody, stirrupStrapGeo, mats.horseSaddle, [0.26, 0.88, 0.03], [0, 0, 0.18]);
+  addPart(horseBody, stirrupIronGeo, mats.castIron, [0.3, 0.7, 0.04], [0, Math.PI / 2, 0]);
+
+  // 4 articulated 2-segment equine legs (shoulder/thigh, knee/hock, cannon bone, fetlock, flared hoof)
+  const upperLegGeo = trackGeo(new THREE.CylinderGeometry(0.078, 0.054, 0.27, 10), d);
+  const kneeGeo = trackGeo(new THREE.SphereGeometry(0.056, 8, 8), d);
+  const cannonGeo = trackGeo(new THREE.CylinderGeometry(0.046, 0.036, 0.24, 10), d);
+  const fetlockGeo = trackGeo(new THREE.SphereGeometry(0.042, 8, 8), d);
+  const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.062, 0.08, 10), d);
+
+  const makeLeg = (x: number, z: number, isBack: boolean) => {
     const leg = new THREE.Group();
     leg.position.set(x, 0.6, z);
-    addPart(leg, upperLegGeo, mats.horseCoat, [0, -0.26, 0]);
-    addPart(leg, hoofGeo, mats.horseMane, [0, -0.555, 0.01]);
+    addPart(leg, upperLegGeo, mats.horseCoat, [0, -0.13, isBack ? -0.01 : 0.01], [isBack ? 0.1 : -0.04, 0, 0]);
+    addPart(leg, kneeGeo, mats.horseCoat, [0, -0.265, isBack ? -0.025 : 0.015]);
+    addPart(leg, cannonGeo, mats.horseCoat, [0, -0.39, isBack ? -0.01 : 0.005], [isBack ? -0.08 : 0.02, 0, 0]);
+    addPart(leg, fetlockGeo, mats.horseMane, [0, -0.515, 0.01]);
+    addPart(leg, hoofGeo, mats.horseMane, [0, -0.56, 0.02]);
     horseBody.add(leg);
     return leg;
   };
 
-  const frontLeftLeg = makeLeg(-0.16, 0.4);
-  const frontRightLeg = makeLeg(0.16, 0.4);
-  const backLeftLeg = makeLeg(-0.16, -0.4);
-  const backRightLeg = makeLeg(0.16, -0.4);
+  const frontLeftLeg = makeLeg(-0.155, 0.39, false);
+  const frontRightLeg = makeLeg(0.155, 0.39, false);
+  const backLeftLeg = makeLeg(-0.155, -0.38, true);
+  const backRightLeg = makeLeg(0.155, -0.38, true);
 
-  // Horse neck, head, muzzle, ears, mane & bridle
+  // Tapered muscular equine neck, layered crest mane, sculpted head, muzzle, eyes, ears & bridle
   const neckPivot = new THREE.Group();
-  neckPivot.position.set(0, 0.88, 0.44);
+  neckPivot.position.set(0, 0.89, 0.42);
   horseBody.add(neckPivot);
 
-  const neckGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.52, 0.28), d);
-  addPart(neckPivot, neckGeo, mats.horseCoat, [0, 0.22, 0.12], [0.46, 0, 0]);
+  const neckGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.178, 0.56, 12), d);
+  addPart(neckPivot, neckGeo, mats.horseCoat, [0, 0.22, 0.13], [0.54, 0, 0]);
 
-  const maneGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.5, 0.12), d);
-  addPart(neckPivot, maneGeo, mats.horseMane, [0, 0.28, -0.02], [0.46, 0, 0]);
+  const maneTuftGeo = trackGeo(new THREE.ConeGeometry(0.055, 0.18, 6), d);
+  for (let m = 0; m < 5; m++) {
+    const frac = m / 4;
+    addPart(
+      neckPivot,
+      maneTuftGeo,
+      mats.horseMane,
+      [0.018 * (m % 2 === 0 ? 1 : -1), 0.14 + frac * 0.33, -0.01 + frac * 0.2],
+      [-0.85, 0, (m % 2 === 0 ? 0.18 : -0.18)],
+    );
+  }
 
-  const headGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.22, 0.42), d);
-  addPart(neckPivot, headGeo, mats.horseCoat, [0, 0.44, 0.32], [0.32, 0, 0]);
+  // Sculpted equine skull & tapered muzzle
+  const headGeo = trackGeo(new THREE.CapsuleGeometry(0.105, 0.19, 6, 12), d);
+  addPart(neckPivot, headGeo, mats.horseCoat, [0, 0.45, 0.33], [Math.PI / 2 + 0.42, 0, 0], [0.92, 1.0, 1.05]);
 
-  const muzzleGeo = trackGeo(new THREE.BoxGeometry(0.17, 0.16, 0.18), d);
-  addPart(neckPivot, muzzleGeo, mats.horseMane, [0, 0.36, 0.5], [0.32, 0, 0]);
+  const muzzleGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.095, 0.2, 10), d);
+  addPart(neckPivot, muzzleGeo, mats.horseCoat, [0, 0.34, 0.47], [Math.PI / 2 + 0.44, 0, 0]);
 
-  const earGeo = trackGeo(new THREE.ConeGeometry(0.045, 0.12, 5), d);
-  addPart(neckPivot, earGeo, mats.horseCoat, [-0.08, 0.58, 0.24]);
-  addPart(neckPivot, earGeo, mats.horseCoat, [0.08, 0.58, 0.24]);
+  const noseTipGeo = trackGeo(new THREE.SphereGeometry(0.066, 10, 8), d);
+  addPart(neckPivot, noseTipGeo, mats.horseMane, [0, 0.29, 0.56], [0, 0, 0], [0.96, 0.86, 1.0]);
 
-  // Flowing tail pivoted at rump
+  // Equine eyes & forelock
+  const horseEyeGeo = trackGeo(new THREE.SphereGeometry(0.022, 8, 8), d);
+  addPart(neckPivot, horseEyeGeo, mats.castIron, [-0.092, 0.49, 0.36]);
+  addPart(neckPivot, horseEyeGeo, mats.castIron, [0.092, 0.49, 0.36]);
+  addPart(neckPivot, trackGeo(new THREE.ConeGeometry(0.042, 0.14, 6), d), mats.horseMane, [0, 0.55, 0.32], [1.25, 0, 0]);
+
+  // Alert curved equine ears
+  const earGeo = trackGeo(new THREE.ConeGeometry(0.036, 0.135, 7), d);
+  addPart(neckPivot, earGeo, mats.horseCoat, [-0.072, 0.59, 0.25], [0.18, 0, 0.16]);
+  addPart(neckPivot, earGeo, mats.horseCoat, [0.072, 0.59, 0.25], [0.18, 0, -0.16]);
+
+  // Leather bridle (noseband, headstall, brass bit rings & rein straps)
+  const nosebandGeo = trackGeo(new THREE.TorusGeometry(0.075, 0.011, 5, 12), d);
+  addPart(neckPivot, nosebandGeo, mats.horseSaddle, [0, 0.34, 0.48], [0.44, 0, 0]);
+  const browbandGeo = trackGeo(new THREE.TorusGeometry(0.095, 0.011, 5, 12), d);
+  addPart(neckPivot, browbandGeo, mats.horseSaddle, [0, 0.51, 0.31], [0.42, 0, 0]);
+  const bitRingGeo = trackGeo(new THREE.TorusGeometry(0.024, 0.006, 5, 10), d);
+  addPart(neckPivot, bitRingGeo, mats.brass, [-0.076, 0.3, 0.52], [0, Math.PI / 2, 0]);
+  addPart(neckPivot, bitRingGeo, mats.brass, [0.076, 0.3, 0.52], [0, Math.PI / 2, 0]);
+  const reinGeo = trackGeo(new THREE.CylinderGeometry(0.007, 0.007, 0.5, 5), d);
+  addPart(neckPivot, reinGeo, mats.horseSaddle, [-0.1, 0.32, 0.28], [1.48, 0, -0.09]);
+  addPart(neckPivot, reinGeo, mats.horseSaddle, [0.1, 0.32, 0.28], [1.48, 0, 0.09]);
+
+  // Multi-strand flowing tail pivoted at croup
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0.92, -0.54);
-  const tailGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.46, 0.12), d);
-  addPart(tailPivot, tailGeo, mats.horseMane, [0, -0.2, -0.08], [0.42, 0, 0]);
+  tailPivot.position.set(0, 0.91, -0.54);
+  const tailMainGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.018, 0.52, 8), d);
+  const tailSideGeo = trackGeo(new THREE.ConeGeometry(0.044, 0.44, 7), d);
+  addPart(tailPivot, tailMainGeo, mats.horseMane, [0, -0.22, -0.09], [0.44, 0, 0]);
+  addPart(tailPivot, tailSideGeo, mats.horseMane, [-0.03, -0.18, -0.07], [2.75, 0, -0.12]);
+  addPart(tailPivot, tailSideGeo, mats.horseMane, [0.03, -0.18, -0.07], [2.75, 0, 0.12]);
   horseBody.add(tailPivot);
 
-  // Explorer Rider seated astride the saddle (toggled visible while mounted)
+  // Sculpted Explorer Rider seated astride the saddle
   const riderMounted = new THREE.Group();
-  riderMounted.position.set(0, 1.06, -0.03);
+  riderMounted.position.set(0, 1.03, -0.03);
   horseBody.add(riderMounted);
 
-  // Straddling rider legs + boots
-  const rLegGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.13), d);
-  const rBootGeo = trackGeo(new THREE.BoxGeometry(0.13, 0.11, 0.2), d);
-  addPart(riderMounted, rLegGeo, mats.walkerPants, [-0.25, -0.08, 0.04], [0.15, 0, 0.28]);
-  addPart(riderMounted, rBootGeo, mats.walkerBoots, [-0.31, -0.24, 0.1]);
-  addPart(riderMounted, rLegGeo, mats.walkerPants, [0.25, -0.08, 0.04], [0.15, 0, -0.28]);
-  addPart(riderMounted, rBootGeo, mats.walkerBoots, [0.31, -0.24, 0.1]);
+  // Pelvis & straddling thighs, knees, shins & heeled riding boots resting in stirrups
+  addPart(riderMounted, trackGeo(new THREE.SphereGeometry(0.145, 10, 8), d), mats.walkerPants, [0, 0.03, 0], [0, 0, 0], [1.14, 0.68, 0.88]);
+  const rThighGeo = trackGeo(new THREE.CapsuleGeometry(0.064, 0.2, 4, 8), d);
+  const rShinGeo = trackGeo(new THREE.CylinderGeometry(0.056, 0.044, 0.22, 8), d);
+  const rBootFootGeo = trackGeo(new THREE.CapsuleGeometry(0.046, 0.11, 4, 8), d);
+  for (const side of [-1, 1] as const) {
+    addPart(riderMounted, rThighGeo, mats.walkerPants, [side * 0.22, -0.04, 0.05], [0.35, 0, -side * 0.42]);
+    addPart(riderMounted, rShinGeo, mats.walkerBoots, [side * 0.29, -0.21, 0.07], [-0.15, 0, -side * 0.06]);
+    addPart(riderMounted, rBootFootGeo, mats.walkerBoots, [side * 0.3, -0.32, 0.11], [Math.PI / 2, 0, 0]);
+  }
 
-  // Rider torso + backpack
-  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.35, 0.42, 0.22), d);
-  addPart(riderMounted, torsoGeo, mats.walkerJacket, [0, 0.24, 0]);
+  // Tailored tapered jacket torso, waist belt, brass buckle, collar & expedition pack
+  const rTorsoGeo = trackGeo(new THREE.CylinderGeometry(0.165, 0.135, 0.4, 12), d);
+  addPart(riderMounted, rTorsoGeo, mats.walkerJacket, [0, 0.24, 0], [0, 0, 0], [1.08, 1.0, 0.76]);
+  addPart(riderMounted, trackGeo(new THREE.CylinderGeometry(0.142, 0.144, 0.055, 12), d), mats.walkerBoots, [0, 0.08, 0], [0, 0, 0], [1.08, 1.0, 0.78]);
+  addPart(riderMounted, trackGeo(new THREE.BoxGeometry(0.055, 0.048, 0.025), d), mats.brass, [0, 0.08, 0.11]);
+  addPart(riderMounted, trackGeo(new THREE.TorusGeometry(0.095, 0.028, 6, 12), d), mats.timberWarm, [0, 0.44, 0.01], [Math.PI / 2, 0, 0]);
 
-  const packGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.3, 0.13), d);
-  addPart(riderMounted, packGeo, mats.timberWarm, [0, 0.26, -0.16]);
+  // Field pack + rolled canvas bedroll
+  addPart(riderMounted, trackGeo(new THREE.CapsuleGeometry(0.09, 0.15, 4, 8), d), mats.timberWarm, [0, 0.26, -0.16], [0, 0, 0], [1.25, 1.0, 0.65]);
+  addPart(riderMounted, trackGeo(new THREE.CylinderGeometry(0.046, 0.046, 0.26, 8), d), mats.sailCanvas, [0, 0.4, -0.16], [0, 0, Math.PI / 2]);
 
-  // Rider arms reaching forward to hold reins
-  const rArmGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.32, 0.1), d);
-  const rHandGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8), d);
-  addPart(riderMounted, rArmGeo, mats.walkerJacket, [-0.21, 0.28, 0.15], [-0.92, 0, 0.14]);
-  addPart(riderMounted, rArmGeo, mats.walkerJacket, [0.21, 0.28, 0.15], [-0.92, 0, -0.14]);
-  addPart(riderMounted, rHandGeo, mats.skin, [-0.14, 0.17, 0.3], [0, 0, 0]);
-  addPart(riderMounted, rHandGeo, mats.skin, [0.14, 0.17, 0.3], [0, 0, 0]);
+  // Shoulders, tapered sleeves, forearms & hands gripping forward toward reins
+  const rShoulderGeo = trackGeo(new THREE.SphereGeometry(0.068, 8, 8), d);
+  const rArmGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.042, 0.3, 8), d);
+  const rHandGeo = trackGeo(new THREE.SphereGeometry(0.046, 8, 8), d);
+  for (const side of [-1, 1] as const) {
+    addPart(riderMounted, rShoulderGeo, mats.walkerJacket, [side * 0.19, 0.39, 0.01]);
+    addPart(riderMounted, rArmGeo, mats.walkerJacket, [side * 0.2, 0.29, 0.13], [-0.95, 0, -side * 0.16]);
+    addPart(riderMounted, rHandGeo, mats.skin, [side * 0.14, 0.19, 0.26]);
+  }
 
-  // Rider head + explorer cap
-  const rHeadGeo = trackGeo(new THREE.SphereGeometry(0.155, 12, 12), d);
-  addPart(riderMounted, rHeadGeo, mats.skin, [0, 0.58, 0.02]);
+  // Sculpted neck, oval head, nose, eyes, hair & explorer cap
+  addPart(riderMounted, trackGeo(new THREE.CylinderGeometry(0.056, 0.068, 0.1, 8), d), mats.skin, [0, 0.48, 0.01]);
+  addPart(riderMounted, trackGeo(new THREE.SphereGeometry(0.142, 14, 12), d), mats.skin, [0, 0.6, 0.02], [0, 0, 0], [0.92, 1.08, 0.96]);
+  addPart(riderMounted, trackGeo(new THREE.ConeGeometry(0.02, 0.05, 6), d), mats.skin, [0, 0.595, 0.15], [Math.PI / 2.2, 0, 0]);
+  const rEyeGeo = trackGeo(new THREE.SphereGeometry(0.015, 6, 6), d);
+  addPart(riderMounted, rEyeGeo, mats.castIron, [-0.046, 0.625, 0.135]);
+  addPart(riderMounted, rEyeGeo, mats.castIron, [0.046, 0.625, 0.135]);
 
-  const hairGeo = trackGeo(
-    new THREE.SphereGeometry(0.166, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    d,
-  );
-  addPart(riderMounted, hairGeo, mats.walkerHair, [0, 0.6, 0.01]);
-
-  const capBrim = trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.15), d);
-  addPart(riderMounted, capBrim, mats.timberDark, [0, 0.65, 0.14]);
+  const hairGeo = trackGeo(new THREE.SphereGeometry(0.152, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), d);
+  addPart(riderMounted, hairGeo, mats.walkerHair, [0, 0.615, 0.01], [-0.08, 0, 0], [0.94, 1.05, 0.98]);
+  addPart(riderMounted, trackGeo(new THREE.CylinderGeometry(0.14, 0.15, 0.065, 12), d), mats.timberDark, [0, 0.68, 0.015], [-0.08, 0, 0], [0.95, 1.0, 1.02]);
+  const capBrim = trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 12, 1, false, -Math.PI * 0.45, Math.PI * 0.9), d);
+  addPart(riderMounted, capBrim, mats.timberDark, [0, 0.655, 0.1], [0.08, 0, 0]);
 
   return {
     root,
@@ -871,62 +942,73 @@ function buildManOnFoot(mats: VillageMaterials, d: THREE.BufferGeometry[]): ManO
   const body = new THREE.Group();
   root.add(body);
 
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.13, 0.34, 0.13), d);
-  const bootGeo = trackGeo(new THREE.BoxGeometry(0.145, 0.11, 0.2), d);
+  const thighGeo = trackGeo(new THREE.CylinderGeometry(0.064, 0.05, 0.22, 8), d);
+  const shinGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.042, 0.15, 8), d);
+  const bootFootGeo = trackGeo(new THREE.CapsuleGeometry(0.046, 0.1, 4, 8), d);
 
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.1, 0.42, 0);
-  addPart(leftLeg, legGeo, mats.walkerPants, [0, -0.17, 0]);
-  addPart(leftLeg, bootGeo, mats.walkerBoots, [0, -0.36, 0.03]);
+  leftLeg.position.set(-0.095, 0.42, 0);
+  addPart(leftLeg, thighGeo, mats.walkerPants, [0, -0.1, 0]);
+  addPart(leftLeg, shinGeo, mats.walkerBoots, [0, -0.28, 0]);
+  addPart(leftLeg, bootFootGeo, mats.walkerBoots, [0, -0.37, 0.04], [Math.PI / 2, 0, 0]);
   body.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.1, 0.42, 0);
-  addPart(rightLeg, legGeo, mats.walkerPants, [0, -0.17, 0]);
-  addPart(rightLeg, bootGeo, mats.walkerBoots, [0, -0.36, 0.03]);
+  rightLeg.position.set(0.095, 0.42, 0);
+  addPart(rightLeg, thighGeo, mats.walkerPants, [0, -0.1, 0]);
+  addPart(rightLeg, shinGeo, mats.walkerBoots, [0, -0.28, 0]);
+  addPart(rightLeg, bootFootGeo, mats.walkerBoots, [0, -0.37, 0.04], [Math.PI / 2, 0, 0]);
   body.add(rightLeg);
 
-  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.44, 0.22), d);
-  addPart(body, torsoGeo, mats.walkerJacket, [0, 0.64, 0]);
+  // Tailored torso, belt with brass buckle, collar & field backpack
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.14, 10, 8), d), mats.walkerPants, [0, 0.43, 0], [0, 0, 0], [1.1, 0.65, 0.82]);
+  const torsoGeo = trackGeo(new THREE.CylinderGeometry(0.168, 0.138, 0.42, 12), d);
+  addPart(body, torsoGeo, mats.walkerJacket, [0, 0.64, 0], [0, 0, 0], [1.08, 1.0, 0.78]);
 
-  const beltGeo = trackGeo(new THREE.BoxGeometry(0.38, 0.065, 0.24), d);
-  addPart(body, beltGeo, mats.walkerBoots, [0, 0.46, 0]);
+  const beltGeo = trackGeo(new THREE.CylinderGeometry(0.146, 0.148, 0.058, 12), d);
+  addPart(body, beltGeo, mats.walkerBoots, [0, 0.47, 0], [0, 0, 0], [1.08, 1.0, 0.8]);
+  addPart(body, trackGeo(new THREE.BoxGeometry(0.055, 0.048, 0.025), d), mats.brass, [0, 0.47, 0.115]);
+  addPart(body, trackGeo(new THREE.TorusGeometry(0.095, 0.026, 6, 12), d), mats.timberWarm, [0, 0.85, 0.01], [Math.PI / 2, 0, 0]);
 
-  const packGeo = trackGeo(new THREE.BoxGeometry(0.26, 0.3, 0.13), d);
-  addPart(body, packGeo, mats.timberWarm, [0, 0.66, -0.16]);
+  addPart(body, trackGeo(new THREE.CapsuleGeometry(0.09, 0.15, 4, 8), d), mats.timberWarm, [0, 0.66, -0.16], [0, 0, 0], [1.25, 1.0, 0.65]);
+  addPart(body, trackGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.25, 8), d), mats.sailCanvas, [0, 0.8, -0.16], [0, 0, Math.PI / 2]);
 
-  const armGeo = trackGeo(new THREE.BoxGeometry(0.105, 0.32, 0.105), d);
-  const handGeo = trackGeo(new THREE.SphereGeometry(0.055, 8, 8), d);
+  const shoulderGeo = trackGeo(new THREE.SphereGeometry(0.064, 8, 8), d);
+  const armGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.04, 0.3, 8), d);
+  const handGeo = trackGeo(new THREE.SphereGeometry(0.046, 8, 8), d);
 
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.24, 0.83, 0);
+  leftArm.position.set(-0.21, 0.82, 0);
+  addPart(leftArm, shoulderGeo, mats.walkerJacket, [0.02, -0.01, 0]);
   addPart(leftArm, armGeo, mats.walkerJacket, [0, -0.15, 0]);
-  addPart(leftArm, handGeo, mats.skin, [0, -0.33, 0]);
+  addPart(leftArm, handGeo, mats.skin, [0, -0.32, 0]);
   body.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.24, 0.83, 0);
+  rightArm.position.set(0.21, 0.82, 0);
+  addPart(rightArm, shoulderGeo, mats.walkerJacket, [-0.02, -0.01, 0]);
   addPart(rightArm, armGeo, mats.walkerJacket, [0, -0.15, 0]);
-  addPart(rightArm, handGeo, mats.skin, [0, -0.33, 0]);
+  addPart(rightArm, handGeo, mats.skin, [0, -0.32, 0]);
 
   // Wooden cooking spoon held in right hand (shown when cooking by fire)
-  const spoonGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.025, 0.46, 6), d);
-  const spoon = addPart(rightArm, spoonGeo, mats.timberWarm, [0, -0.34, 0.2], [Math.PI / 2.2, 0, 0]);
+  const spoonGeo = trackGeo(new THREE.CylinderGeometry(0.016, 0.022, 0.46, 6), d);
+  const spoon = addPart(rightArm, spoonGeo, mats.timberWarm, [0, -0.33, 0.2], [Math.PI / 2.2, 0, 0]);
   body.add(rightArm);
 
   const head = new THREE.Group();
-  head.position.set(0, 0.91, 0);
-  const headGeo = trackGeo(new THREE.SphereGeometry(0.155, 12, 12), d);
-  addPart(head, headGeo, mats.skin, [0, 0.13, 0]);
+  head.position.set(0, 0.88, 0);
+  addPart(head, trackGeo(new THREE.CylinderGeometry(0.054, 0.066, 0.08, 8), d), mats.skin, [0, 0.02, 0]);
+  addPart(head, trackGeo(new THREE.SphereGeometry(0.142, 14, 12), d), mats.skin, [0, 0.14, 0], [0, 0, 0], [0.92, 1.08, 0.96]);
+  addPart(head, trackGeo(new THREE.ConeGeometry(0.02, 0.05, 6), d), mats.skin, [0, 0.135, 0.135], [Math.PI / 2.2, 0, 0]);
+  const fEyeGeo = trackGeo(new THREE.SphereGeometry(0.015, 6, 6), d);
+  addPart(head, fEyeGeo, mats.castIron, [-0.046, 0.165, 0.12]);
+  addPart(head, fEyeGeo, mats.castIron, [0.046, 0.165, 0.12]);
 
-  const hairGeo = trackGeo(
-    new THREE.SphereGeometry(0.166, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    d,
-  );
-  addPart(head, hairGeo, mats.walkerHair, [0, 0.15, -0.01]);
-
-  const capBrim = trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.15), d);
-  addPart(head, capBrim, mats.timberDark, [0, 0.2, 0.14]);
+  const hairGeo = trackGeo(new THREE.SphereGeometry(0.152, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), d);
+  addPart(head, hairGeo, mats.walkerHair, [0, 0.155, -0.01], [-0.08, 0, 0], [0.94, 1.05, 0.98]);
+  addPart(head, trackGeo(new THREE.CylinderGeometry(0.14, 0.15, 0.065, 12), d), mats.timberDark, [0, 0.22, -0.005], [-0.08, 0, 0], [0.95, 1.0, 1.02]);
+  const capBrim = trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 12, 1, false, -Math.PI * 0.45, Math.PI * 0.9), d);
+  addPart(head, capBrim, mats.timberDark, [0, 0.195, 0.085], [0.08, 0, 0]);
   body.add(head);
 
   return { root, body, leftLeg, rightLeg, leftArm, rightArm, head, spoon };
@@ -1065,31 +1147,46 @@ function buildSheepMesh(
   const body = new THREE.Group();
   root.add(body);
 
-  const woolGeo = trackGeo(new THREE.DodecahedronGeometry(0.25, 1), d);
-  addPart(body, woolGeo, mats.sheepWool, [0, 0.34, 0], [0, 0, 0], [0.95, 0.88, 1.32]);
+  // Fluffy layered fleece torso (overlapping soft wool spheres + stubby wool tail)
+  const coreWoolGeo = trackGeo(new THREE.CapsuleGeometry(0.2, 0.24, 5, 10), d);
+  addPart(body, coreWoolGeo, mats.sheepWool, [0, 0.34, 0], [Math.PI / 2, 0, 0], [1.05, 1.0, 0.96]);
+  const puffGeo = trackGeo(new THREE.SphereGeometry(0.17, 10, 8), d);
+  addPart(body, puffGeo, mats.sheepWool, [-0.08, 0.36, 0.08]);
+  addPart(body, puffGeo, mats.sheepWool, [0.08, 0.36, 0.08]);
+  addPart(body, puffGeo, mats.sheepWool, [-0.07, 0.37, -0.1]);
+  addPart(body, puffGeo, mats.sheepWool, [0.07, 0.37, -0.1]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.085, 8, 6), d), mats.sheepWool, [0, 0.36, -0.28]);
 
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.22, 0.06), d);
+  // Slender tapered legs + tiny cloven hooves
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.026, 0.21, 8), d);
+  const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.028, 0.034, 0.035, 8), d);
   const legs: THREE.Group[] = [];
   for (const [lx, lz] of [
-    [-0.11, 0.15],
-    [0.11, 0.15],
-    [-0.11, -0.15],
-    [0.11, -0.15],
+    [-0.1, 0.14],
+    [0.1, 0.14],
+    [-0.1, -0.14],
+    [0.1, -0.14],
   ]) {
     const leg = new THREE.Group();
     leg.position.set(lx, 0.22, lz);
-    addPart(leg, legGeo, mats.horseMane, [0, -0.11, 0]);
+    addPart(leg, legGeo, mats.horseMane, [0, -0.1, 0]);
+    addPart(leg, hoofGeo, mats.castIron, [0, -0.205, 0.005]);
     body.add(leg);
     legs.push(leg);
   }
 
+  // Sculpted ovine head, tapered dark muzzle, fluffy wool crown, eyes & drooping ears
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.4, 0.26);
-  const faceGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.16, 0.22), d);
-  addPart(headPivot, faceGeo, mats.horseMane, [0, 0.0, 0.08], [0.22, 0, 0]);
-  const earGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.04, 0.05), d);
-  addPart(headPivot, earGeo, mats.horseMane, [-0.1, 0.04, 0.02], [0, 0, -0.25]);
-  addPart(headPivot, earGeo, mats.horseMane, [0.1, 0.04, 0.02], [0, 0, 0.25]);
+  headPivot.position.set(0, 0.4, 0.24);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.095, 10, 8), d), mats.horseMane, [0, 0.01, 0.05], [0.22, 0, 0], [0.85, 0.9, 1.25]);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.06, 8, 8), d), mats.horseMane, [0, -0.02, 0.14], [0, 0, 0], [0.85, 0.78, 1.0]);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.075, 8, 6), d), mats.sheepWool, [0, 0.08, 0.02], [0, 0, 0], [1.0, 0.7, 0.9]);
+  const sEyeGeo = trackGeo(new THREE.SphereGeometry(0.015, 6, 6), d);
+  addPart(headPivot, sEyeGeo, mats.sailCanvas, [-0.058, 0.03, 0.1]);
+  addPart(headPivot, sEyeGeo, mats.sailCanvas, [0.058, 0.03, 0.1]);
+  const earGeo = trackGeo(new THREE.CapsuleGeometry(0.02, 0.06, 4, 6), d);
+  addPart(headPivot, earGeo, mats.horseMane, [-0.095, 0.02, 0.02], [0, 0, 0.72]);
+  addPart(headPivot, earGeo, mats.horseMane, [0.095, 0.02, 0.02], [0, 0, -0.72]);
   body.add(headPivot);
 
   return { root, body, headPivot, legs };
@@ -1104,43 +1201,59 @@ function buildDeerMesh(
   const body = new THREE.Group();
   root.add(body);
 
-  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.28, 0.68), d);
-  addPart(body, torsoGeo, mats.deerCoat, [0, 0.56, 0]);
+  // Graceful streamlined cervid body, chest curve, rump & white underbelly/tail
+  addPart(body, trackGeo(new THREE.CapsuleGeometry(0.145, 0.42, 6, 12), d), mats.deerCoat, [0, 0.56, 0], [Math.PI / 2, 0, 0], [0.92, 1.0, 1.04]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.145, 10, 8), d), mats.deerCoat, [0, 0.57, 0.22], [0, 0, 0], [0.9, 1.04, 1.0]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.145, 10, 8), d), mats.deerCoat, [0, 0.58, -0.22], [0, 0, 0], [0.92, 1.05, 1.04]);
+  addPart(body, trackGeo(new THREE.CapsuleGeometry(0.105, 0.34, 4, 8), d), mats.sailCanvas, [0, 0.49, 0], [Math.PI / 2, 0, 0], [0.82, 1.0, 0.78]);
+  addPart(body, trackGeo(new THREE.ConeGeometry(0.055, 0.14, 6), d), mats.sheepWool, [0, 0.64, -0.36], [-0.95, 0, 0]);
 
-  const tailGeo = trackGeo(new THREE.SphereGeometry(0.07, 6, 6), d);
-  addPart(body, tailGeo, mats.sheepWool, [0, 0.64, -0.35]);
-
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.065, 0.42, 0.065), d);
+  // Slender 2-segment cervid legs with knee joint & dark hooves
+  const upperGeo = trackGeo(new THREE.CylinderGeometry(0.044, 0.03, 0.22, 8), d);
+  const jointGeo = trackGeo(new THREE.SphereGeometry(0.032, 6, 6), d);
+  const lowerGeo = trackGeo(new THREE.CylinderGeometry(0.026, 0.02, 0.2, 8), d);
+  const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.03, 0.04, 8), d);
   const legs: THREE.Group[] = [];
-  for (const [lx, lz] of [
-    [-0.09, 0.24],
-    [0.09, 0.24],
-    [-0.09, -0.24],
-    [0.09, -0.24],
-  ]) {
+  for (const [lx, lz, isBack] of [
+    [-0.088, 0.22, false],
+    [0.088, 0.22, false],
+    [-0.088, -0.22, true],
+    [0.088, -0.22, true],
+  ] as const) {
     const leg = new THREE.Group();
-    leg.position.set(lx, 0.42, lz);
-    addPart(leg, legGeo, mats.deerCoat, [0, -0.21, 0]);
+    leg.position.set(lx, 0.44, lz);
+    addPart(leg, upperGeo, mats.deerCoat, [0, -0.1, isBack ? -0.01 : 0], [isBack ? 0.12 : -0.03, 0, 0]);
+    addPart(leg, jointGeo, mats.deerCoat, [0, -0.21, isBack ? -0.02 : 0.005]);
+    addPart(leg, lowerGeo, mats.deerCoat, [0, -0.315, 0]);
+    addPart(leg, hoofGeo, mats.horseMane, [0, -0.42, 0.005]);
     body.add(leg);
     legs.push(leg);
   }
 
+  // Graceful tapered neck, sculpted head, dark nose, eyes, alert ears & branched stag antlers
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.64, 0.3);
-  const neckGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.14), d);
-  addPart(headPivot, neckGeo, mats.deerCoat, [0, 0.16, 0.06], [0.35, 0, 0]);
+  headPivot.position.set(0, 0.63, 0.27);
+  addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.056, 0.095, 0.34, 10), d), mats.deerCoat, [0, 0.16, 0.06], [0.38, 0, 0]);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.078, 10, 8), d), mats.deerCoat, [0, 0.32, 0.16], [0.15, 0, 0], [0.88, 0.9, 1.3]);
+  addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.03, 0.055, 0.14, 8), d), mats.deerCoat, [0, 0.28, 0.26], [Math.PI / 2 + 0.18, 0, 0]);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.026, 6, 6), d), mats.castIron, [0, 0.268, 0.33]);
+  const dEyeGeo = trackGeo(new THREE.SphereGeometry(0.015, 6, 6), d);
+  addPart(headPivot, dEyeGeo, mats.castIron, [-0.058, 0.34, 0.19]);
+  addPart(headPivot, dEyeGeo, mats.castIron, [0.058, 0.34, 0.19]);
 
-  const headGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.13, 0.26), d);
-  addPart(headPivot, headGeo, mats.deerCoat, [0, 0.32, 0.18], [0.15, 0, 0]);
-
-  const earGeo = trackGeo(new THREE.ConeGeometry(0.035, 0.1, 4), d);
-  addPart(headPivot, earGeo, mats.deerCoat, [-0.07, 0.4, 0.1], [0, 0, 0.4]);
-  addPart(headPivot, earGeo, mats.deerCoat, [0.07, 0.4, 0.1], [0, 0, -0.4]);
+  const earGeo = trackGeo(new THREE.ConeGeometry(0.034, 0.125, 6), d);
+  addPart(headPivot, earGeo, mats.deerCoat, [-0.072, 0.4, 0.1], [0.1, 0, 0.48], [0.7, 1.0, 1.1]);
+  addPart(headPivot, earGeo, mats.deerCoat, [0.072, 0.4, 0.1], [0.1, 0, -0.48], [0.7, 1.0, 1.1]);
 
   if (hasAntlers) {
-    const antlerGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.018, 0.24, 5), d);
-    addPart(headPivot, antlerGeo, mats.timberDark, [-0.06, 0.48, 0.12], [-0.15, 0, 0.35]);
-    addPart(headPivot, antlerGeo, mats.timberDark, [0.06, 0.48, 0.12], [-0.15, 0, -0.35]);
+    const beamGeo = trackGeo(new THREE.CylinderGeometry(0.01, 0.016, 0.26, 6), d);
+    const tineGeo = trackGeo(new THREE.ConeGeometry(0.01, 0.11, 5), d);
+    for (const side of [-1, 1] as const) {
+      addPart(headPivot, beamGeo, mats.timberWarm, [side * 0.065, 0.47, 0.11], [-0.22, 0, -side * 0.36]);
+      addPart(headPivot, tineGeo, mats.timberWarm, [side * 0.08, 0.46, 0.18], [0.55, 0, -side * 0.2]);
+      addPart(headPivot, tineGeo, mats.timberWarm, [side * 0.12, 0.57, 0.08], [-0.15, 0, -side * 0.55]);
+      addPart(headPivot, tineGeo, mats.timberWarm, [side * 0.095, 0.59, 0.13], [0.15, 0, -side * 0.18]);
+    }
   }
 
   body.add(headPivot);
@@ -1166,50 +1279,61 @@ function buildWolfMesh(
   const furMat = isFox ? mats.terracottaRoof : mats.brutalistSlate;
   const accentMat = isFox ? mats.sheepWool : mats.darkStone;
 
-  // Muscular torso & ruffed shoulders
-  addPart(body, trackGeo(new THREE.BoxGeometry(0.28 * s, 0.28 * s, 0.68 * s), d), furMat, [0, 0.44 * s, 0]);
-  addPart(body, trackGeo(new THREE.BoxGeometry(0.31 * s, 0.3 * s, 0.26 * s), d), accentMat, [0, 0.46 * s, 0.18 * s]);
+  // Athletic canine/vulpine ribcage, deep ruffed chest, lean waist & hindquarters
+  addPart(body, trackGeo(new THREE.CapsuleGeometry(0.135 * s, 0.36 * s, 6, 12), d), furMat, [0, 0.43 * s, -0.02 * s], [Math.PI / 2, 0, 0], [0.92, 1.0, 0.96]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.155 * s, 10, 8), d), accentMat, [0, 0.45 * s, 0.18 * s], [0, 0, 0], [0.95, 1.02, 1.0]);
+  addPart(body, trackGeo(new THREE.SphereGeometry(0.135 * s, 10, 8), d), furMat, [0, 0.44 * s, -0.22 * s], [0, 0, 0], [0.9, 1.0, 1.04]);
 
-  // Animated tail
+  // Lush multi-segment bushy tail (white-tipped for foxes)
   const tailPivot = new THREE.Group();
-  tailPivot.position.set(0, 0.5 * s, -0.34 * s);
+  tailPivot.position.set(0, 0.48 * s, -0.34 * s);
   addPart(
     tailPivot,
-    trackGeo(new THREE.ConeGeometry(0.075 * s, 0.42 * s, 6), d),
+    trackGeo(new THREE.CapsuleGeometry(0.062 * s, 0.26 * s, 5, 8), d),
     furMat,
-    [0, -0.05 * s, -0.18 * s],
-    [-1.15, 0, 0],
+    [0, -0.04 * s, -0.15 * s],
+    [1.18, 0, 0],
   );
-  if (isFox) {
-    addPart(tailPivot, trackGeo(new THREE.SphereGeometry(0.055 * s, 6, 6), d), mats.sheepWool, [0, -0.13 * s, -0.35 * s]);
-  }
+  addPart(
+    tailPivot,
+    trackGeo(new THREE.ConeGeometry(0.06 * s, 0.18 * s, 7), d),
+    isFox ? mats.sheepWool : accentMat,
+    [0, -0.1 * s, -0.32 * s],
+    [-1.25, 0, 0],
+  );
   body.add(tailPivot);
 
-  const legGeo = trackGeo(new THREE.BoxGeometry(0.075 * s, 0.34 * s, 0.075 * s), d);
+  // Tapered athletic legs with paws
+  const upperLegGeo = trackGeo(new THREE.CylinderGeometry(0.046 * s, 0.032 * s, 0.19 * s, 8), d);
+  const lowerLegGeo = trackGeo(new THREE.CylinderGeometry(0.032 * s, 0.026 * s, 0.15 * s, 8), d);
+  const pawGeo = trackGeo(new THREE.SphereGeometry(0.034 * s, 6, 6), d);
   const legs: THREE.Group[] = [];
-  for (const [lx, lz] of [
-    [-0.095 * s, 0.22 * s],
-    [0.095 * s, 0.22 * s],
-    [-0.095 * s, -0.22 * s],
-    [0.095 * s, -0.22 * s],
-  ]) {
+  for (const [lx, lz, isBack] of [
+    [-0.095 * s, 0.21 * s, false],
+    [0.095 * s, 0.21 * s, false],
+    [-0.095 * s, -0.22 * s, true],
+    [0.095 * s, -0.22 * s, true],
+  ] as const) {
     const leg = new THREE.Group();
-    leg.position.set(lx, 0.34 * s, lz);
-    addPart(leg, legGeo, furMat, [0, -0.17 * s, 0]);
+    leg.position.set(lx, 0.35 * s, lz);
+    addPart(leg, upperLegGeo, furMat, [0, -0.09 * s, isBack ? -0.01 * s : 0], [isBack ? 0.15 : -0.05, 0, 0]);
+    addPart(leg, lowerLegGeo, isFox ? mats.horseMane : accentMat, [0, -0.24 * s, 0]);
+    addPart(leg, pawGeo, isFox ? mats.horseMane : accentMat, [0, -0.325 * s, 0.015 * s], [0, 0, 0], [0.95, 0.7, 1.3]);
     body.add(leg);
     legs.push(leg);
   }
 
+  // Sculpted lupine/vulpine skull, tapered snout, dark nose, pointed ears & amber predator eyes
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.52 * s, 0.32 * s);
-  addPart(headPivot, trackGeo(new THREE.BoxGeometry(0.2 * s, 0.18 * s, 0.24 * s), d), furMat, [0, 0.04 * s, 0.1 * s]);
-  // Snout & alert ears + amber predator eyes
-  addPart(headPivot, trackGeo(new THREE.BoxGeometry(0.11 * s, 0.09 * s, 0.18 * s), d), accentMat, [0, -0.01 * s, 0.26 * s]);
-  addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.042 * s, 0.12 * s, 4), d), furMat, [-0.07 * s, 0.17 * s, 0.07 * s]);
-  addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.042 * s, 0.12 * s, 4), d), furMat, [0.07 * s, 0.17 * s, 0.07 * s]);
-  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.02 * s, 6, 6), d);
-  addPart(headPivot, eyeGeo, mats.windowGlow, [-0.065 * s, 0.06 * s, 0.21 * s]);
-  addPart(headPivot, eyeGeo, mats.windowGlow, [0.065 * s, 0.06 * s, 0.21 * s]);
+  headPivot.position.set(0, 0.51 * s, 0.29 * s);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.115 * s, 10, 8), d), furMat, [0, 0.04 * s, 0.09 * s], [0, 0, 0], [0.95, 0.88, 1.15]);
+  addPart(headPivot, trackGeo(new THREE.CylinderGeometry(0.032 * s, 0.062 * s, 0.16 * s, 8), d), accentMat, [0, 0.0 * s, 0.22 * s], [Math.PI / 2 + 0.08, 0, 0]);
+  addPart(headPivot, trackGeo(new THREE.SphereGeometry(0.025 * s, 6, 6), d), mats.castIron, [0, -0.005 * s, 0.3 * s]);
+  addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.042 * s, 0.125 * s, 6), d), furMat, [-0.065 * s, 0.165 * s, 0.06 * s], [0.1, 0, 0.14]);
+  addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.042 * s, 0.125 * s, 6), d), furMat, [0.065 * s, 0.165 * s, 0.06 * s], [0.1, 0, -0.14]);
+  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.018 * s, 6, 6), d);
+  addPart(headPivot, eyeGeo, mats.windowGlow, [-0.062 * s, 0.065 * s, 0.17 * s]);
+  addPart(headPivot, eyeGeo, mats.windowGlow, [0.062 * s, 0.065 * s, 0.17 * s]);
 
   body.add(headPivot);
   return { root, body, headPivot, legs, tailPivot };
