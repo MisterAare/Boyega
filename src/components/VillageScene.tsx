@@ -266,6 +266,7 @@ export function VillageScene({
 }: VillageSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  const hoveredLabelIdRef = useRef<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
   const callbacksRef = useRef({
@@ -580,7 +581,12 @@ export function VillageScene({
       if (Math.abs(z - streamZ) < 2.2) return false;
       for (const s of VILLAGE_STOPS) {
         const p = getStopPlacement(s, era);
-        const minDist = s.architecture === 'castle' ? 4.4 : 3.2;
+        const minDist =
+          s.architecture === 'castle'
+            ? 4.4
+            : s.architecture === 'gallery' || s.architecture === 'observatory'
+              ? 3.6
+              : 3.2;
         if (Math.hypot(x - p.position[0], z - p.position[1]) < minDist) return false;
       }
       for (const ez of world.districtExclusions) {
@@ -614,19 +620,19 @@ export function VillageScene({
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0], -20.0, 20.0),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 4.4, -19.5, 17.5),
+          THREE.MathUtils.clamp(p.position[1] + 4.4, -19.5, 21.5),
         );
       } else if (vw < 1024) {
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0] + 3.4, -20.5, 20.5),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 0.5, -19.5, 17.5),
+          THREE.MathUtils.clamp(p.position[1] + 0.5, -19.5, 21.5),
         );
       } else {
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0] + 4.3, -20.5, 20.5),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 0.4, -19.5, 17.5),
+          THREE.MathUtils.clamp(p.position[1] + 0.4, -19.5, 21.5),
         );
       }
       cameraAutoGlide = true;
@@ -1011,11 +1017,11 @@ export function VillageScene({
 
         controls.enabled = true;
         controls.target.x = THREE.MathUtils.clamp(controls.target.x, -21.0, 21.0);
-        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20.0, 18.0);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20.0, 21.5);
         controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.0);
 
         if (cameraAutoGlide) {
-          const lerpAlpha = 1 - Math.exp(-3.6 * dt);
+          const lerpAlpha = 1 - Math.exp(-5.6 * dt);
           _deltaTarget.copy(_camDesiredTarget).sub(controls.target).multiplyScalar(lerpAlpha);
           controls.target.add(_deltaTarget);
           camera.position.add(_deltaTarget);
@@ -1068,8 +1074,9 @@ export function VillageScene({
           2.25 + Math.sin(elapsed * 13) * 0.35 + Math.cos(elapsed * 21) * 0.15;
       }
 
-      // 4. Selection ring highlight (tracks active era building location)
-      const ringTargetId = walkingIdRef.current || activeIdRef.current || hoveredStopId;
+      // 4. Selection ring highlight (hovered building/label takes immediate priority so clicks feel unambiguous)
+      const hoverFocusId = hoveredLabelIdRef.current || hoveredStopId;
+      const ringTargetId = hoverFocusId || walkingIdRef.current || activeIdRef.current;
       if (ringTargetId) {
         const st = stopMap.get(ringTargetId);
         if (st) {
@@ -1235,7 +1242,7 @@ export function VillageScene({
                       p.position[0] - activeVehicle.position.x,
                       p.position[1] - activeVehicle.position.z,
                     );
-                    if (activeRoutePlan) {
+                    if (cameraModeRef.current === 'pov' && activeRoutePlan) {
                       callbacksRef.current.onRideCompleted?.({
                         stopId: st.id,
                         stopTitle: st.title,
@@ -1247,7 +1254,9 @@ export function VillageScene({
                     }
                   }
                   callbacksRef.current.onTelemetryUpdate?.(null);
-                  callbacksRef.current.onArriveStop(arrivedId);
+                  if (cameraModeRef.current === 'pov' || walkingIdRef.current === arrivedId) {
+                    callbacksRef.current.onArriveStop(arrivedId);
+                  }
                 }
               } else {
                 // Arrived back inside stable -> dismount & walk to campfire seat
@@ -1406,12 +1415,12 @@ export function VillageScene({
         world.rider.root.visible = true;
       }
 
-      if (explorerState === 'riding' && currentTargetId) {
+      if (cameraModeRef.current === 'pov' && explorerState === 'riding' && currentTargetId) {
         if (now - lastTelemetryEmit >= 120) {
           lastTelemetryEmit = now;
           const targetStop = stopMap.get(currentTargetId) ?? null;
-          const activeRideSpeed = cameraModeRef.current === 'pov' ? paceCfg.worldSpeed : 6.4;
-          const activeKmh = cameraModeRef.current === 'pov' ? paceCfg.speedKmh : 18;
+          const activeRideSpeed = paceCfg.worldSpeed;
+          const activeKmh = paceCfg.speedKmh;
           const snap = computeRideTelemetry(
             activeRoutePlan,
             era,
@@ -1427,11 +1436,9 @@ export function VillageScene({
           );
           callbacksRef.current.onTelemetryUpdate?.(snap);
         }
-      } else if (explorerState !== 'riding') {
-        if (lastTelemetryEmit !== 0) {
-          lastTelemetryEmit = 0;
-          callbacksRef.current.onTelemetryUpdate?.(null);
-        }
+      } else if (lastTelemetryEmit !== 0) {
+        lastTelemetryEmit = 0;
+        callbacksRef.current.onTelemetryUpdate?.(null);
       }
 
       destBeamMesh.visible = destBeaconMesh.visible && usePovCamera;
@@ -1440,14 +1447,84 @@ export function VillageScene({
         destBeaconMesh.scale.set(pulseScale, pulseScale, 1);
       }
 
-      // 6. Animate roaming animals (grazing sheep, cows & woodland deer - Day Village only)
+      // 6. Animate roaming animals (sheep, cows, woodland deer & stalking predators - Day Village only)
       if (era === 'day') {
         for (let i = 0; i < world.animals.length; i++) {
           const a = world.animals[i];
+          if (a.tailPivot) {
+            a.tailPivot.rotation.y = Math.sin(elapsed * 5.4 + a.phase) * 0.28;
+          }
+
+          // Check predator stalking & prey evasion in woodland fringes
+          let chaseTarget: { x: number; z: number; dist: number } | null = null;
+          let fleeFrom: { x: number; z: number; dist: number } | null = null;
+
+          if (a.kind === 'predator') {
+            let bestDist = 7.2;
+            for (let j = 0; j < world.animals.length; j++) {
+              const other = world.animals[j];
+              if (other.kind !== 'prey') continue;
+              const d = Math.hypot(other.root.position.x - a.root.position.x, other.root.position.z - a.root.position.z);
+              if (d < bestDist && Math.hypot(other.root.position.x - a.homeX, other.root.position.z - a.homeZ) <= a.roamRadius + 3.2) {
+                bestDist = d;
+                chaseTarget = { x: other.root.position.x, z: other.root.position.z, dist: d };
+              }
+            }
+          } else if (a.kind === 'prey') {
+            let closestThreat = 4.2;
+            for (let j = 0; j < world.animals.length; j++) {
+              const other = world.animals[j];
+              if (other.kind !== 'predator') continue;
+              const d = Math.hypot(other.root.position.x - a.root.position.x, other.root.position.z - a.root.position.z);
+              if (d < closestThreat) {
+                closestThreat = d;
+                fleeFrom = { x: other.root.position.x, z: other.root.position.z, dist: d };
+              }
+            }
+            for (let j = 0; j < world.townNpcs.length; j++) {
+              const npc = world.townNpcs[j];
+              if (npc.kind !== 'hunter') continue;
+              const d = Math.hypot(npc.root.position.x - a.root.position.x, npc.root.position.z - a.root.position.z);
+              if (d < closestThreat) {
+                closestThreat = d;
+                fleeFrom = { x: npc.root.position.x, z: npc.root.position.z, dist: d };
+              }
+            }
+          }
+
+          if (fleeFrom && fleeFrom.dist > 0.05) {
+            // Flee rapidly away from predator or hunter
+            a.pauseTimer = 0;
+            const awayX = (a.root.position.x - fleeFrom.x) / fleeFrom.dist;
+            const awayZ = (a.root.position.z - fleeFrom.z) / fleeFrom.dist;
+            const candX = a.root.position.x + awayX * 2.2;
+            const candZ = a.root.position.z + awayZ * 2.2;
+            if (isSafeAnimalSpot(candX, candZ, era) && Math.hypot(candX - a.homeX, candZ - a.homeZ) <= a.roamRadius + 2.4) {
+              a.targetX = candX;
+              a.targetZ = candZ;
+            }
+          } else if (chaseTarget) {
+            if (chaseTarget.dist > 1.35 && isSafeAnimalSpot(chaseTarget.x, chaseTarget.z, era)) {
+              a.pauseTimer = 0;
+              a.targetX = chaseTarget.x;
+              a.targetZ = chaseTarget.z;
+            } else {
+              // Hold stalking crouch just shy of prey so animals never overlap
+              a.pauseTimer = 0.35;
+            }
+          }
+
           if (a.pauseTimer > 0) {
             a.pauseTimer -= dt;
-            // Lower head gently to graze
-            a.headPivot.rotation.x = 0.45 + Math.sin(elapsed * 3.4 + a.phase) * 0.12;
+            if (a.kind === 'predator') {
+              // Alert scanning/stalking posture instead of grass grazing
+              a.headPivot.rotation.x = 0.14 + Math.sin(elapsed * 2.1 + a.phase) * 0.08;
+              a.headPivot.rotation.y = Math.sin(elapsed * 1.3 + a.phase) * 0.32;
+            } else {
+              // Lower head gently to graze
+              a.headPivot.rotation.x = 0.45 + Math.sin(elapsed * 3.4 + a.phase) * 0.12;
+              a.headPivot.rotation.y *= 0.85;
+            }
             for (const leg of a.legs) leg.rotation.x *= 0.85;
             if (a.pauseTimer <= 0) {
               for (let attempt = 0; attempt < 6; attempt++) {
@@ -1466,27 +1543,54 @@ export function VillageScene({
             const adx = a.targetX - a.root.position.x;
             const adz = a.targetZ - a.root.position.z;
             const adist = Math.hypot(adx, adz);
-            if (adist < 0.12) {
-              a.pauseTimer = 1.6 + Math.random() * 2.4;
+            if (adist < 0.14) {
+              a.pauseTimer = a.kind === 'predator' ? 0.9 + Math.random() * 1.4 : 1.6 + Math.random() * 2.4;
             } else {
-              const step = Math.min(adist, a.speed * dt);
-              a.root.position.x += (adx / adist) * step;
-              a.root.position.z += (adz / adist) * step;
-              a.root.position.y = getTerrainHeight(a.root.position.x, a.root.position.z);
+              const fx = adx / adist;
+              const fz = adz / adist;
+              let animalBlocked = false;
+              for (let j = 0; j < world.animals.length; j++) {
+                if (j === i) continue;
+                const other = world.animals[j];
+                const ox = other.root.position.x - a.root.position.x;
+                const oz = other.root.position.z - a.root.position.z;
+                const oDist = Math.hypot(ox, oz);
+                if (oDist < 1.05 && (ox * fx + oz * fz) / Math.max(0.001, oDist) > 0.2) {
+                  animalBlocked = true;
+                  break;
+                }
+              }
 
-              const targetYaw = Math.atan2(adx, adz);
-              let yDiff = targetYaw - a.root.rotation.y;
-              while (yDiff > Math.PI) yDiff -= Math.PI * 2;
-              while (yDiff < -Math.PI) yDiff += Math.PI * 2;
-              a.root.rotation.y += yDiff * Math.min(1, dt * 6);
+              if (animalBlocked) {
+                for (const leg of a.legs) leg.rotation.x *= 0.85;
+                a.pauseTimer = 0.35;
+              } else {
+                const moveSpeed =
+                  fleeFrom
+                    ? a.speed * 1.7
+                    : chaseTarget
+                      ? a.speed * 1.38
+                      : a.speed;
+                const step = Math.min(adist, moveSpeed * dt);
+                a.root.position.x += fx * step;
+                a.root.position.z += fz * step;
+                a.root.position.y = getTerrainHeight(a.root.position.x, a.root.position.z);
 
-              a.headPivot.rotation.x *= 0.9;
-              a.phase += dt * (a.speed * 10);
-              const swing = Math.sin(a.phase) * 0.48;
-              a.legs[0].rotation.x = swing;
-              a.legs[3].rotation.x = swing;
-              a.legs[1].rotation.x = -swing;
-              a.legs[2].rotation.x = -swing;
+                const targetYaw = Math.atan2(adx, adz);
+                let yDiff = targetYaw - a.root.rotation.y;
+                while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+                while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+                a.root.rotation.y += yDiff * Math.min(1, dt * 6);
+
+                a.headPivot.rotation.x = chaseTarget ? 0.24 : fleeFrom ? -0.16 : a.headPivot.rotation.x * 0.9;
+                a.headPivot.rotation.y *= 0.88;
+                a.phase += dt * (moveSpeed * 10);
+                const swing = Math.sin(a.phase) * 0.48;
+                a.legs[0].rotation.x = swing;
+                a.legs[3].rotation.x = swing;
+                a.legs[1].rotation.x = -swing;
+                a.legs[2].rotation.x = -swing;
+              }
             }
           }
         }
@@ -1520,7 +1624,51 @@ export function VillageScene({
         } else if (npc.kind === 'guard') {
           npc.torso.rotation.y = Math.sin(t * 0.7) * 0.14;
           npc.rightArm.rotation.x = -0.45 + Math.sin(t * 0.9) * 0.06;
-        } else if ((npc.kind === 'patrol' || npc.kind === 'walker') && npc.waypoints && npc.waypoints.length > 1) {
+        } else if (
+          (npc.kind === 'patrol' || npc.kind === 'walker' || npc.kind === 'hunter') &&
+          npc.waypoints &&
+          npc.waypoints.length > 1
+        ) {
+          // Woodland hunters pause periodically or when game is near to aim their bow
+          let aimTarget: { x: number; z: number } | null = null;
+          let isAiming = false;
+          if (npc.kind === 'hunter') {
+            let bestGame = 6.8;
+            for (let g = 0; g < world.animals.length; g++) {
+              const an = world.animals[g];
+              if (an.kind !== 'prey' && an.kind !== 'predator') continue;
+              const gd = Math.hypot(an.root.position.x - npc.root.position.x, an.root.position.z - npc.root.position.z);
+              if (gd < bestGame) {
+                bestGame = gd;
+                aimTarget = { x: an.root.position.x, z: an.root.position.z };
+              }
+            }
+            isAiming = Boolean(aimTarget) || Math.sin(t * 0.48) > 0.58;
+          }
+
+          if (isAiming) {
+            const lookX = aimTarget ? aimTarget.x - npc.root.position.x : npc.waypoints[npc.wpIdx ?? 0][0] - npc.root.position.x;
+            const lookZ = aimTarget ? aimTarget.z - npc.root.position.z : npc.waypoints[npc.wpIdx ?? 0][1] - npc.root.position.z;
+            const targetYaw = Math.atan2(lookX, lookZ);
+            let yDiff = targetYaw - npc.root.rotation.y;
+            while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+            while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+            npc.root.rotation.y += yDiff * Math.min(1, dt * 6);
+
+            npc.torso.rotation.x = 0.08;
+            npc.leftArm.rotation.x = -1.26;
+            npc.rightArm.rotation.x = -1.12 + Math.sin(t * 2.4) * 0.1;
+            npc.rightArm.rotation.y = 0.36;
+            npc.leftLeg.rotation.x *= 0.82;
+            npc.rightLeg.rotation.x *= 0.82;
+            continue;
+          }
+
+          if (npc.kind === 'hunter') {
+            npc.torso.rotation.x *= 0.85;
+            npc.rightArm.rotation.y *= 0.85;
+          }
+
           const wps = npc.waypoints;
           const idx = npc.wpIdx ?? 0;
           const target = wps[idx];
@@ -1531,10 +1679,47 @@ export function VillageScene({
           if (ndist < 0.14) {
             npc.wpIdx = (idx + 1) % wps.length;
           } else if (spd > 0) {
-            const step = Math.min(ndist, spd * dt);
-            npc.root.position.x += (ndx / ndist) * step;
-            npc.root.position.z += (ndz / ndist) * step;
-            npc.root.position.y = getTerrainHeight(npc.root.position.x, npc.root.position.z);
+            const fx = ndx / ndist;
+            const fz = ndz / ndist;
+            let blocked = false;
+
+            // Yield to horse & rider
+            const rx = world.rider.root.position.x - npc.root.position.x;
+            const rz = world.rider.root.position.z - npc.root.position.z;
+            const rDist = Math.hypot(rx, rz);
+            if (rDist < 1.55 && (rDist < 0.85 || (rx * fx + rz * fz) / Math.max(0.001, rDist) > 0.15)) {
+              blocked = true;
+            }
+
+            // Yield to walking explorer when visible
+            if (!blocked && world.manOnFoot.root.visible) {
+              const mx = world.manOnFoot.root.position.x - npc.root.position.x;
+              const mz = world.manOnFoot.root.position.z - npc.root.position.z;
+              const mDist = Math.hypot(mx, mz);
+              if (mDist < 1.05 && (mDist < 0.65 || (mx * fx + mz * fz) / Math.max(0.001, mDist) > 0.15)) {
+                blocked = true;
+              }
+            }
+
+            // Yield to other town NPCs (index tie-breaker prevents moving deadlocks)
+            if (!blocked) {
+              for (let j = 0; j < world.townNpcs.length; j++) {
+                if (j === i) continue;
+                const other = world.townNpcs[j];
+                const ox = other.root.position.x - npc.root.position.x;
+                const oz = other.root.position.z - npc.root.position.z;
+                const oDist = Math.hypot(ox, oz);
+                const otherMoves = other.kind === 'patrol' || other.kind === 'walker';
+                const minGap = otherMoves ? 0.95 : 0.88;
+                if (oDist < minGap) {
+                  const dot = (ox * fx + oz * fz) / Math.max(0.001, oDist);
+                  if (dot > 0.2 && (!otherMoves || i > j || oDist < 0.58)) {
+                    blocked = true;
+                    break;
+                  }
+                }
+              }
+            }
 
             const targetYaw = Math.atan2(ndx, ndz);
             let yDiff = targetYaw - npc.root.rotation.y;
@@ -1542,12 +1727,24 @@ export function VillageScene({
             while (yDiff < -Math.PI) yDiff += Math.PI * 2;
             npc.root.rotation.y += yDiff * Math.min(1, dt * 6);
 
-            npc.phase += dt * spd * 6.2;
-            const swing = Math.sin(npc.phase) * 0.52;
-            npc.leftLeg.rotation.x = swing;
-            npc.rightLeg.rotation.x = -swing;
-            npc.leftArm.rotation.x = -swing * 0.72;
-            npc.rightArm.rotation.x = swing * 0.72;
+            if (blocked) {
+              npc.leftLeg.rotation.x *= 0.82;
+              npc.rightLeg.rotation.x *= 0.82;
+              npc.leftArm.rotation.x *= 0.82;
+              npc.rightArm.rotation.x *= 0.82;
+            } else {
+              const step = Math.min(ndist, spd * dt);
+              npc.root.position.x += fx * step;
+              npc.root.position.z += fz * step;
+              npc.root.position.y = getTerrainHeight(npc.root.position.x, npc.root.position.z);
+
+              npc.phase += dt * spd * 6.2;
+              const swing = Math.sin(npc.phase) * 0.52;
+              npc.leftLeg.rotation.x = swing;
+              npc.rightLeg.rotation.x = -swing;
+              npc.leftArm.rotation.x = -swing * 0.72;
+              npc.rightArm.rotation.x = swing * 0.72;
+            }
           }
         }
       }
@@ -1586,21 +1783,23 @@ export function VillageScene({
         }
       }
 
-      // 7b. Animate soaring town birds wheeling overhead (Day Village only)
+      // 7b. Animate soaring town birds & circling hawks wheeling overhead (Day Village only)
       if (era === 'day') {
         for (let i = 0; i < world.birds.length; i++) {
           const b = world.birds[i];
           b.angle += b.speed * dt * ambientRate;
           const bx = b.centerX + Math.cos(b.angle) * b.radius;
           const bz = b.centerZ + Math.sin(b.angle) * b.radius;
-          const by = b.altitude + Math.sin(elapsed * 1.4 + b.flapPhase) * 0.45;
+          const by = b.altitude + Math.sin(elapsed * 1.4 + b.flapPhase) * 0.48;
           b.root.position.set(bx, by, bz);
 
           const tx = -Math.sin(b.angle) * b.speed;
           const tz = Math.cos(b.angle) * b.speed;
           b.root.rotation.y = Math.atan2(tx, tz);
+          b.root.rotation.z = -Math.sign(b.speed) * 0.24;
 
-          const flap = Math.sin(elapsed * 8.5 + b.flapPhase) * 0.58;
+          const glideMix = Math.sin(elapsed * 0.9 + b.flapPhase) > 0.35 ? 0.14 : 1.0;
+          const flap = Math.sin(elapsed * 9.2 + b.flapPhase) * 0.62 * glideMix;
           b.leftWing.rotation.z = flap;
           b.rightWing.rotation.z = -flap;
         }
@@ -1704,7 +1903,8 @@ export function VillageScene({
         const isFocus =
           activeIdRef.current === stop.id ||
           walkingIdRef.current === stop.id ||
-          hoveredStopId === stop.id;
+          hoveredStopId === stop.id ||
+          hoveredLabelIdRef.current === stop.id;
 
         if (usePovCamera && !isFocus) {
           const distToCam = Math.hypot(
@@ -1751,31 +1951,43 @@ export function VillageScene({
         entry.priority = isFocus ? 2 : 1;
       }
 
-      // Sort copy-free via index ranking: higher priority & nearer pins claim anchor spots first
+      // Sort copy-free via index ranking: higher priority pins claim anchor spots first
       _placedPins.length = 0;
-      const minX = viewW < 640 ? 90 : 108;
-      const minY = viewW < 640 ? 32 : 34;
+      const minX = viewW < 640 ? 102 : 126;
+      const minY = viewW < 640 ? 34 : 38;
+      const candidateOffsets = [0, minY, -minY, minY * 2, -minY * 2, minY * 3, -minY * 3];
+
+      const overlapsPlaced = (cx: number, cy: number) => {
+        for (let k = 0; k < _placedPins.length; k++) {
+          const prev = _placedPins[k];
+          if (Math.abs(cx - prev.sx) < minX && Math.abs(cy - prev.sy) < minY) {
+            return true;
+          }
+        }
+        return false;
+      };
 
       for (let pass = 2; pass >= 1; pass--) {
         for (let i = 0; i < _pinEntries.length; i++) {
           const entry = _pinEntries[i];
           if (!entry.visible || entry.priority !== pass) continue;
 
-          // Check against already-placed pins and nudge cleanly vertically if colliding
-          for (let k = 0; k < _placedPins.length; k++) {
-            const prev = _placedPins[k];
-            if (Math.abs(entry.sx - prev.sx) < minX && Math.abs(entry.sy - prev.sy) < minY) {
-              const tryDown = prev.sy + minY;
-              const tryUp = prev.sy - minY;
-              if (tryDown <= bottomSafeY) {
-                entry.sy = tryDown;
-              } else if (tryUp >= topSafeY) {
-                entry.sy = tryUp;
-              } else {
-                entry.dimmed = true;
-              }
+          const baseY = entry.sy;
+          let chosenY = baseY;
+          let foundClearSlot = false;
+
+          for (let o = 0; o < candidateOffsets.length; o++) {
+            const tryY = baseY + candidateOffsets[o];
+            if (tryY < topSafeY || tryY > bottomSafeY) continue;
+            if (!overlapsPlaced(entry.sx, tryY)) {
+              chosenY = tryY;
+              foundClearSlot = true;
+              break;
             }
           }
+
+          entry.sy = chosenY;
+          entry.dimmed = !foundClearSlot;
           _placedPins.push({ sx: entry.sx, sy: entry.sy });
         }
       }
@@ -1791,10 +2003,11 @@ export function VillageScene({
           continue;
         }
 
+        const isLabelHovered = hoveredLabelIdRef.current === entry.stop.id;
         el.style.transform = `translate3d(${entry.sx.toFixed(1)}px, ${entry.sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        el.style.opacity = entry.dimmed ? '0.68' : '1';
+        el.style.opacity = entry.dimmed && !isLabelHovered ? '0.68' : '1';
         el.style.pointerEvents = 'auto';
-        el.style.zIndex = entry.priority === 2 ? '15' : '10';
+        el.style.zIndex = isLabelHovered ? '20' : entry.priority === 2 ? '15' : '10';
       }
 
       afterDraw(tick);
@@ -1874,9 +2087,17 @@ export function VillageScene({
               }}
               type="button"
               onClick={() => callbacksRef.current.onSelectStop(stop.id)}
+              onMouseEnter={() => {
+                hoveredLabelIdRef.current = stop.id;
+              }}
+              onMouseLeave={() => {
+                if (hoveredLabelIdRef.current === stop.id) {
+                  hoveredLabelIdRef.current = null;
+                }
+              }}
               aria-label={`Travel to ${stop.title}`}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg pl-1 pr-2 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[11px] sm:text-xs font-medium shadow-md border transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg pl-1 pr-2 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[11px] sm:text-xs font-medium shadow-md border transition-[color,background-color,border-color,box-shadow] hover:ring-2 hover:shadow-lg ${theme.ringFocus} whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${
                 isActive || isRidingHere
                   ? `${theme.accentBg} text-white border-transparent shadow-lg`
                   : `${theme.panelBg} ${theme.ink} ${theme.border} ${theme.softHover}`

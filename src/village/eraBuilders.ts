@@ -462,6 +462,9 @@ export function buildModernByArchitecture(
     }
     case 'castle':
       return { group: buildModernCastle(mats, d) };
+    case 'gallery':
+    case 'observatory':
+      return { group: buildModernStudyHall(mats, d) };
   }
 }
 
@@ -499,6 +502,9 @@ export function buildEveningByArchitecture(
     }
     case 'castle':
       return { group: buildFutureCastle(mats, d) };
+    case 'gallery':
+    case 'observatory':
+      return { group: buildFutureStudyHall(mats, d) };
   }
 }
 
@@ -624,19 +630,27 @@ export function buildDuckMesh(
 export function buildBirdMesh(
   mats: VillageMaterials,
   d: THREE.BufferGeometry[],
+  isHawk = false,
 ): { root: THREE.Group; leftWing: THREE.Group; rightWing: THREE.Group } {
   const root = new THREE.Group();
-  addPart(root, trackGeo(new THREE.SphereGeometry(0.08, 8, 6), d), mats.birdFeather, [0, 0, 0], [0, 0, 0], [0.7, 0.7, 1.6]);
+  const s = isHawk ? 1.55 : 1.15;
+  const bodyMat = isHawk ? mats.horseCoat : mats.birdFeather;
+  const wingMat = isHawk ? mats.deerCoat : mats.sailCanvas;
 
-  const wingGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.02, 0.11), d);
+  addPart(root, trackGeo(new THREE.SphereGeometry(0.085 * s, 8, 6), d), bodyMat, [0, 0, 0], [0, 0, 0], [0.72, 0.72, 1.75]);
+  // Pointed beak & fanned tail feathers so birds read clearly in flight
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.028 * s, 0.09 * s, 5), d), mats.duckBeak, [0, 0.01 * s, 0.16 * s], [Math.PI / 2, 0, 0]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.12 * s, 0.015 * s, 0.14 * s), d), bodyMat, [0, 0.01 * s, -0.17 * s]);
+
+  const wingGeo = trackGeo(new THREE.BoxGeometry(0.32 * s, 0.022 * s, 0.13 * s), d);
   const leftWing = new THREE.Group();
-  leftWing.position.set(-0.04, 0.02, 0);
-  addPart(leftWing, wingGeo, mats.sailCanvas, [-0.12, 0, 0]);
+  leftWing.position.set(-0.04 * s, 0.02 * s, 0);
+  addPart(leftWing, wingGeo, wingMat, [-0.16 * s, 0, -0.01 * s], [0, 0.12, 0]);
   root.add(leftWing);
 
   const rightWing = new THREE.Group();
-  rightWing.position.set(0.04, 0.02, 0);
-  addPart(rightWing, wingGeo, mats.sailCanvas, [0.12, 0, 0]);
+  rightWing.position.set(0.04 * s, 0.02 * s, 0);
+  addPart(rightWing, wingGeo, wingMat, [0.16 * s, 0, -0.01 * s], [0, -0.12, 0]);
   root.add(rightWing);
 
   return { root, leftWing, rightWing };

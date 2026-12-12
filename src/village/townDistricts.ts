@@ -39,7 +39,16 @@ export interface ExclusionZone {
 }
 
 export interface AnimatedTownNpc {
-  kind: 'merchant' | 'villager' | 'performer' | 'smith' | 'soldier_spar' | 'guard' | 'patrol' | 'walker';
+  kind:
+    | 'merchant'
+    | 'villager'
+    | 'performer'
+    | 'smith'
+    | 'soldier_spar'
+    | 'guard'
+    | 'patrol'
+    | 'walker'
+    | 'hunter';
   root: THREE.Group;
   torso: THREE.Group;
   leftArm: THREE.Group;
@@ -68,6 +77,7 @@ interface PersonOutfit {
   hammer?: boolean;
   basket?: boolean;
   lute?: boolean;
+  bow?: boolean;
 }
 
 function buildTownPerson(
@@ -87,17 +97,27 @@ function buildTownPerson(
   const legGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.34, 0.11), d);
 
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.08, seated ? 0.22 : 0.34, 0);
-  addPart(leftLeg, legGeo, outfit.pants, [0, -0.15, seated ? 0.12 : 0], [seated ? -1.35 : 0, 0, 0]);
+  leftLeg.position.set(-0.08, seated ? 0.2 : 0.34, 0);
+  if (seated) {
+    addPart(leftLeg, trackGeo(new THREE.BoxGeometry(0.11, 0.11, 0.22), d), outfit.pants, [0, -0.02, 0.08]);
+    addPart(leftLeg, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.1), d), outfit.pants, [0, -0.13, 0.17]);
+  } else {
+    addPart(leftLeg, legGeo, outfit.pants, [0, -0.15, 0]);
+  }
   root.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.08, seated ? 0.22 : 0.34, 0);
-  addPart(rightLeg, legGeo, outfit.pants, [0, -0.15, seated ? 0.12 : 0], [seated ? -1.35 : 0, 0, 0]);
+  rightLeg.position.set(0.08, seated ? 0.2 : 0.34, 0);
+  if (seated) {
+    addPart(rightLeg, trackGeo(new THREE.BoxGeometry(0.11, 0.11, 0.22), d), outfit.pants, [0, -0.02, 0.08]);
+    addPart(rightLeg, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.1), d), outfit.pants, [0, -0.13, 0.17]);
+  } else {
+    addPart(rightLeg, legGeo, outfit.pants, [0, -0.15, 0]);
+  }
   root.add(rightLeg);
 
   const torso = new THREE.Group();
-  torso.position.set(0, seated ? 0.24 : 0.38, 0);
+  torso.position.set(0, seated ? 0.22 : 0.38, 0);
   root.add(torso);
 
   addPart(torso, trackGeo(new THREE.BoxGeometry(0.32, 0.4, 0.2), d), outfit.tunic, [0, 0.2, 0]);
@@ -147,6 +167,16 @@ function buildTownPerson(
   if (outfit.lute) {
     addPart(torso, trackGeo(new THREE.SphereGeometry(0.14, 8, 6), d), mats.timberWarm, [0, 0.14, 0.16], [0, 0, 0], [1, 1.2, 0.5]);
     addPart(torso, trackGeo(new THREE.BoxGeometry(0.04, 0.38, 0.04), d), mats.timberDark, [0.16, 0.32, 0.16], [0, 0, -0.65]);
+  }
+  if (outfit.bow) {
+    // Curved wooden hunting bow + bowstring + arrow in left hand, quiver on back
+    addPart(leftArm, trackGeo(new THREE.TorusGeometry(0.28, 0.018, 6, 12, Math.PI), d), mats.timberWarm, [0, -0.22, 0.12], [0, Math.PI / 2, -Math.PI / 2]);
+    addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.005, 0.005, 0.56, 4), d), mats.sailCanvas, [0, -0.22, 0.04]);
+    addPart(leftArm, trackGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.44, 5), d), mats.timberDark, [0.02, -0.22, 0.18], [Math.PI / 2, 0, 0]);
+    addPart(leftArm, trackGeo(new THREE.ConeGeometry(0.024, 0.06, 4), d), mats.modernSteel, [0.02, -0.22, 0.42], [Math.PI / 2, 0, 0]);
+    // Quiver with feathered arrows strapped across back
+    addPart(torso, trackGeo(new THREE.CylinderGeometry(0.05, 0.04, 0.38, 6), d), mats.horseSaddle, [-0.04, 0.26, -0.14], [0, 0, 0.42]);
+    addPart(torso, trackGeo(new THREE.SphereGeometry(0.028, 5, 5), d), mats.terracottaRoof, [0.04, 0.46, -0.14]);
   }
 
   return { root, torso, leftArm, rightArm, leftLeg, rightLeg };
@@ -415,8 +445,8 @@ export function buildTownDistricts(
     npcs.push({ kind: 'guard', ...guard, phase: gx + 1.5 });
   }
   for (const [nx, nz, rot, mat] of [
-    [-1.4, 2.05, 0.8, mats.brass],
-    [-0.75, 2.25, -2.2, mats.plasterWall],
+    [-1.78, 1.75, 0.65, mats.brass],
+    [-1.25, 2.25, -2.4, mats.plasterWall],
   ] as [number, number, number, THREE.Material][]) {
     const noble = buildTownPerson(mats, d, { tunic: mat, pants: mats.walkerPants });
     noble.root.position.set(nx, 0.08, nz);
@@ -498,10 +528,10 @@ export function buildTownDistricts(
   addRoadSpur(7.6, -8.4, 13.6, -11.4, 0.96);
 
   // =========================================================================
-  // 4. SOCIAL GATHERING PLACES: FESTIVAL PAVILION (-4.4, 4.4) & TAVERN (1.6, 11.6)
+  // 4. SOCIAL GATHERING PLACES: FESTIVAL PAVILION (-3.6, 3.6) & TAVERN (-0.2, 11.4)
   // =========================================================================
   const festival = new THREE.Group();
-  festival.position.set(-4.4, 0, 4.4);
+  festival.position.set(-3.6, 0, 3.6);
 
   // Paved octagonal commons square
   addPart(festival, trackGeo(new THREE.CylinderGeometry(2.75, 2.85, 0.05, 8), d), mats.cobbleStone, [0, 0.025, 0]);
@@ -514,24 +544,38 @@ export function buildTownDistricts(
   addPart(festival, trackGeo(new THREE.ConeGeometry(1.42, 0.85, 8), d), mats.terracottaRoof, [-0.55, 1.88, -0.35]);
   addPart(festival, trackGeo(new THREE.OctahedronGeometry(0.14, 0), d), mats.windowGlow, [-0.55, 2.38, -0.35]);
 
-  // Outdoor social banquet tables & benches
-  for (const [tx, tz, rot] of [
-    [1.25, -0.45, 0.25],
-    [1.0, 1.15, -0.35],
-  ] as [number, number, number][]) {
+  // Outdoor social banquet tables & benches with seated guests planted right on benches
+  const banquetDefs: { tx: number; tz: number; rot: number; tunic: THREE.Material; phase: number }[] = [
+    { tx: 1.25, tz: -0.45, rot: 0.25, tunic: mats.walkerJacket, phase: 0.9 },
+    { tx: 1.0, tz: 1.15, rot: -0.35, tunic: mats.plasterWall, phase: 2.6 },
+  ];
+  banquetDefs.forEach(({ tx, tz, rot, tunic, phase }) => {
     const tbl = new THREE.Group();
     tbl.position.set(tx, 0.05, tz);
     tbl.rotation.y = rot;
     addPart(tbl, trackGeo(new THREE.BoxGeometry(1.05, 0.07, 0.56), d), mats.timberWarm, [0, 0.42, 0]);
-    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.95, 0.06, 0.22), d), mats.timberDark, [0, 0.22, 0.48]);
-    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.95, 0.06, 0.22), d), mats.timberDark, [0, 0.22, -0.48]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.1, 0.42, 0.44), d), mats.timberDark, [-0.38, 0.21, 0]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.1, 0.42, 0.44), d), mats.timberDark, [0.38, 0.21, 0]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.95, 0.06, 0.24), d), mats.timberDark, [0, 0.22, 0.48]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.18), d), mats.timberDark, [-0.36, 0.11, 0.48]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.18), d), mats.timberDark, [0.36, 0.11, 0.48]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.95, 0.06, 0.24), d), mats.timberDark, [0, 0.22, -0.48]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.18), d), mats.timberDark, [-0.36, 0.11, -0.48]);
+    addPart(tbl, trackGeo(new THREE.BoxGeometry(0.1, 0.22, 0.18), d), mats.timberDark, [0.36, 0.11, -0.48]);
     // Mugs & platter
     addPart(tbl, trackGeo(new THREE.CylinderGeometry(0.05, 0.045, 0.11, 6), d), mats.brass, [-0.24, 0.51, 0.05]);
     addPart(tbl, trackGeo(new THREE.CylinderGeometry(0.05, 0.045, 0.11, 6), d), mats.terracottaRoof, [0.22, 0.51, -0.05]);
-    festival.add(tbl);
-  }
 
-  // Musicians on gazebo + seated/chatting villagers
+    const guest = buildTownPerson(mats, d, { tunic, pants: mats.walkerPants }, true);
+    guest.root.position.set(0, 0.23, 0.48);
+    guest.root.rotation.y = Math.PI;
+    tbl.add(guest.root);
+    npcs.push({ kind: 'villager', ...guest, phase });
+
+    festival.add(tbl);
+  });
+
+  // Musicians on gazebo + dancing villager on paved ground
   const bard = buildTownPerson(mats, d, { tunic: mats.brass, pants: mats.walkerPants, hat: mats.terracottaRoof, lute: true });
   bard.root.position.set(-0.55, 0.25, -0.25);
   bard.root.rotation.y = 0.55;
@@ -544,41 +588,32 @@ export function buildTownDistricts(
   festival.add(dancer.root);
   npcs.push({ kind: 'performer', ...dancer, phase: 1.7 });
 
-  const guestA = buildTownPerson(mats, d, { tunic: mats.walkerJacket, pants: mats.walkerPants }, true);
-  guestA.root.position.set(1.25, 0.05, 0.02);
-  guestA.root.rotation.y = Math.PI;
-  festival.add(guestA.root);
-  npcs.push({ kind: 'villager', ...guestA, phase: 0.9 });
+  registerGroup(festival, -3.6, 3.6, 3.3);
+  addRoadSpur(-3.6, 3.6, -1.4, 4.2, 0.88);
 
-  const guestB = buildTownPerson(mats, d, { tunic: mats.plasterWall, pants: mats.walkerPants }, true);
-  guestB.root.position.set(0.92, 0.05, 1.56);
-  guestB.root.rotation.y = Math.PI - 0.35;
-  festival.add(guestB.root);
-  npcs.push({ kind: 'villager', ...guestB, phase: 2.6 });
-
-  registerGroup(festival, -4.4, 4.4, 3.3);
-  addRoadSpur(-4.4, 4.4, -1.6, 4.6, 0.88);
-
-  // Riverside Inn & Tavern Courtyard (1.4, 11.4)
+  // Riverside Inn & Tavern Courtyard (-0.2, 11.4)
   const tavern = new THREE.Group();
-  tavern.position.set(1.4, 0, 11.4);
+  tavern.position.set(-0.2, 0, 11.4);
   tavern.rotation.y = -1.35;
   const innHouse = buildResidentialHouse(mats, d, 0);
   innHouse.scale.setScalar(1.12);
   tavern.add(innHouse);
-  // Hanging tavern signboard + outdoor ale barrels & bench
-  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.06, 0.65, 0.06), d), mats.timberDark, [0.68, 1.12, 0.92]);
-  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.45, 0.28, 0.04), d), mats.brass, [0.92, 1.25, 0.92]);
+  // Grounded signboard post + cross-beam + outdoor ale barrels & legged table
+  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.07, 1.38, 0.07), d), mats.timberDark, [0.85, 0.69, 0.92]);
+  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.5, 0.06, 0.06), d), mats.timberDark, [1.06, 1.32, 0.92]);
+  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.42, 0.26, 0.04), d), mats.brass, [1.12, 1.15, 0.92]);
   addPart(tavern, trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.36, 8), d), mats.timberWarm, [-0.72, 0.18, 0.98]);
   addPart(tavern, trackGeo(new THREE.BoxGeometry(0.85, 0.06, 0.42), d), mats.timberWarm, [0.05, 0.4, 1.45]);
+  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.08, 0.38, 0.32), d), mats.timberDark, [-0.28, 0.19, 1.45]);
+  addPart(tavern, trackGeo(new THREE.BoxGeometry(0.08, 0.38, 0.32), d), mats.timberDark, [0.38, 0.19, 1.45]);
 
   const innkeeper = buildTownPerson(mats, d, { tunic: mats.plasterWall, pants: mats.walkerPants });
-  innkeeper.root.position.set(0.48, 0, 1.15);
+  innkeeper.root.position.set(0.58, 0, 1.15);
   tavern.add(innkeeper.root);
   npcs.push({ kind: 'merchant', ...innkeeper, phase: 1.1 });
 
-  registerGroup(tavern, 1.4, 11.4, 2.6);
-  addRoadSpur(-2.5, 11.2, 0.2, 11.4, 0.88);
+  registerGroup(tavern, -0.2, 11.4, 2.7);
+  addRoadSpur(-2.5, 11.2, -1.1, 11.4, 0.88);
 
   // =========================================================================
   // 5. BLACKSMITH FORGE (3.8, -11.4) & TOWN GUILDHALL (-5.4, -11.4)
@@ -613,129 +648,117 @@ export function buildTownDistricts(
   addRoadSpur(-5.4, -8.5, -5.4, -10.2, 0.88);
 
   // =========================================================================
-  // 6. PLENTY OF RESIDENTIAL TOWNHOUSES & SHOPS (22 Cottages & Townhouses!)
+  // 6. WELL-SPACED NEIGHBORHOOD TOWNHOUSES (minimum 4.9m spacing everywhere)
   // =========================================================================
   const houseSpecs: { x: number; z: number; rotY: number; spurTo?: [number, number] }[] = [
     // North-West & North Town Neighborhood
-    { x: -17.2, z: -10.4, rotY: 0.65, spurTo: [-11.2, -8.8] },
-    { x: -15.4, z: -14.2, rotY: 0.38 },
-    { x: -9.4, z: -12.6, rotY: 0.08, spurTo: [-9.4, -8.6] },
-    { x: -1.8, z: -12.8, rotY: -0.25 },
-    { x: -2.0, z: -16.8, rotY: 0.45 },
-    { x: 6.4, z: -15.4, rotY: -0.35 },
-    { x: 12.2, z: -15.8, rotY: -0.55 },
+    { x: -18.2, z: -11.2, rotY: 0.65, spurTo: [-11.2, -8.8] },
+    { x: -14.4, z: -16.4, rotY: 0.35 },
+    { x: -9.2, z: -16.2, rotY: 0.12 },
+    { x: -3.6, z: -16.8, rotY: -0.2 },
+    { x: 2.2, z: -16.8, rotY: -0.1 },
+    { x: 8.4, z: -16.8, rotY: -0.45 },
 
-    // High Street & Central Town Shops
-    { x: -7.4, z: -2.6, rotY: 0.05 },
-    { x: -2.4, z: -2.6, rotY: 0.2 },
-    { x: 2.2, z: 3.1, rotY: -0.55 },
-    { x: 5.8, z: 4.3, rotY: -2.5 },
+    // East Harbor & Meadow Quarter
+    { x: 19.8, z: -6.8, rotY: -1.35 },
+    { x: 19.6, z: 1.4, rotY: -1.65 },
+    { x: 15.4, z: 4.8, rotY: -1.3, spurTo: [8.2, 8.2] },
 
-    // West Commons & Stable Neighborhood
-    { x: -15.2, z: 2.2, rotY: 1.35 },
-    { x: -15.8, z: 5.8, rotY: 1.05, spurTo: [-11.8, 5.2] },
-    { x: -10.2, z: 5.2, rotY: -1.45 },
+    // West Commons Neighborhood
+    { x: -17.8, z: 4.2, rotY: 1.35, spurTo: [-11.2, 4.2] },
+    { x: -19.6, z: 9.2, rotY: 1.05 },
 
-    // East Mill & Harbor Quarter
-    { x: 14.0, z: 2.4, rotY: -0.95, spurTo: [7.6, 1.8] },
-    { x: 18.2, z: -6.4, rotY: -1.3 },
-    { x: 18.6, z: -0.8, rotY: -1.7 },
-    { x: 12.2, z: -5.4, rotY: -2.4 },
-    { x: 16.4, z: 4.2, rotY: -1.2 },
-
-    // South Riverside & Across-the-Bridge Cottages
-    { x: -10.4, z: 11.4, rotY: -2.95 },
-    { x: -5.4, z: 11.8, rotY: 2.9 },
-    { x: -7.4, z: 18.8, rotY: 2.8 },
-    { x: 1.8, z: 18.2, rotY: -2.85, spurTo: [-2.5, 14.2] },
-    { x: 7.4, z: 15.8, rotY: -2.65 },
+    // South Across-the-River Cottages (well-spaced around Hobbies & Projects district)
+    { x: -16.8, z: 19.8, rotY: 2.8 },
+    { x: -4.2, z: 20.6, rotY: 2.95 },
+    { x: 6.8, z: 20.2, rotY: -2.9 },
+    { x: 17.6, z: 14.6, rotY: -2.4 },
   ];
 
   houseSpecs.forEach((spec, idx) => {
     const h = buildResidentialHouse(mats, d, idx);
     h.position.set(spec.x, 0, spec.z);
     h.rotation.y = spec.rotY;
-    registerGroup(h, spec.x, spec.z, 2.1);
+    registerGroup(h, spec.x, spec.z, 2.3);
     if (spec.spurTo) {
       addRoadSpur(spec.x, spec.z, spec.spurTo[0], spec.spurTo[1], 0.78);
     }
   });
 
   // =========================================================================
-  // 7. STROLLING TOWNSPOPEL & GARRISON PATROL ALONG STREETS
+  // 7. DEDICATED NON-OVERLAPPING PATROL & PROMENADE LOOPS
   // =========================================================================
   const patrolRoutes: { waypoints: [number, number][]; kind: 'patrol' | 'walker'; tunic: THREE.Material; speed: number }[] = [
     {
+      // Loop 1: Barracks perimeter patrol (NE quadrant only)
       kind: 'patrol',
       tunic: mats.terracottaRoof,
-      speed: 1.25,
+      speed: 1.15,
       waypoints: [
-        [13.4, -11.4],
-        [7.6, -8.4],
-        [0.2, -8.5],
-        [7.6, -8.4],
+        [11.8, -8.8],
+        [13.4, -10.8],
+        [12.2, -13.4],
+        [10.6, -11.2],
       ],
     },
     {
+      // Loop 2: Market South Promenade (stays strictly south of stalls & cross)
       kind: 'walker',
       tunic: mats.walkerJacket,
-      speed: 1.05,
+      speed: 0.98,
       waypoints: [
-        [-4.6, 0.2],
-        [-1.85, 0],
-        [1.85, 0],
-        [4.4, -1.5],
-        [4.4, -5.8],
-        [4.4, -1.5],
-        [1.85, 0],
+        [2.4, 0.7],
+        [6.4, 0.7],
+        [6.4, -0.8],
+        [2.4, -0.8],
       ],
     },
     {
+      // Loop 3: Palace Avenue stroller (between stable & palace courtyard)
       kind: 'walker',
       tunic: mats.warmOchreWall,
-      speed: 0.95,
-      waypoints: [
-        [-10.2, 0.65],
-        [-13.8, -3.5],
-        [-10.2, 0.65],
-        [-4.6, 0.2],
-      ],
-    },
-    {
-      kind: 'walker',
-      tunic: mats.plasterWall,
-      speed: 1.0,
-      waypoints: [
-        [-2.5, 9.6],
-        [3.4, 9.9],
-        [8.2, 8.2],
-        [7.6, 1.8],
-        [8.2, 8.2],
-        [3.4, 9.9],
-      ],
-    },
-    {
-      kind: 'walker',
-      tunic: mats.brass,
       speed: 0.92,
       waypoints: [
-        [-13.2, 9.4],
-        [-6.8, 9.7],
-        [-2.5, 9.6],
-        [-6.8, 9.7],
+        [-12.2, -2.1],
+        [-14.0, -2.1],
+        [-14.0, -4.9],
+        [-12.2, -4.9],
       ],
     },
     {
+      // Loop 4: North-West Lane garrison patrol (Watchtower <-> Summary north edge)
       kind: 'patrol',
       tunic: mats.modernCharcoal,
-      speed: 1.18,
+      speed: 1.08,
       waypoints: [
-        [-11.2, -8.8],
-        [-4.6, -8.5],
-        [0.2, -8.5],
-        [2.4, -14.3],
-        [0.2, -8.5],
-        [-4.6, -8.5],
+        [-10.2, -7.6],
+        [-5.4, -7.6],
+        [-5.4, -9.2],
+        [-10.2, -9.2],
+      ],
+    },
+    {
+      // Loop 5: South Riverside boardwalk stroller (between Bandstand & Tavern)
+      kind: 'walker',
+      tunic: mats.plasterWall,
+      speed: 0.9,
+      waypoints: [
+        [-5.4, 10.6],
+        [-2.2, 10.6],
+        [-2.2, 8.8],
+        [-5.4, 8.8],
+      ],
+    },
+    {
+      // Loop 6: Central North Plaza stroller (between Guildhall & Smithy lane)
+      kind: 'walker',
+      tunic: mats.brass,
+      speed: 0.94,
+      waypoints: [
+        [-2.6, -9.2],
+        [1.4, -9.2],
+        [1.4, -12.4],
+        [-2.6, -12.4],
       ],
     },
   ];
@@ -760,6 +783,54 @@ export function buildTownDistricts(
       waypoints: pr.waypoints,
       wpIdx: 1,
       speed: pr.speed,
+    });
+  });
+
+  // =========================================================================
+  // 8. WOODLAND HUNTERS TRACKING GAME ALONG OUTER FOREST TRAILS
+  // =========================================================================
+  const hunterRoutes: [number, number][][] = [
+    [
+      [-16.2, -13.6],
+      [-15.2, -10.2],
+      [-14.8, -13.2],
+    ],
+    [
+      [15.6, -11.6],
+      [17.8, -14.6],
+      [14.8, -14.8],
+    ],
+    [
+      [17.4, 7.6],
+      [20.4, 6.2],
+      [19.6, 9.6],
+    ],
+    [
+      [-17.6, 12.9],
+      [-20.0, 12.6],
+      [-18.6, 13.8],
+    ],
+  ];
+
+  hunterRoutes.forEach((wps, idx) => {
+    const start = wps[0];
+    const hunter = buildTownPerson(mats, d, {
+      tunic: idx % 2 === 0 ? mats.mossRoof : mats.timberWarm,
+      pants: mats.walkerPants,
+      hat: mats.pineFoliage,
+      bow: true,
+    });
+    hunter.root.position.set(start[0], 0, start[1]);
+    setShadow(hunter.root, useShadows, false);
+    scene.add(hunter.root);
+    eraContainers.day.push(hunter.root);
+    npcs.push({
+      kind: 'hunter',
+      ...hunter,
+      phase: idx * 1.9,
+      waypoints: wps,
+      wpIdx: 1,
+      speed: 0.96,
     });
   });
 

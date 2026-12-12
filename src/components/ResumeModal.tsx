@@ -553,6 +553,84 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                 ))}
               </div>
 
+              <div className="rounded-xl border border-neutral-200 px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-display text-xs font-semibold text-neutral-900">
+                    Data Visualization Projects
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onJumpToStop('viz-projects');
+                    }}
+                    className="no-print text-[11px] font-medium text-neutral-500 hover:text-neutral-900 hover:underline"
+                  >
+                    View gallery →
+                  </button>
+                </div>
+                <a
+                  href="https://github.com/MisterAare/Data_Visualization_Projects"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline"
+                >
+                  <span>
+                    <strong className="font-medium text-neutral-900">Power BI &amp; Tableau Portfolio</strong> · Sales, Crypto, Supply Chain, Tour de France &amp; HR
+                  </span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+              </div>
+
+              <div className="rounded-xl border border-neutral-200 px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-display text-xs font-semibold text-neutral-900">
+                    Data Science &amp; ML Projects
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onJumpToStop('ml-projects');
+                    }}
+                    className="no-print text-[11px] font-medium text-neutral-500 hover:text-neutral-900 hover:underline"
+                  >
+                    View projects →
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {[
+                    {
+                      label: 'Telecom Churn Prediction (Scikit-learn · Flask)',
+                      url: 'https://github.com/MisterAare/telecom_churn_prediction',
+                    },
+                    {
+                      label: 'Delivery Time Prediction (LSTM · Flask)',
+                      url: 'https://github.com/MisterAare/delivery_time_prediction',
+                    },
+                    {
+                      label: 'A/B Testing: E-Commerce Marketing Strategy',
+                      url: 'https://github.com/MisterAare/A-B-Testing-E-commerce-Marketing-Strategy',
+                    },
+                    {
+                      label: 'Customer Lifetime Value (CLTV) Analysis',
+                      url: 'https://github.com/MisterAare/Customer_Lifetime_Value_Analysis',
+                    },
+                  ].map((repo) => (
+                    <a
+                      key={repo.url}
+                      href={repo.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline"
+                    >
+                      <span>{repo.label}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+
               {hobbiesStop?.links && (
                 <div className="rounded-xl border border-neutral-200 px-4 py-3 space-y-1.5">
                   <div className="font-display text-xs font-semibold text-neutral-900">

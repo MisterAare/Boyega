@@ -25,6 +25,15 @@ export interface HutLinkItem {
   ctaLabel: string;
 }
 
+export interface HutProjectItem {
+  title: string;
+  tool: string;
+  description: string;
+  imageUrl?: string;
+  url: string;
+  ctaLabel: string;
+}
+
 export type HutArchitecture =
   | 'well'
   | 'cottage'
@@ -35,7 +44,9 @@ export type HutArchitecture =
   | 'studyhall'
   | 'shiremound'
   | 'watermill'
-  | 'castle';
+  | 'castle'
+  | 'gallery'
+  | 'observatory';
 
 export interface VillageStop {
   id: string;
@@ -56,6 +67,8 @@ export interface VillageStop {
   entries?: HutTextEntry[];
   skillBars?: SkillBarMetric[];
   links?: HutLinkItem[];
+  projects?: HutProjectItem[];
+  repoUrl?: { label: string; subtitle: string; url: string };
   briefId?: string;
 }
 
@@ -334,14 +347,14 @@ export const VILLAGE_STOPS: VillageStop[] = [
     shortLabel: 'Hobbies',
     navLabel: 'Hobbies',
     title: 'Hobbies & Side Projects',
-    discipline: 'Castle Keep · Blog & Culinary Web',
+    discipline: 'Castle Keep · Blog, Medium & Culinary',
     architecture: 'castle',
-    position: [2.4, -17.2],
-    doorPosition: [2.4, -14.3],
-    rotationY: 0,
+    position: [-9.8, 19.6],
+    doorPosition: [-8.6, 17.8],
+    rotationY: 0.35,
     labelHeight: 5.15,
     summaryText:
-      'Outside client analytics and dashboards, explore my personal writing and culinary side projects stationed at the northern outskirt castle.',
+      'Outside client analytics and dashboards, explore my personal writing, technical articles on Medium, and culinary side projects stationed at the southern riverside castle across the bridge.',
     links: [
       {
         title: 'My Blog',
@@ -352,12 +365,145 @@ export const VILLAGE_STOPS: VillageStop[] = [
         ctaLabel: 'Read Blog',
       },
       {
+        title: 'Medium Page',
+        subtitle: 'medium.com/@aareadegboyega',
+        description:
+          'Technical articles, Python tutorials, and project walkthroughs covering data cleaning, PandasAI, univariate visualization, and CLTV analysis.',
+        url: 'https://medium.com/@aareadegboyega',
+        ctaLabel: 'Read Medium',
+      },
+      {
         title: 'CookBook Website',
         subtitle: '9ja-food.ai.studio',
         description:
           'Explore Nigerian dishes, curated recipes, and culinary inspiration in an interactive web cookbook.',
         url: 'https://9ja-food.ai.studio/',
         ctaLabel: 'Open CookBook',
+      },
+    ],
+  },
+  {
+    id: 'viz-projects',
+    code: '10',
+    shortLabel: 'Dashboards',
+    navLabel: 'Dashboards',
+    title: 'Data Visualization Projects',
+    discipline: 'Power BI · Tableau · Excel',
+    architecture: 'gallery',
+    position: [1.6, 18.6],
+    doorPosition: [0.4, 16.8],
+    rotationY: -0.3,
+    labelHeight: 3.75,
+    summaryText:
+      'Interactive BI dashboards transforming raw datasets into clear, executive-ready visuals across fashion sales, crypto markets, supply chain, sports analytics, and HR.',
+    repoUrl: {
+      label: 'GitHub Repository',
+      subtitle: 'github.com/MisterAare/Data_Visualization_Projects',
+      url: 'https://github.com/MisterAare/Data_Visualization_Projects',
+    },
+    projects: [
+      {
+        title: 'MaxVictus Fashion Brand Sales Analysis',
+        tool: 'Power BI',
+        description:
+          'Examines fashion retail sales revenue, channel sources, and individual sales representative performance.',
+        imageUrl:
+          'https://github.com/MisterAare/Data_Visualization_Projects/assets/109184556/ae7e83b3-8f9c-4ce0-9d7a-631e85bf98c0',
+        url: 'https://app.powerbi.com/view?r=eyJrIjoiOWM4OGEzMzgtZTBjOC00MDkyLTg5OTYtMjYyODE5NDk2MWU1IiwidCI6IjBiMWY3MDg1LWFiNTAtNGExZS1hNTFhLWVhZjk1MWNmZTU1MyJ9',
+        ctaLabel: 'Interactive Dashboard',
+      },
+      {
+        title: 'Crypto Price Analysis (BTC · ETH · LTC)',
+        tool: 'Power BI',
+        description:
+          'Tracks 730 days of cryptocurrency market trends, price swings, and comparative performance through July 2023.',
+        imageUrl:
+          'https://github.com/MisterAare/Data_Visualization_Projects/assets/109184556/74d6b450-cf52-42a4-9585-9b54e4165998',
+        url: 'https://app.powerbi.com/view?r=eyJrIjoiMjcwNjc5NzUtNTZjMS00ZWU2LWE4ODktY2Y5NjQ4NGNkOGU3IiwidCI6IjBiMWY3MDg1LWFiNTAtNGExZS1hNTFhLWVhZjk1MWNmZTU1MyJ9',
+        ctaLabel: 'Interactive Dashboard',
+      },
+      {
+        title: 'Supply Chain Analysis Dashboard',
+        tool: 'Power BI · Excel',
+        description:
+          'End-to-end supply chain operational overview highlighting inventory flow, logistics steps, and cost drivers.',
+        imageUrl:
+          'https://github.com/MisterAare/Data_Visualization_Projects/assets/109184556/52812f50-7442-49ff-827f-e016f4cc581c',
+        url: 'https://app.powerbi.com/view?r=eyJrIjoiOTU2MGYxYmEtYmQyMy00MzBlLWE4ZDgtMGNiOTBjNDE0OTdkIiwidCI6IjBiMWY3MDg1LWFiNTAtNGExZS1hNTFhLWVhZjk1MWNmZTU1MyJ9',
+        ctaLabel: 'Interactive Dashboard',
+      },
+      {
+        title: 'Maven Tour de France Infographic',
+        tool: 'Power BI',
+        description:
+          'Infographic-style Power BI entry for Maven Analytics’ #maventourdefrancechallenge exploring race history and stage stats.',
+        imageUrl:
+          'https://github.com/MisterAare/Data_Visualization_Projects/assets/109184556/049de366-ffba-4d4d-8267-a9fb8f3289c6',
+        url: 'https://app.powerbi.com/view?r=eyJrIjoiMzE2Zjg4YjctNjNhNi00NDYxLWJkM2MtNjVhMzhlMGM4ZWE3IiwidCI6IjBiMWY3MDg1LWFiNTAtNGExZS1hNTFhLWVhZjk1MWNmZTU1MyJ9',
+        ctaLabel: 'Interactive Dashboard',
+      },
+      {
+        title: 'Human Resource Analytics Dashboard',
+        tool: 'Tableau',
+        description:
+          'Workforce analytics tracking employee headcount, retention rate, job satisfaction, and core HR metrics.',
+        imageUrl:
+          'https://github.com/MisterAare/Data_Visualization_Projects/assets/109184556/c8d40fc0-61b1-49da-998d-e84b9faa6a80',
+        url: 'https://github.com/MisterAare/Data_Visualization_Projects',
+        ctaLabel: 'View in Repository',
+      },
+    ],
+  },
+  {
+    id: 'ml-projects',
+    code: '11',
+    shortLabel: 'ML Projects',
+    navLabel: 'ML Projects',
+    title: 'Data Science & ML Projects',
+    discipline: 'Python · ML · A/B Testing · CLTV',
+    architecture: 'observatory',
+    position: [11.6, 16.8],
+    doorPosition: [9.6, 15.8],
+    rotationY: -0.52,
+    labelHeight: 4.15,
+    summaryText:
+      'End-to-end predictive modeling, neural networks, statistical A/B testing, and customer lifetime value analysis built in Python and deployed with Flask.',
+    projects: [
+      {
+        title: 'Telecom Customer Churn Prediction',
+        tool: 'Python · Scikit-learn · Flask',
+        description:
+          'Trains and compares Logistic Regression, Random Forest, KNN, and Naive Bayes via AUC and ROC curves across telecom service, billing, and customer tenure features—deployed with Flask.',
+        imageUrl:
+          'https://github.com/MisterAare/telecom_churn_prediction/assets/109184556/1f91ef4d-37d8-48df-832a-59d003576f78',
+        url: 'https://github.com/MisterAare/telecom_churn_prediction',
+        ctaLabel: 'View Repository',
+      },
+      {
+        title: 'Food Delivery Time Prediction',
+        tool: 'Python · LSTM · Flask',
+        description:
+          'Engineers Haversine distance from restaurant and delivery coordinates and trains an LSTM neural network using partner age, ratings, and distance—served via a Flask web app.',
+        imageUrl:
+          'https://github.com/MisterAare/delivery_time_prediction/assets/109184556/2c3cab6a-bd63-455a-823f-7bae2fb7c084',
+        url: 'https://github.com/MisterAare/delivery_time_prediction',
+        ctaLabel: 'View Repository',
+      },
+      {
+        title: 'A/B Testing: E-Commerce Marketing Strategy',
+        tool: 'Python · Pandas · Seaborn',
+        description:
+          'Evaluates Control vs. Test marketing campaigns across impressions, searches, website clicks, content views, cart additions, and purchases to guide campaign conversion strategy.',
+        url: 'https://github.com/MisterAare/A-B-Testing-E-commerce-Marketing-Strategy',
+        ctaLabel: 'View Repository',
+      },
+      {
+        title: 'Customer Lifetime Value (CLTV) Analysis',
+        tool: 'Python · Matplotlib · Pandas',
+        description:
+          'Compares customer acquisition cost against generated revenue and ROI across marketing channels, calculating CLTV to uncover high-value acquisition and retention segments.',
+        url: 'https://github.com/MisterAare/Customer_Lifetime_Value_Analysis',
+        ctaLabel: 'View Repository',
       },
     ],
   },
@@ -434,11 +580,14 @@ export const ERA_ROAD_EDGES: Record<TownEra, RoadSegment[]> = {
     // Summary Cottage spur
     [-4.6, 0.2, -4.6, -3.5],
 
-    // North-South Central Spine (Castle Keep -> Plaza North; Plaza South -> Bridge)
-    [2.4, -14.3, 0.2, -8.5],
+    // North-South Central Spine (North Lane -> Plaza North; Plaza South -> Timber Bridge -> South Bank)
     [0.2, -8.5, 0, -1.85],
     [0.45, 1.55, -2.5, 9.6],
     [-2.5, 9.6, -2.5, 14.0],
+    [-2.5, 14.0, -2.5, 17.1],
+    [-2.5, 17.1, -8.6, 17.8],
+    [-2.5, 17.1, 0.4, 16.8],
+    [0.4, 16.8, 9.6, 15.8],
 
     // North Town Lane
     [-11.2, -8.8, -4.6, -8.5],

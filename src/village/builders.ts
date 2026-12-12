@@ -52,10 +52,12 @@ export interface CampfireEffects {
 }
 
 export interface RoamingAnimal {
+  kind?: 'livestock' | 'prey' | 'predator';
   root: THREE.Group;
   body: THREE.Group;
   headPivot: THREE.Group;
   legs: THREE.Group[];
+  tailPivot?: THREE.Group;
   homeX: number;
   homeZ: number;
   roamRadius: number;
@@ -156,10 +158,11 @@ function getStreamZ(x: number): number {
 // Gentle rolling terrain outside the flat town grounds and stream corridor
 export function getTerrainHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
-  const castleDay = Math.hypot(x - 2.4, z + 17.2);
+  const castleDay = Math.hypot(x + 9.8, z - 19.6);
   const castleMod = Math.hypot(x - 11.8, z + 17.6);
   const castleFut = Math.hypot(x + 13.8, z + 17.4);
-  const castleDist = Math.min(castleDay, castleMod, castleFut);
+  const obsDist = Math.hypot(x - 11.6, z - 16.8);
+  const castleDist = Math.min(castleDay, castleMod, castleFut, obsDist);
   if (r <= 21.8 || castleDist <= 3.6) return 0;
 
   const streamDist = Math.abs(z - getStreamZ(x));
@@ -617,7 +620,127 @@ function buildHutByArchitecture(
     }
     case 'castle':
       return { group: buildCastle(mats, d) };
+    case 'gallery':
+      return { group: buildGallery(mats, d) };
+    case 'observatory':
+      return { group: buildObservatory(mats, d) };
   }
+}
+
+function buildGallery(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+
+  // Raised limestone exhibition terrace
+  const plinth = trackGeo(new THREE.BoxGeometry(3.2, 0.26, 2.5), d);
+  addPart(g, plinth, mats.cobbleStone, [0, 0.13, 0]);
+
+  const frontSteps = trackGeo(new THREE.BoxGeometry(1.15, 0.16, 0.45), d);
+  addPart(g, frontSteps, mats.darkStone, [0, 0.08, 1.38]);
+
+  // Main gallery hall + upper clerestory pavilion
+  const mainHall = trackGeo(new THREE.BoxGeometry(2.65, 1.48, 1.85), d);
+  addPart(g, mainHall, mats.plasterWall, [0, 1.0, -0.05]);
+
+  const upperClerestory = trackGeo(new THREE.BoxGeometry(1.55, 0.62, 1.08), d);
+  addPart(g, upperClerestory, mats.warmOchreWall, [0, 2.04, -0.05]);
+
+  // Timber frame pillars
+  const pillarGeo = trackGeo(new THREE.BoxGeometry(0.14, 1.54, 0.14), d);
+  for (const [px, pz] of [
+    [-1.28, 0.85],
+    [1.28, 0.85],
+    [-1.28, -0.95],
+    [1.28, -0.95],
+  ]) {
+    addPart(g, pillarGeo, mats.timberDark, [px, 1.02, pz]);
+  }
+
+  // Main pitched slate roofs + brass finial spire
+  const mainRoof = trackGeo(new THREE.ConeGeometry(2.12, 0.72, 4), d);
+  addPart(g, mainRoof, mats.slateRoof, [0, 2.08, -0.05], [0, Math.PI / 4, 0]);
+
+  const topRoof = trackGeo(new THREE.ConeGeometry(1.16, 0.72, 4), d);
+  addPart(g, topRoof, mats.terracottaRoof, [0, 2.71, -0.05], [0, Math.PI / 4, 0]);
+
+  const finial = trackGeo(new THREE.CylinderGeometry(0.03, 0.045, 0.48, 8), d);
+  addPart(g, finial, mats.brass, [0, 3.24, -0.05]);
+
+  // Entrance portico + warm double doors + glowing gallery display windows
+  const door = trackGeo(new THREE.BoxGeometry(0.68, 1.05, 0.12), d);
+  addPart(g, door, mats.timberDark, [0, 0.78, 0.9]);
+
+  const winGeo = trackGeo(new THREE.BoxGeometry(0.55, 0.65, 0.12), d);
+  addPart(g, winGeo, mats.windowGlow, [-0.82, 1.04, 0.88]);
+  addPart(g, winGeo, mats.windowGlow, [0.82, 1.04, 0.88]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.92, 0.28, 0.12), d), mats.windowGlow, [0, 2.04, 0.51]);
+
+  // Outdoor courtyard data chart easels flanking entrance
+  const easelStand = trackGeo(new THREE.BoxGeometry(0.08, 0.82, 0.08), d);
+  const easelBoard = trackGeo(new THREE.BoxGeometry(0.56, 0.42, 0.06), d);
+  const barGeo = trackGeo(new THREE.BoxGeometry(0.07, 0.18, 0.03), d);
+  for (const ex of [-1.05, 1.05]) {
+    addPart(g, easelStand, mats.timberDark, [ex, 0.64, 1.18]);
+    addPart(g, easelBoard, mats.plasterWall, [ex, 0.92, 1.2], [-0.22, 0, 0]);
+    addPart(g, barGeo, mats.modernPoleGreen, [ex - 0.12, 0.88, 1.23], [-0.22, 0, 0], [1, 0.8, 1]);
+    addPart(g, barGeo, mats.terracottaRoof, [ex, 0.93, 1.23], [-0.22, 0, 0], [1, 1.3, 1]);
+    addPart(g, barGeo, mats.brass, [ex + 0.12, 0.9, 1.23], [-0.22, 0, 0], [1, 1.0, 1]);
+  }
+
+  return g;
+}
+
+function buildObservatory(mats: VillageMaterials, d: THREE.BufferGeometry[]): THREE.Group {
+  const g = new THREE.Group();
+
+  // Raised stone courtyard foundation & front steps
+  addPart(g, trackGeo(new THREE.BoxGeometry(3.15, 0.24, 2.45), d), mats.darkStone, [0, 0.12, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.08, 0.14, 0.42), d), mats.cobbleStone, [0, 0.07, 1.35]);
+
+  // West scholarly wing (lab hall)
+  addPart(g, trackGeo(new THREE.BoxGeometry(1.72, 1.38, 1.75), d), mats.plasterWall, [-0.52, 0.93, -0.06]);
+  addPart(
+    g,
+    trackGeo(new THREE.ConeGeometry(1.42, 0.85, 4), d),
+    mats.slateRoof,
+    [-0.52, 2.02, -0.06],
+    [0, Math.PI / 4, 0],
+  );
+
+  // East domed observatory turret
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.76, 0.84, 2.05, 12), d), mats.warmOchreWall, [0.76, 1.26, -0.08]);
+  addPart(
+    g,
+    trackGeo(new THREE.SphereGeometry(0.78, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), d),
+    mats.brass,
+    [0.76, 2.28, -0.08],
+  );
+  // Brass telescope tube angled out of observatory dome
+  addPart(
+    g,
+    trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 0.92, 8), d),
+    mats.castIron,
+    [0.76, 2.74, 0.42],
+    [0.95, 0, 0],
+  );
+  addPart(g, trackGeo(new THREE.CylinderGeometry(0.025, 0.04, 0.42, 8), d), mats.brass, [0.76, 3.22, -0.08]);
+
+  // Timber door & warm glowing windows
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.56, 0.96, 0.12), d), mats.timberDark, [-0.52, 0.72, 0.84]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.4, 0.48, 0.12), d), mats.windowGlow, [-1.04, 1.0, 0.84]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.32, 0.42, 0.12), d), mats.windowGlow, [0.76, 1.48, 0.68]);
+
+  // Flanking experiment chalkboards out front (model curve & A/B bars)
+  const postGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.76, 0.08), d);
+  const boardGeo = trackGeo(new THREE.BoxGeometry(0.52, 0.38, 0.06), d);
+  for (const bx of [-1.15, 0.22]) {
+    addPart(g, postGeo, mats.timberDark, [bx, 0.58, 1.08]);
+    addPart(g, boardGeo, mats.brutalistSlate, [bx, 0.84, 1.1], [-0.18, 0, 0]);
+  }
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.1, 0.2, 0.03), d), mats.modernPoleGreen, [0.12, 0.82, 1.13], [-0.18, 0, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.1, 0.28, 0.03), d), mats.amberLedStrip, [0.28, 0.85, 1.13], [-0.18, 0, 0]);
+  addPart(g, trackGeo(new THREE.BoxGeometry(0.34, 0.04, 0.03), d), mats.brass, [-1.15, 0.85, 1.13], [-0.18, 0, 0.45]);
+
+  return g;
 }
 
 // ---------- MAN ON HORSE BUILDER ----------
@@ -1022,6 +1145,74 @@ function buildDeerMesh(
 
   body.add(headPivot);
   return { root, body, headPivot, legs };
+}
+
+function buildWolfMesh(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+  isFox = false,
+): {
+  root: THREE.Group;
+  body: THREE.Group;
+  headPivot: THREE.Group;
+  legs: THREE.Group[];
+  tailPivot: THREE.Group;
+} {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const s = isFox ? 0.78 : 1.0;
+  const furMat = isFox ? mats.terracottaRoof : mats.brutalistSlate;
+  const accentMat = isFox ? mats.sheepWool : mats.darkStone;
+
+  // Muscular torso & ruffed shoulders
+  addPart(body, trackGeo(new THREE.BoxGeometry(0.28 * s, 0.28 * s, 0.68 * s), d), furMat, [0, 0.44 * s, 0]);
+  addPart(body, trackGeo(new THREE.BoxGeometry(0.31 * s, 0.3 * s, 0.26 * s), d), accentMat, [0, 0.46 * s, 0.18 * s]);
+
+  // Animated tail
+  const tailPivot = new THREE.Group();
+  tailPivot.position.set(0, 0.5 * s, -0.34 * s);
+  addPart(
+    tailPivot,
+    trackGeo(new THREE.ConeGeometry(0.075 * s, 0.42 * s, 6), d),
+    furMat,
+    [0, -0.05 * s, -0.18 * s],
+    [-1.15, 0, 0],
+  );
+  if (isFox) {
+    addPart(tailPivot, trackGeo(new THREE.SphereGeometry(0.055 * s, 6, 6), d), mats.sheepWool, [0, -0.13 * s, -0.35 * s]);
+  }
+  body.add(tailPivot);
+
+  const legGeo = trackGeo(new THREE.BoxGeometry(0.075 * s, 0.34 * s, 0.075 * s), d);
+  const legs: THREE.Group[] = [];
+  for (const [lx, lz] of [
+    [-0.095 * s, 0.22 * s],
+    [0.095 * s, 0.22 * s],
+    [-0.095 * s, -0.22 * s],
+    [0.095 * s, -0.22 * s],
+  ]) {
+    const leg = new THREE.Group();
+    leg.position.set(lx, 0.34 * s, lz);
+    addPart(leg, legGeo, furMat, [0, -0.17 * s, 0]);
+    body.add(leg);
+    legs.push(leg);
+  }
+
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.52 * s, 0.32 * s);
+  addPart(headPivot, trackGeo(new THREE.BoxGeometry(0.2 * s, 0.18 * s, 0.24 * s), d), furMat, [0, 0.04 * s, 0.1 * s]);
+  // Snout & alert ears + amber predator eyes
+  addPart(headPivot, trackGeo(new THREE.BoxGeometry(0.11 * s, 0.09 * s, 0.18 * s), d), accentMat, [0, -0.01 * s, 0.26 * s]);
+  addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.042 * s, 0.12 * s, 4), d), furMat, [-0.07 * s, 0.17 * s, 0.07 * s]);
+  addPart(headPivot, trackGeo(new THREE.ConeGeometry(0.042 * s, 0.12 * s, 4), d), furMat, [0.07 * s, 0.17 * s, 0.07 * s]);
+  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.02 * s, 6, 6), d);
+  addPart(headPivot, eyeGeo, mats.windowGlow, [-0.065 * s, 0.06 * s, 0.21 * s]);
+  addPart(headPivot, eyeGeo, mats.windowGlow, [0.065 * s, 0.06 * s, 0.21 * s]);
+
+  body.add(headPivot);
+  return { root, body, headPivot, legs, tailPivot };
 }
 
 function buildFishMesh(
@@ -1956,7 +2147,7 @@ export function buildVillageWorld(
     [-3.8, -14.2],
     [5.8, -13.2],
     [-11.8, 13.6],
-    [11.6, 7.2],
+    [13.6, 6.8],
   ];
   sheepPastures.forEach(([sx, sz], idx) => {
     const sheep = buildSheepMesh(mats, disposables);
@@ -2023,15 +2214,45 @@ export function buildVillageWorld(
     scene.add(deer.root);
     eraContainers.day.push(deer.root);
     animals.push({
+      kind: 'prey',
       ...deer,
       homeX: dx,
       homeZ: dz,
-      roamRadius: 2.5,
+      roamRadius: 2.8,
       targetX: dx + Math.sin(idx) * 1.3,
       targetZ: dz + Math.cos(idx) * 1.3,
-      speed: 0.88 + (idx % 2) * 0.18,
+      speed: 0.92 + (idx % 2) * 0.18,
       pauseTimer: 0.5 + idx * 0.45,
       phase: idx * 2.1,
+    });
+  });
+
+  // Woodland predator animals (Timber Wolves & Red Foxes stalking the outer forest fringes)
+  const predatorHomes: [number, number, boolean][] = [
+    [-17.6, -15.6, false], // Timber Wolf NW woods
+    [18.8, -15.2, false],  // Timber Wolf NE woods
+    [19.8, 4.8, true],     // Red Fox SE woodland
+    [-19.2, 12.6, false],  // Timber Wolf SW woods
+    [11.4, -16.8, true],   // Red Fox North woods
+  ];
+  predatorHomes.forEach(([px, pz, isFox], idx) => {
+    const pred = buildWolfMesh(mats, disposables, isFox);
+    pred.root.position.set(px, getTerrainHeight(px, pz), pz);
+    pred.root.rotation.y = idx * 1.25;
+    setShadow(pred.root, useShadows, false);
+    scene.add(pred.root);
+    eraContainers.day.push(pred.root);
+    animals.push({
+      kind: 'predator',
+      ...pred,
+      homeX: px,
+      homeZ: pz,
+      roamRadius: 3.4,
+      targetX: px + Math.cos(idx * 1.1) * 1.6,
+      targetZ: pz + Math.sin(idx * 1.1) * 1.6,
+      speed: isFox ? 1.12 : 1.05,
+      pauseTimer: 0.4 + idx * 0.35,
+      phase: idx * 1.7,
     });
   });
 
@@ -2077,20 +2298,24 @@ export function buildVillageWorld(
     });
   }
 
-  // Soaring town birds wheeling gently overhead (Day Village only)
+  // Soaring town birds & circling woodland hawks wheeling overhead (Day Village only)
   const birds: SoaringBird[] = [];
-  const birdOrbits: [number, number, number, number][] = [
-    [-4, -6, 6.2, 6.4],
-    [6, -8, 5.5, 7.1],
-    [9, 4, 6.0, 6.8],
-    [-8, 6, 5.8, 6.2],
-    [1, -13, 6.4, 7.6],
-    [-12, -2, 5.2, 6.6],
-    [2, 9, 5.6, 6.3],
-    [13, -3, 6.2, 7.2],
+  const birdOrbits: [number, number, number, number, boolean][] = [
+    [-4, -6, 6.2, 4.4, false],
+    [6, -8, 5.5, 4.9, false],
+    [9, 4, 6.0, 4.6, false],
+    [-8, 6, 5.8, 4.2, false],
+    [1, -13, 6.4, 5.4, true],
+    [-12, -2, 5.2, 4.5, false],
+    [2, 9, 5.6, 4.3, false],
+    [13, -3, 6.2, 5.1, true],
+    [-16, -13, 4.8, 5.8, true],
+    [17, -12, 5.0, 6.0, true],
+    [-10, 17, 5.4, 5.2, false],
+    [11, 15, 5.2, 5.5, true],
   ];
-  birdOrbits.forEach(([cx, cz, radius, alt], idx) => {
-    const b = buildBirdMesh(mats, disposables);
+  birdOrbits.forEach(([cx, cz, radius, alt, isHawk], idx) => {
+    const b = buildBirdMesh(mats, disposables, isHawk);
     scene.add(b.root);
     eraContainers.day.push(b.root);
     birds.push({
@@ -2099,9 +2324,9 @@ export function buildVillageWorld(
       centerZ: cz,
       radius,
       altitude: alt,
-      speed: (idx % 2 === 0 ? 1 : -1) * (0.28 + (idx % 3) * 0.06),
-      angle: idx * 0.9,
-      flapPhase: idx * 1.5,
+      speed: (idx % 2 === 0 ? 1 : -1) * (isHawk ? 0.34 : 0.44 + (idx % 3) * 0.08),
+      angle: idx * 0.85,
+      flapPhase: idx * 1.4,
     });
   });
 

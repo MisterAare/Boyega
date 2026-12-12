@@ -93,6 +93,15 @@ export function App() {
     sceneControlsRef.current = handle;
   }, []);
 
+  const markStopVisited = useCallback((stopId: string) => {
+    setVisitedIds((prev) => {
+      if (prev.has(stopId)) return prev;
+      const next = new Set(prev);
+      next.add(stopId);
+      return next;
+    });
+  }, []);
+
   const travelToStop = useCallback(
     (stopId: string, preserveTour = false, nextMode?: CameraPerspective) => {
       setHasInteracted(true);
@@ -103,15 +112,22 @@ export function App() {
       setIsRidePaused(false);
       setRideSummary(null);
       setExperienceOverview(false);
-      setActiveStopId(null);
-      setWalkingTargetId(stopId);
       const effectiveMode = nextMode ?? cameraMode;
-      if (effectiveMode === 'pov') {
+      if (effectiveMode === 'overview') {
+        // Overview mode opens the building card immediately without waiting for the horse
+        setWalkingTargetId(null);
+        setRideTelemetry(null);
+        setActiveStopId(stopId);
+        markStopVisited(stopId);
+        townAudio.playArrivalChime();
+      } else {
+        setActiveStopId(null);
+        setWalkingTargetId(stopId);
         townAudio.playLaunchChime();
       }
       sceneControlsRef.current?.walkTo(stopId);
     },
-    [cameraMode],
+    [cameraMode, markStopVisited],
   );
 
   const handleSelectStop = useCallback(
@@ -126,30 +142,35 @@ export function App() {
     setIsMenuOpen(false);
     setIsTourActive(false);
     setIsRidePaused(false);
+    setRideSummary(null);
     setExperienceOverview(true);
     if (activeStopId && EXPERIENCE_IDS.has(activeStopId)) {
       return;
     }
-    setActiveStopId(null);
-    setWalkingTargetId('bi-experience');
-    if (cameraMode === 'pov') {
+    if (cameraMode === 'overview') {
+      setWalkingTargetId(null);
+      setRideTelemetry(null);
+      setActiveStopId('bi-experience');
+      markStopVisited('bi-experience');
+      townAudio.playArrivalChime();
+    } else {
+      setActiveStopId(null);
+      setWalkingTargetId('bi-experience');
       townAudio.playLaunchChime();
     }
     sceneControlsRef.current?.walkTo('bi-experience');
-  }, [activeStopId, cameraMode]);
+  }, [activeStopId, cameraMode, markStopVisited]);
 
-  const handleArriveStop = useCallback((stopId: string) => {
-    setWalkingTargetId(null);
-    setIsRidePaused(false);
-    setActiveStopId(stopId);
-    setVisitedIds((prev) => {
-      if (prev.has(stopId)) return prev;
-      const next = new Set(prev);
-      next.add(stopId);
-      return next;
-    });
-    townAudio.playArrivalChime();
-  }, []);
+  const handleArriveStop = useCallback(
+    (stopId: string) => {
+      setWalkingTargetId(null);
+      setIsRidePaused(false);
+      setActiveStopId(stopId);
+      markStopVisited(stopId);
+      townAudio.playArrivalChime();
+    },
+    [markStopVisited],
+  );
 
   const handleResetView = useCallback(() => {
     setIsTourActive(false);
@@ -172,25 +193,30 @@ export function App() {
         travelToStop(nextStopId, false, 'pov');
       } else if (nextMode === 'pov' && walkingTargetId) {
         townAudio.playLaunchChime();
+      } else if (nextMode === 'overview' && walkingTargetId && !activeStopId) {
+        setWalkingTargetId(null);
+        setRideTelemetry(null);
+        setActiveStopId(walkingTargetId);
+        markStopVisited(walkingTargetId);
+        townAudio.playArrivalChime();
       }
     },
-    [walkingTargetId, activeStopId, visitedIds, travelToStop],
+    [walkingTargetId, activeStopId, visitedIds, travelToStop, markStopVisited],
   );
 
   const handleToggleTour = useCallback(() => {
     setHasInteracted(true);
     setIsMenuOpen(false);
-    setIsTourActive((wasActive) => {
-      if (wasActive) return false;
-      if (!activeStopId && !walkingTargetId) {
-        const firstUnvisited = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
-        setExperienceOverview(false);
-        setWalkingTargetId(firstUnvisited);
-        sceneControlsRef.current?.walkTo(firstUnvisited);
-      }
-      return true;
-    });
-  }, [activeStopId, walkingTargetId, visitedIds]);
+    if (isTourActive) {
+      setIsTourActive(false);
+      return;
+    }
+    setIsTourActive(true);
+    if (!activeStopId && !walkingTargetId) {
+      const firstUnvisited = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
+      travelToStop(firstUnvisited, true);
+    }
+  }, [isTourActive, activeStopId, walkingTargetId, visitedIds, travelToStop]);
 
   // Auto-advance guided tour once arrived at a stop (6.8s reading dwell per stop)
   useEffect(() => {
@@ -251,8 +277,8 @@ export function App() {
         onRideCompleted={setRideSummary}
       />
 
-      {/* Turn-by-Turn Navigation Banner while actively riding */}
-      {rideTelemetry && rideTelemetry.isRiding && (
+      {/* Turn-by-Turn Navigation Banner while actively riding in Rider View */}
+      {cameraMode === 'pov' && rideTelemetry && rideTelemetry.isRiding && (
         <RideTopNavBanner telemetry={rideTelemetry} />
       )}
 
@@ -339,8 +365,28 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => handleSelectStop('hobbies')}
+              onClick={() => handleSelectStop('viz-projects')}
               className={`hidden lg:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                activeStopId === 'viz-projects' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
+              }`}
+            >
+              Dashboards
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStop('ml-projects')}
+              className={`hidden xl:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                activeStopId === 'ml-projects' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
+              }`}
+            >
+              ML Projects
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectStop('hobbies')}
+              className={`hidden xl:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 activeStopId === 'hobbies' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
