@@ -83,13 +83,13 @@ function RideMiniMap({
       className="w-8 h-8 rounded-lg bg-[#111518] border border-neutral-800 overflow-hidden shrink-0"
       aria-hidden="true"
     >
-      <svg viewBox="-21 -20 42 39" className="w-full h-full">
+      <svg viewBox="-30 -25 60 58" className="w-full h-full">
         <path
-          d="M -22 12.2 Q -6 10.6 22 13.4"
+          d="M -32 18.8 Q -6 17.6 32 7.5"
           fill="none"
           stroke="#0ea5e9"
-          strokeOpacity="0.38"
-          strokeWidth="2.8"
+          strokeOpacity="0.45"
+          strokeWidth="4.2"
           strokeLinecap="round"
         />
         {roadSegments.map(([x1, z1, x2, z2], idx) => (

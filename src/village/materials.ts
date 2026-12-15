@@ -30,8 +30,12 @@ export interface VillageMaterials {
   walkerBoots: THREE.MeshStandardMaterial;
   walkerHair: THREE.MeshStandardMaterial;
   horseCoat: THREE.MeshStandardMaterial;
+  horseBayCoat: THREE.MeshStandardMaterial;
+  horseWhiteCoat: THREE.MeshStandardMaterial;
   horseMane: THREE.MeshStandardMaterial;
   horseSaddle: THREE.MeshStandardMaterial;
+  navyHull: THREE.MeshStandardMaterial;
+  navyCrimson: THREE.MeshStandardMaterial;
   sheepWool: THREE.MeshStandardMaterial;
   deerCoat: THREE.MeshStandardMaterial;
   fishOrange: THREE.MeshStandardMaterial;
@@ -66,6 +70,17 @@ export interface VillageMaterials {
   duckHead: THREE.MeshStandardMaterial;
   duckBeak: THREE.MeshStandardMaterial;
   birdFeather: THREE.MeshStandardMaterial;
+  // Dynamic sovereignty, pirate, and tribal battle materials
+  townBannerPrimary: THREE.MeshStandardMaterial;
+  townBannerAccent: THREE.MeshStandardMaterial;
+  navySailAccent: THREE.MeshStandardMaterial;
+  pirateHull: THREE.MeshStandardMaterial;
+  pirateCrimson: THREE.MeshStandardMaterial;
+  pirateSail: THREE.MeshStandardMaterial;
+  pirateFlagMat: THREE.MeshStandardMaterial;
+  tribeVanguardMat: THREE.MeshStandardMaterial;
+  tribeVerdantMat: THREE.MeshStandardMaterial;
+  tribeCobaltMat: THREE.MeshStandardMaterial;
   windTime: { value: number };
   textures: THREE.Texture[];
   materials: THREE.Material[];
@@ -503,6 +518,63 @@ function makeStripedTowerTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
+function makePirateFlagTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Weathered charcoal-black pirate ensign with crimson border stripe
+  ctx.fillStyle = '#151519';
+  ctx.fillRect(0, 0, size, size);
+  ctx.strokeStyle = '#9e1c24';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, size - 14, size - 14);
+
+  // Crossed white bones / cutlasses
+  ctx.strokeStyle = '#ece6d8';
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(56, 196);
+  ctx.lineTo(200, 72);
+  ctx.moveTo(200, 196);
+  ctx.lineTo(56, 72);
+  ctx.stroke();
+
+  // Stylized skull cranium & jaw
+  ctx.fillStyle = '#f3eee2';
+  ctx.beginPath();
+  ctx.arc(128, 108, 42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(102, 134, 52, 30);
+
+  // Eye sockets & nose cavity
+  ctx.fillStyle = '#151519';
+  ctx.beginPath();
+  ctx.arc(110, 110, 11, 0, Math.PI * 2);
+  ctx.arc(146, 110, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(128, 122);
+  ctx.lineTo(120, 136);
+  ctx.lineTo(136, 136);
+  ctx.closePath();
+  ctx.fill();
+
+  // Jaw teeth gaps
+  ctx.fillRect(112, 148, 5, 16);
+  ctx.fillRect(126, 148, 5, 16);
+  ctx.fillRect(140, 148, 5, 16);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function applyWindSwayShader(
   material: THREE.MeshStandardMaterial,
   windTime: { value: number },
@@ -759,6 +831,18 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     metalness: 0.04,
   });
 
+  const horseBayCoat = new THREE.MeshStandardMaterial({
+    color: 0x4b2a19,
+    roughness: 0.58,
+    metalness: 0.04,
+  });
+
+  const horseWhiteCoat = new THREE.MeshStandardMaterial({
+    color: 0xe7e2d8,
+    roughness: 0.64,
+    metalness: 0.03,
+  });
+
   const horseMane = new THREE.MeshStandardMaterial({
     color: 0x26170f,
     roughness: 0.84,
@@ -769,6 +853,19 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     color: 0x5c3318,
     roughness: 0.56,
     metalness: 0.06,
+  });
+
+  const navyHull = new THREE.MeshStandardMaterial({
+    map: darkWoodTex,
+    color: 0x2c4259,
+    roughness: 0.62,
+    metalness: 0.14,
+  });
+
+  const navyCrimson = new THREE.MeshStandardMaterial({
+    color: 0x9b2424,
+    roughness: 0.54,
+    metalness: 0.08,
   });
 
   const sheepWool = new THREE.MeshStandardMaterial({
@@ -975,6 +1072,80 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     metalness: 0.05,
   });
 
+  // Dynamic sovereignty, pirate, and tribal battle materials
+  const pirateFlagTex = makePirateFlagTexture(aniso);
+
+  const townBannerPrimary = new THREE.MeshStandardMaterial({
+    color: 0x9b2424,
+    roughness: 0.55,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const townBannerAccent = new THREE.MeshStandardMaterial({
+    color: 0xd4a446,
+    roughness: 0.42,
+    metalness: 0.35,
+    side: THREE.DoubleSide,
+  });
+
+  const navySailAccent = new THREE.MeshStandardMaterial({
+    color: 0x9b2424,
+    roughness: 0.56,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const pirateHull = new THREE.MeshStandardMaterial({
+    map: darkWoodTex,
+    color: 0x1b191d,
+    roughness: 0.68,
+    metalness: 0.14,
+  });
+
+  const pirateCrimson = new THREE.MeshStandardMaterial({
+    color: 0x9e1c24,
+    roughness: 0.58,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const pirateSail = new THREE.MeshStandardMaterial({
+    color: 0x1f1e24,
+    roughness: 0.85,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+
+  const pirateFlagMat = new THREE.MeshStandardMaterial({
+    map: pirateFlagTex,
+    color: 0xffffff,
+    roughness: 0.68,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+
+  const tribeVanguardMat = new THREE.MeshStandardMaterial({
+    color: 0x9b2424,
+    roughness: 0.58,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const tribeVerdantMat = new THREE.MeshStandardMaterial({
+    color: 0x1f6e43,
+    roughness: 0.58,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
+  const tribeCobaltMat = new THREE.MeshStandardMaterial({
+    color: 0x1e4d8c,
+    roughness: 0.58,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+
   const textures = [
     meadow.colorMap,
     meadow.bumpMap,
@@ -993,6 +1164,7 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     flutedTex,
     curtainWallTex,
     stripedFacadeTex,
+    pirateFlagTex,
   ];
 
   const materials = [
@@ -1025,8 +1197,12 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     walkerBoots,
     walkerHair,
     horseCoat,
+    horseBayCoat,
+    horseWhiteCoat,
     horseMane,
     horseSaddle,
+    navyHull,
+    navyCrimson,
     sheepWool,
     deerCoat,
     fishOrange,
@@ -1058,6 +1234,16 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     duckHead,
     duckBeak,
     birdFeather,
+    townBannerPrimary,
+    townBannerAccent,
+    navySailAccent,
+    pirateHull,
+    pirateCrimson,
+    pirateSail,
+    pirateFlagMat,
+    tribeVanguardMat,
+    tribeVerdantMat,
+    tribeCobaltMat,
   ];
 
   return {
@@ -1090,8 +1276,12 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     walkerBoots,
     walkerHair,
     horseCoat,
+    horseBayCoat,
+    horseWhiteCoat,
     horseMane,
     horseSaddle,
+    navyHull,
+    navyCrimson,
     sheepWool,
     deerCoat,
     fishOrange,
@@ -1123,6 +1313,16 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     duckHead,
     duckBeak,
     birdFeather,
+    townBannerPrimary,
+    townBannerAccent,
+    navySailAccent,
+    pirateHull,
+    pirateCrimson,
+    pirateSail,
+    pirateFlagMat,
+    tribeVanguardMat,
+    tribeVerdantMat,
+    tribeCobaltMat,
     windTime,
     textures,
     materials,

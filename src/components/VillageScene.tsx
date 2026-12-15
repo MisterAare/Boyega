@@ -4,18 +4,22 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  BattleHudState,
   ERA_CAMPS,
   ERA_PLAZA_EDGES,
   ERA_ROAD_EDGES,
   getStopPlacement,
   RoadSegment,
+  TownAtmosphere,
   TownEra,
   VILLAGE_STOPS,
   VillageStop,
 } from '../data/villageData';
-import { BuiltVillage, buildVillageWorld, getTerrainHeight } from '../village/builders';
+import { BuiltVillage, buildVillageWorld, getStreamZ, getTerrainHeight, isDryLand } from '../village/builders';
+import { BattleDirector } from '../village/battleSystem';
 import { createVillageMaterials, VillageMaterials } from '../village/materials';
-import { ERA_THEMES } from '../utils/townTheme';
+import { townAudio } from '../utils/ambientAudio';
+import { ATMOSPHERE_PRESETS, ERA_THEMES } from '../utils/townTheme';
 import {
   buildRoutePlan,
   CameraPerspective,
@@ -33,10 +37,14 @@ export interface SceneControlsHandle {
   resetView: () => void;
   walkTo: (stopId: string) => void;
   returnToStable: () => void;
+  triggerNavalBattle: () => void;
+  triggerLandBattle: () => void;
+  focusBattle: () => void;
 }
 
 interface VillageSceneProps {
   activeEra: TownEra;
+  atmosphere: TownAtmosphere;
   activeStopId: string | null;
   walkingTargetId: string | null;
   visitedIds: Set<string>;
@@ -48,10 +56,11 @@ interface VillageSceneProps {
   onControlsReady: (handle: SceneControlsHandle) => void;
   onTelemetryUpdate?: (snapshot: RideTelemetrySnapshot | null) => void;
   onRideCompleted?: (summary: RideSummaryRecord) => void;
+  onBattleStateChange?: (state: BattleHudState) => void;
 }
 
-const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 32.5, 35.5);
-const DEFAULT_TARGET = new THREE.Vector3(0.4, 0.4, -1.0);
+const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 38.5, 42.5);
+const DEFAULT_TARGET = new THREE.Vector3(0.8, 0.4, 1.5);
 
 function getResponsiveCamScale(w: number, h: number): number {
   const aspect = w / Math.max(1, h);
@@ -256,6 +265,7 @@ function computeRoadRoute(
 
 export function VillageScene({
   activeEra,
+  atmosphere,
   activeStopId,
   walkingTargetId,
   visitedIds,
@@ -267,6 +277,7 @@ export function VillageScene({
   onControlsReady,
   onTelemetryUpdate,
   onRideCompleted,
+  onBattleStateChange,
 }: VillageSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -279,6 +290,7 @@ export function VillageScene({
     onControlsReady,
     onTelemetryUpdate,
     onRideCompleted,
+    onBattleStateChange,
   });
   callbacksRef.current = {
     onSelectStop,
@@ -286,6 +298,7 @@ export function VillageScene({
     onControlsReady,
     onTelemetryUpdate,
     onRideCompleted,
+    onBattleStateChange,
   };
 
   const activeIdRef = useRef<string | null>(activeStopId);
@@ -297,6 +310,9 @@ export function VillageScene({
   const activeEraRef = useRef<TownEra>(activeEra);
   activeEraRef.current = activeEra;
 
+  const atmosphereRef = useRef<TownAtmosphere>(atmosphere);
+  atmosphereRef.current = atmosphere;
+
   const cameraModeRef = useRef<CameraPerspective>(cameraMode);
   cameraModeRef.current = cameraMode;
 
@@ -307,6 +323,7 @@ export function VillageScene({
   isRidePausedRef.current = isRidePaused;
 
   const theme = ERA_THEMES[activeEra];
+  const atmoPreset = ATMOSPHERE_PRESETS[atmosphere];
 
   const eraRuntimeRef = useRef<{
     applyEra: (era: TownEra) => void;
@@ -362,7 +379,8 @@ export function VillageScene({
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    const initAtmo = ATMOSPHERE_PRESETS[atmosphereRef.current];
+    renderer.toneMappingExposure = initAtmo.exposure;
     renderer.shadowMap.enabled = useShadows;
     if (useShadows) {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -374,23 +392,19 @@ export function VillageScene({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const overviewSkyColor = new THREE.Color(0x7ca936);
-    const riderSkyColor = new THREE.Color(0xa6d8f5);
-    const overviewFogColor = new THREE.Color(0x7ca936);
-    const riderFogColor = new THREE.Color(0xcbe6f5);
-    const bgColor = overviewSkyColor.clone();
+    const bgColor = new THREE.Color(initAtmo.overviewSkyHex);
     scene.background = bgColor;
     const initialScale = getResponsiveCamScale(width, height);
     const initialFov = getOverviewFov(width, height);
-    const sceneFog = new THREE.Fog(0x7ca936, 48 * initialScale, 125 * initialScale);
+    const sceneFog = new THREE.Fog(initAtmo.overviewFogHex, 56 * initialScale, 158 * initialScale);
     scene.fog = sceneFog;
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = initAtmo.envIntensity;
 
-    const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.25, 175);
+    const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.25, 260);
     camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(initialScale);
     scene.add(camera);
 
@@ -399,8 +413,8 @@ export function VillageScene({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 12.0;
-    controls.maxDistance = 98;
-    controls.minPolarAngle = 0.45;
+    controls.maxDistance = 128;
+    controls.minPolarAngle = 0.42;
     controls.maxPolarAngle = 1.08;
     controls.panSpeed = 0.9;
     controls.rotateSpeed = 0.72;
@@ -415,17 +429,21 @@ export function VillageScene({
     };
     controls.update();
 
-    const hemiLight = new THREE.HemisphereLight(0xd9f2ff, 0x456b1d, 0.92);
+    const hemiLight = new THREE.HemisphereLight(
+      initAtmo.hemiSkyHex,
+      initAtmo.hemiGroundHex,
+      initAtmo.hemiIntensity,
+    );
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff1d0, 2.25);
-    sunLight.position.set(22, 32, 18);
+    const sunLight = new THREE.DirectionalLight(initAtmo.sunColorHex, initAtmo.sunIntensity);
+    sunLight.position.set(initAtmo.sunPos[0], initAtmo.sunPos[1], initAtmo.sunPos[2]);
     if (useShadows) {
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(2048, 2048);
       sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 95;
-      const d = 34;
+      sunLight.shadow.camera.far = 125;
+      const d = 46;
       sunLight.shadow.camera.left = -d;
       sunLight.shadow.camera.right = d;
       sunLight.shadow.camera.top = d;
@@ -435,8 +453,80 @@ export function VillageScene({
     }
     scene.add(sunLight);
 
+    // Celestial Sun / Moon disc & twinkling Starfield Dome for Morning / Afternoon / Night
+    const celestialGeo = new THREE.SphereGeometry(4.2, 20, 16);
+    const celestialMat = new THREE.MeshStandardMaterial({
+      color: initAtmo.celestialHex,
+      emissive: initAtmo.celestialEmissiveHex,
+      emissiveIntensity: 1.6,
+      roughness: 0.4,
+      fog: false,
+    });
+    const celestialMesh = new THREE.Mesh(celestialGeo, celestialMat);
+    celestialMesh.position.copy(sunLight.position).normalize().multiplyScalar(98);
+    scene.add(celestialMesh);
+
+    const STAR_COUNT = 420;
+    const starPositions = new Float32Array(STAR_COUNT * 3);
+    let starSeed = 42197;
+    const starRand = () => {
+      starSeed = (starSeed * 1664525 + 1013904223) >>> 0;
+      return starSeed / 4294967296;
+    };
+    for (let i = 0; i < STAR_COUNT; i++) {
+      const theta = starRand() * Math.PI * 2;
+      const phi = Math.acos(0.12 + starRand() * 0.88);
+      const r = 132 + starRand() * 14;
+      starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+      starPositions[i * 3 + 1] = Math.cos(phi) * r;
+      starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0xe8f1ff,
+      size: 1.15,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: initAtmo.starOpacity,
+      fog: false,
+      depthWrite: false,
+    });
+    const starField = new THREE.Points(starGeo, starMat);
+    starField.visible = initAtmo.starOpacity > 0.01;
+    scene.add(starField);
+
+    // Warm atmospheric evening/night lantern light pools across key town hubs
+    const nightLights: THREE.PointLight[] = [
+      new THREE.PointLight(0xffaa48, initAtmo.nightLightIntensity, 20, 1.6),
+      new THREE.PointLight(0xffb95c, initAtmo.nightLightIntensity, 20, 1.6),
+      new THREE.PointLight(0xffa542, initAtmo.nightLightIntensity, 19, 1.6),
+    ];
+    nightLights[0].position.set(6.4, 4.6, -4.6); // Grand Market Square
+    nightLights[1].position.set(15.2, 5.2, 12.2); // Sea Harbor Lighthouse
+    nightLights[2].position.set(-24.2, 4.6, -4.4); // Western Royal Palace
+    nightLights.forEach((nl) => scene.add(nl));
+
     const mats: VillageMaterials = createVillageMaterials(renderer.capabilities.getMaxAnisotropy());
+    mats.water.color.setHex(initAtmo.waterHex);
+    mats.windowGlow.emissiveIntensity = initAtmo.windowEmissive;
+    mats.fireFlame.emissiveIntensity = initAtmo.flameEmissive;
     const world: BuiltVillage = buildVillageWorld(scene, mats, useShadows);
+    const battleDirector = new BattleDirector({
+      scene,
+      mats,
+      ports: world.ports,
+      pirateTownGroups: world.pirateTownGroups,
+      royalGuardObjects: world.royalGuardObjects,
+      useShadows,
+      audio: {
+        onHorn: (isPirate) => townAudio.playBattleHorn(isPirate),
+        onExplosion: () => townAudio.playCannonBlast(),
+        onClash: () => townAudio.playSwordClash(),
+      },
+    });
+    let lastBattleEmitKey = '';
+    let lastBattleEmitTime = 0;
 
     // Dynamic glowing road route ribbon & destination ring (matches live navigation path)
     const MAX_ROUTE_PTS = 64;
@@ -528,6 +618,10 @@ export function VillageScene({
     const _fishTan = new THREE.Vector3();
     const _povEyeTarget = new THREE.Vector3();
     const _povLookCurrent = new THREE.Vector3().copy(DEFAULT_TARGET);
+    const _atmoSkyTarget = new THREE.Color();
+    const _atmoFogTarget = new THREE.Color();
+    const _atmoColorTmp = new THREE.Color();
+    const _atmoVecTmp = new THREE.Vector3();
 
     // Pre-allocated pool for zero-GC label collision decluttering
     const _pinEntries = VILLAGE_STOPS.map((stop) => ({
@@ -579,19 +673,21 @@ export function VillageScene({
 
     const isSafeAnimalSpot = (x: number, z: number, era: TownEra = activeEraRef.current) => {
       if (Math.hypot(x, z) < 2.6) return false;
+      if (!isDryLand(x, z)) return false;
       const camp = ERA_CAMPS[era];
       if (Math.hypot(x - camp.stableCenter[0], z - camp.stableCenter[1]) < 3.4) return false;
       if (Math.hypot(x - camp.firePos[0], z - camp.firePos[1]) < 2.2) return false;
-      const streamZ = 15.6 - Math.max(0, x + 3) * 0.36;
-      if (Math.abs(z - streamZ) < 2.2) return false;
+      if (Math.hypot(x - 15.8, z - 12.2) < 6.0) return false;
+      const streamZ = getStreamZ(x);
+      if (Math.abs(z - streamZ) < 2.65) return false;
       for (const s of VILLAGE_STOPS) {
         const p = getStopPlacement(s, era);
         const minDist =
           s.architecture === 'castle'
-            ? 4.4
+            ? 4.6
             : s.architecture === 'gallery' || s.architecture === 'observatory'
-              ? 3.6
-              : 3.2;
+              ? 3.8
+              : 3.3;
         if (Math.hypot(x - p.position[0], z - p.position[1]) < minDist) return false;
       }
       for (const ez of world.districtExclusions) {
@@ -623,21 +719,21 @@ export function VillageScene({
       const vw = container.clientWidth || window.innerWidth;
       if (vw < 640) {
         _camDesiredTarget.set(
-          THREE.MathUtils.clamp(p.position[0], -20.0, 20.0),
+          THREE.MathUtils.clamp(p.position[0], -28.0, 28.0),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 3.8, -19.5, 21.5),
+          THREE.MathUtils.clamp(p.position[1] + 3.8, -24.0, 28.5),
         );
       } else if (vw < 1024) {
         _camDesiredTarget.set(
-          THREE.MathUtils.clamp(p.position[0] + 3.4, -20.5, 20.5),
+          THREE.MathUtils.clamp(p.position[0] + 3.4, -28.5, 28.5),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 0.5, -19.5, 21.5),
+          THREE.MathUtils.clamp(p.position[1] + 0.5, -24.0, 28.5),
         );
       } else {
         _camDesiredTarget.set(
-          THREE.MathUtils.clamp(p.position[0] + 4.3, -20.5, 20.5),
+          THREE.MathUtils.clamp(p.position[0] + 4.3, -28.5, 28.5),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 0.4, -19.5, 21.5),
+          THREE.MathUtils.clamp(p.position[1] + 0.4, -24.0, 28.5),
         );
       }
       cameraAutoGlide = true;
@@ -894,6 +990,38 @@ export function VillageScene({
       },
       walkTo: startRideTo,
       returnToStable,
+      triggerNavalBattle: () => {
+        if (battleDirector.triggerNavalBattle()) {
+          const center = battleDirector.getActiveArenaCenter();
+          if (center && cameraModeRef.current === 'overview') {
+            _camDesiredTarget.set(center[0] - 1.5, 0.4, center[1] - 1.5);
+            cameraAutoGlide = true;
+          }
+          callbacksRef.current.onBattleStateChange?.(battleDirector.getHudState());
+        }
+      },
+      triggerLandBattle: () => {
+        if (battleDirector.triggerLandBattle()) {
+          const center = battleDirector.getActiveArenaCenter();
+          if (center && cameraModeRef.current === 'overview') {
+            _camDesiredTarget.set(center[0], 0.4, center[1]);
+            cameraAutoGlide = true;
+          }
+          callbacksRef.current.onBattleStateChange?.(battleDirector.getHudState());
+        }
+      },
+      focusBattle: () => {
+        const center = battleDirector.getActiveArenaCenter();
+        if (center && cameraModeRef.current === 'overview') {
+          _camDesiredTarget.set(center[0], 0.4, center[1]);
+          const offset = camera.position.clone().sub(controls.target);
+          if (offset.length() > 30) {
+            offset.setLength(28);
+            camera.position.copy(controls.target).add(offset);
+          }
+          cameraAutoGlide = true;
+        }
+      },
     });
 
     let pointerDownPos = { x: 0, y: 0 };
@@ -1015,6 +1143,84 @@ export function VillageScene({
           explorerState === 'at_hut' ||
           explorerState === 'returning_to_stable');
 
+      battleDirector.tick(dt, elapsed);
+      const battleHud = battleDirector.getHudState();
+      const battleKey = `${battleHud.activeBattle ?? ''}|${battleHud.battleStage ?? ''}|${battleHud.waterWinner}|${battleHud.landRulerTribe}|${battleHud.announcement ?? ''}|${Math.floor(battleHud.progressPct / 4)}`;
+      if (battleKey !== lastBattleEmitKey || now - lastBattleEmitTime > 320) {
+        lastBattleEmitKey = battleKey;
+        lastBattleEmitTime = now;
+        callbacksRef.current.onBattleStateChange?.(battleHud);
+      }
+
+      // 1. Smoothly blend Morning / Afternoon / Night atmosphere lighting, sky, sea & stars
+      const preset = ATMOSPHERE_PRESETS[atmosphereRef.current];
+      const atmoLerp = 1 - Math.exp(-3.4 * dt);
+      _atmoSkyTarget.setHex(usePovCamera ? preset.riderSkyHex : preset.overviewSkyHex);
+      _atmoFogTarget.setHex(usePovCamera ? preset.riderFogHex : preset.overviewFogHex);
+      if (battleHud.isPirateTown) {
+        _atmoColorTmp.setHex(0x282f3a);
+        _atmoSkyTarget.lerp(_atmoColorTmp, 0.24);
+        _atmoFogTarget.lerp(_atmoColorTmp, 0.24);
+      }
+      bgColor.lerp(_atmoSkyTarget, atmoLerp);
+      sceneFog.color.lerp(_atmoFogTarget, atmoLerp);
+
+      _atmoColorTmp.setHex(preset.sunColorHex);
+      sunLight.color.lerp(_atmoColorTmp, atmoLerp);
+      sunLight.intensity = THREE.MathUtils.damp(
+        sunLight.intensity,
+        battleHud.isPirateTown ? preset.sunIntensity * 0.85 : preset.sunIntensity,
+        3.4,
+        dt,
+      );
+      _atmoVecTmp.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]);
+      sunLight.position.lerp(_atmoVecTmp, atmoLerp);
+
+      celestialMesh.position.copy(sunLight.position).normalize().multiplyScalar(98);
+      _atmoColorTmp.setHex(preset.celestialHex);
+      celestialMat.color.lerp(_atmoColorTmp, atmoLerp);
+      _atmoColorTmp.setHex(preset.celestialEmissiveHex);
+      celestialMat.emissive.lerp(_atmoColorTmp, atmoLerp);
+
+      _atmoColorTmp.setHex(preset.hemiSkyHex);
+      hemiLight.color.lerp(_atmoColorTmp, atmoLerp);
+      _atmoColorTmp.setHex(preset.hemiGroundHex);
+      hemiLight.groundColor.lerp(_atmoColorTmp, atmoLerp);
+      hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, preset.hemiIntensity, 3.4, dt);
+
+      scene.environmentIntensity = THREE.MathUtils.damp(scene.environmentIntensity, preset.envIntensity, 3.4, dt);
+      renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, preset.exposure, 3.4, dt);
+
+      _atmoColorTmp.setHex(preset.waterHex);
+      mats.water.color.lerp(_atmoColorTmp, atmoLerp);
+      mats.windowGlow.emissiveIntensity = THREE.MathUtils.damp(
+        mats.windowGlow.emissiveIntensity,
+        preset.windowEmissive,
+        3.4,
+        dt,
+      );
+      mats.fireFlame.emissiveIntensity = THREE.MathUtils.damp(
+        mats.fireFlame.emissiveIntensity,
+        preset.flameEmissive,
+        3.4,
+        dt,
+      );
+
+      starMat.opacity = THREE.MathUtils.damp(starMat.opacity, preset.starOpacity, 3.0, dt);
+      starField.visible = starMat.opacity > 0.01;
+      if (starField.visible && !prefersReducedMotion) {
+        starField.rotation.y += dt * 0.005;
+      }
+
+      for (let li = 0; li < nightLights.length; li++) {
+        nightLights[li].intensity = THREE.MathUtils.damp(
+          nightLights[li].intensity,
+          preset.nightLightIntensity,
+          3.4,
+          dt,
+        );
+      }
+
       if (!usePovCamera) {
         if (wasInPov) {
           wasInPov = false;
@@ -1023,14 +1229,12 @@ export function VillageScene({
         const viewWNow = container.clientWidth || width;
         const viewHNow = container.clientHeight || height;
         const camScaleNow = getResponsiveCamScale(viewWNow, viewHNow);
-        bgColor.lerp(overviewSkyColor, 1 - Math.exp(-5.5 * dt));
-        sceneFog.color.lerp(overviewFogColor, 1 - Math.exp(-5.5 * dt));
-        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 48 * camScaleNow, 5.5, dt);
-        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 125 * camScaleNow, 5.5, dt);
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 56 * camScaleNow, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 158 * camScaleNow, 5.5, dt);
 
         controls.enabled = true;
-        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -21.0, 21.0);
-        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -20.0, 21.5);
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -30.0, 30.0);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -25.0, 29.0);
         controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.0);
 
         if (cameraAutoGlide) {
@@ -1051,10 +1255,8 @@ export function VillageScene({
       } else {
         wasInPov = true;
         controls.enabled = false;
-        bgColor.lerp(riderSkyColor, 1 - Math.exp(-5.5 * dt));
-        sceneFog.color.lerp(riderFogColor, 1 - Math.exp(-5.5 * dt));
-        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 28, 5.5, dt);
-        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 74, 5.5, dt);
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 32, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 86, 5.5, dt);
       }
 
       // 3. Ambient village & nature animations
@@ -1288,6 +1490,13 @@ export function VillageScene({
             const step = Math.min(dist, rideSpeed * dt);
             activeVehicle.position.x += (dx / dist) * step;
             activeVehicle.position.z += (dz / dist) * step;
+
+            const bzOff = (activeVehicle.position.z - 17.8) / 3.4;
+            if (Math.abs(activeVehicle.position.x + 2.5) < 1.15 && Math.abs(bzOff) < 1.0) {
+              activeVehicle.position.y = 0.24 + (1 - bzOff * bzOff) * 0.72;
+            } else {
+              activeVehicle.position.y = 0;
+            }
 
             const yawDiff = rotateToward(activeVehicle, Math.atan2(dx, dz), 9.5);
             steerBank = THREE.MathUtils.damp(steerBank, THREE.MathUtils.clamp(yawDiff, -0.45, 0.45), 10, dt);
@@ -1734,6 +1943,20 @@ export function VillageScene({
               }
             }
 
+            // Yield to passing horse-drawn town carriages
+            if (!blocked) {
+              for (let c = 0; c < world.carriages.length; c++) {
+                const car = world.carriages[c];
+                const cx = car.root.position.x - npc.root.position.x;
+                const cz = car.root.position.z - npc.root.position.z;
+                const cDist = Math.hypot(cx, cz);
+                if (cDist < 2.2 && (cDist < 1.25 || (cx * fx + cz * fz) / Math.max(0.001, cDist) > 0.12)) {
+                  blocked = true;
+                  break;
+                }
+              }
+            }
+
             const targetYaw = Math.atan2(ndx, ndz);
             let yDiff = targetYaw - npc.root.rotation.y;
             while (yDiff > Math.PI) yDiff -= Math.PI * 2;
@@ -1757,6 +1980,109 @@ export function VillageScene({
               npc.rightLeg.rotation.x = -swing;
               npc.leftArm.rotation.x = -swing * 0.72;
               npc.rightArm.rotation.x = swing * 0.72;
+            }
+          }
+        }
+      }
+
+      // 6c. Animate Horse-Drawn Carriages along town boulevards & arched sea bridge
+      for (let i = 0; i < world.carriages.length; i++) {
+        const car = world.carriages[i];
+        const wps = car.waypoints;
+        if (wps.length < 2) continue;
+
+        const target = wps[car.wpIdx];
+        const cdx = target[0] - car.root.position.x;
+        const cdz = target[1] - car.root.position.z;
+        const cdist = Math.hypot(cdx, cdz);
+
+        if (cdist < 0.22) {
+          car.wpIdx = (car.wpIdx + 1) % wps.length;
+        } else {
+          const fx = cdx / cdist;
+          const fz = cdz / cdist;
+          let blocked = false;
+
+          // Yield gently if player's horse or explorer on foot is directly ahead
+          const rx = world.rider.root.position.x - car.root.position.x;
+          const rz = world.rider.root.position.z - car.root.position.z;
+          const rDist = Math.hypot(rx, rz);
+          if (rDist < 2.65 && (rDist < 1.5 || (rx * fx + rz * fz) / Math.max(0.001, rDist) > 0.28)) {
+            blocked = true;
+          }
+
+          if (!blocked && world.manOnFoot.root.visible) {
+            const mx = world.manOnFoot.root.position.x - car.root.position.x;
+            const mz = world.manOnFoot.root.position.z - car.root.position.z;
+            const mDist = Math.hypot(mx, mz);
+            if (mDist < 2.0 && (mx * fx + mz * fz) / Math.max(0.001, mDist) > 0.28) {
+              blocked = true;
+            }
+          }
+
+          if (!blocked) {
+            for (let j = 0; j < world.carriages.length; j++) {
+              if (j === i) continue;
+              const other = world.carriages[j];
+              const ox = other.root.position.x - car.root.position.x;
+              const oz = other.root.position.z - car.root.position.z;
+              const oDist = Math.hypot(ox, oz);
+              if (oDist < 2.95 && (ox * fx + oz * fz) / Math.max(0.001, oDist) > 0.25) {
+                blocked = true;
+                break;
+              }
+            }
+          }
+
+          const targetYaw = Math.atan2(cdx, cdz);
+          let yDiff = targetYaw - car.root.rotation.y;
+          while (yDiff > Math.PI) yDiff -= Math.PI * 2;
+          while (yDiff < -Math.PI) yDiff += Math.PI * 2;
+          car.root.rotation.y += yDiff * Math.min(1, dt * 5.2);
+
+          if (blocked) {
+            for (const h of car.horses) {
+              for (const leg of h.legs) leg.rotation.x *= 0.85;
+              h.neckPivot.rotation.x = Math.sin(elapsed * 1.5 + car.phase) * 0.05;
+              h.tailPivot.rotation.x = 0.14 + Math.sin(elapsed * 2.4 + car.phase) * 0.07;
+            }
+          } else {
+            const spd = car.speed * ambientRate;
+            const step = Math.min(cdist, spd * dt);
+            car.root.position.x += fx * step;
+            car.root.position.z += fz * step;
+
+            const bzOff = (car.root.position.z - 17.8) / 3.4;
+            if (Math.abs(car.root.position.x + 2.5) < 1.15 && Math.abs(bzOff) < 1.0) {
+              car.root.position.y = 0.24 + (1 - bzOff * bzOff) * 0.72;
+              const slope = (-2 * bzOff * 0.72) / 3.4;
+              car.root.rotation.x = THREE.MathUtils.damp(
+                car.root.rotation.x,
+                -slope * Math.cos(car.root.rotation.y),
+                8,
+                dt,
+              );
+            } else {
+              car.root.position.y = getTerrainHeight(car.root.position.x, car.root.position.z);
+              car.root.rotation.x = THREE.MathUtils.damp(car.root.rotation.x, 0, 8, dt);
+            }
+
+            for (const w of car.wheels) {
+              w.mesh.rotation.x += step / w.radius;
+            }
+
+            car.phase += dt * spd * 4.8;
+            for (let hi = 0; hi < car.horses.length; hi++) {
+              const h = car.horses[hi];
+              const hPhase = car.phase + hi * 0.55;
+              const fl = Math.sin(hPhase) * 0.54;
+              const fr = Math.sin(hPhase + 0.5) * 0.54;
+              h.legs[0].rotation.x = fl;
+              h.legs[1].rotation.x = fr;
+              h.legs[2].rotation.x = -fr;
+              h.legs[3].rotation.x = -fl;
+              h.neckPivot.rotation.x = Math.sin(hPhase - 0.4) * 0.08;
+              h.tailPivot.rotation.x = 0.2 + Math.sin(hPhase * 1.1) * 0.14;
             }
           }
         }
@@ -1865,26 +2191,32 @@ export function VillageScene({
       }
 
       for (const v of world.ports.vessels) {
-        if (v.era !== era) continue;
-        v.t += v.direction * v.speed * dt * ambientRate;
-        if (v.t >= v.tMax) {
-          v.t = v.tMax;
-          v.direction = -1;
-        } else if (v.t <= v.tMin) {
-          v.t = v.tMin;
-          v.direction = 1;
+        if (v.era !== era || v.overrideControl) continue;
+        if (!v.isBobbingOnly) {
+          v.t += v.direction * v.speed * dt * ambientRate;
+          if (v.t >= v.tMax) {
+            v.t = v.tMax;
+            v.direction = -1;
+          } else if (v.t <= v.tMin) {
+            v.t = v.tMin;
+            v.direction = 1;
+          }
+          const vesselCurve = v.customCurve ?? world.streamCurve;
+          vesselCurve.getPointAt(v.t, _fishPos);
+          vesselCurve.getTangentAt(v.t, _fishTan);
+          const nx = -_fishTan.z;
+          const nz = _fishTan.x;
+          const bob = Math.sin(elapsed * 2.2 + v.phase) * 0.018;
+          v.root.position.set(_fishPos.x + nx * v.lateralOffset, 0.05 + bob, _fishPos.z + nz * v.lateralOffset);
+          v.root.rotation.y = Math.atan2(_fishTan.x * v.direction, _fishTan.z * v.direction);
+          v.root.rotation.z = Math.sin(elapsed * 1.8 + v.phase) * 0.03;
+          v.root.rotation.x = Math.cos(elapsed * 1.4 + v.phase) * 0.015;
+        } else {
+          const bob = Math.sin(elapsed * 1.9 + v.phase) * 0.022;
+          v.root.position.y = 0.055 + bob;
+          v.root.rotation.z = Math.sin(elapsed * 1.5 + v.phase) * 0.028;
+          v.root.rotation.x = Math.cos(elapsed * 1.2 + v.phase) * 0.014;
         }
-        world.streamCurve.getPointAt(v.t, _fishPos);
-        world.streamCurve.getTangentAt(v.t, _fishTan);
-        const nx = -_fishTan.z;
-        const nz = _fishTan.x;
-        const bob = Math.sin(elapsed * 2.2 + v.phase) * 0.015;
-        v.root.position.set(_fishPos.x + nx * v.lateralOffset, 0.045 + bob, _fishPos.z + nz * v.lateralOffset);
-        v.root.rotation.y =
-          v.era === 'day'
-            ? Math.atan2(_fishTan.x * v.direction, _fishTan.z * v.direction)
-            : Math.atan2(-_fishTan.z * v.direction, _fishTan.x * v.direction);
-        v.root.rotation.z = Math.sin(elapsed * 1.8 + v.phase) * 0.025;
         if (v.paddler) animatePortActor(v.paddler);
       }
 
@@ -2044,7 +2376,12 @@ export function VillageScene({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
+      battleDirector.dispose();
       for (const g of world.disposables) g.dispose();
+      celestialGeo.dispose();
+      celestialMat.dispose();
+      starGeo.dispose();
+      starMat.dispose();
       dustGeo.dispose();
       dustMat.dispose();
       routeGeo.dispose();
@@ -2072,7 +2409,7 @@ export function VillageScene({
       {contextLost && (
         <div
           className="absolute inset-0 z-10 flex items-center justify-center p-6"
-          style={{ backgroundColor: theme.backdropBg }}
+          style={{ backgroundColor: atmoPreset.backdropHex }}
         >
           <div
             className={`max-w-sm rounded-2xl ${theme.surfaceBg} border ${theme.border} p-5 text-center shadow-lg`}

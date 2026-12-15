@@ -16,7 +16,13 @@ import {
 } from './eraBuilders';
 import { VillageMaterials } from './materials';
 import { buildRiverPorts, BuiltRiverPorts } from './portBuilders';
-import { AnimatedTownNpc, buildTownDistricts, ExclusionZone } from './townDistricts';
+import {
+  AnimatedCarriage,
+  AnimatedTownNpc,
+  buildArticulatedEquine,
+  buildTownDistricts,
+  ExclusionZone,
+} from './townDistricts';
 
 export { ERA_CAMPS };
 export const STABLE_CAMP = ERA_CAMPS.day;
@@ -108,10 +114,13 @@ export interface BuiltVillage {
   streamCurve: THREE.CatmullRomCurve3;
   ports: BuiltRiverPorts;
   townNpcs: AnimatedTownNpc[];
+  carriages: AnimatedCarriage[];
   districtExclusions: ExclusionZone[];
   windmillBlades: THREE.Group[];
   waterwheels: THREE.Group[];
   selectionRing: THREE.Mesh;
+  pirateTownGroups: THREE.Group[];
+  royalGuardObjects: THREE.Object3D[];
   disposables: THREE.BufferGeometry[];
 }
 
@@ -151,31 +160,69 @@ function addPart(
   return m;
 }
 
-function getStreamZ(x: number): number {
-  return 15.6 - Math.max(0, x + 3) * 0.36;
+const STREAM_KNOTS: [number, number][] = [
+  [-45, 19.6],
+  [-22, 18.6],
+  [-2.5, 17.8],
+  [11.5, 15.8],
+  [24.0, 11.4],
+  [45, 4.5],
+];
+
+export function getStreamZ(x: number): number {
+  if (x <= STREAM_KNOTS[0][0]) {
+    return STREAM_KNOTS[0][1] - (x - STREAM_KNOTS[0][0]) * 0.04;
+  }
+  for (let i = 0; i < STREAM_KNOTS.length - 1; i++) {
+    const [x0, z0] = STREAM_KNOTS[i];
+    const [x1, z1] = STREAM_KNOTS[i + 1];
+    if (x <= x1) {
+      const t = (x - x0) / (x1 - x0);
+      return z0 + (z1 - z0) * t;
+    }
+  }
+  const last = STREAM_KNOTS[STREAM_KNOTS.length - 1];
+  return last[1] - (x - last[0]) * 0.18;
 }
 
-// Gentle rolling terrain outside the flat town grounds and stream corridor
-export function getTerrainHeight(x: number, z: number): number {
-  const r = Math.hypot(x, z);
-  const castleDay = Math.hypot(x + 9.8, z - 19.6);
-  const castleMod = Math.hypot(x - 11.8, z + 17.6);
-  const castleFut = Math.hypot(x + 13.8, z + 17.4);
-  const obsDist = Math.hypot(x - 11.6, z - 16.8);
-  const castleDist = Math.min(castleDay, castleMod, castleFut, obsDist);
-  if (r <= 21.8 || castleDist <= 3.6) return 0;
+export function getIslandDist(x: number, z: number): number {
+  return Math.hypot((x - 0.8) / 21.8, (z - 27.8) / 7.2);
+}
 
-  const streamDist = Math.abs(z - getStreamZ(x));
-  const streamFade = THREE.MathUtils.smoothstep(streamDist, 2.2, 5.2);
-  const radialFade = THREE.MathUtils.smoothstep(r, 21.8, 36.5);
-  const castleFade = THREE.MathUtils.smoothstep(castleDist, 3.6, 6.0);
+export function isDryLand(x: number, z: number): boolean {
+  const mainlandSigned = z - (getStreamZ(x) - 2.35);
+  const islandSigned = getIslandDist(x, z) - 0.92;
+  return mainlandSigned < -0.35 || islandSigned < -0.02;
+}
+
+// Gentle rolling terrain outside the flat coastal town & southern island, sloping below sea level offshore
+export function getTerrainHeight(x: number, z: number): number {
+  const mainlandSigned = z - (getStreamZ(x) - 2.3);
+  const islandDist = getIslandDist(x, z);
+  const islandSigned = islandDist - 0.96;
+
+  const seaMask = Math.min(
+    THREE.MathUtils.smoothstep(mainlandSigned, -0.35, 1.85),
+    THREE.MathUtils.smoothstep(islandSigned, -0.03, 0.16),
+  );
+  if (seaMask > 0.001) {
+    return -1.65 * seaMask;
+  }
+
+  // Keep Southern Harbor Island & flat town center at y = 0
+  if (islandDist < 1.02) return 0;
+  const r = Math.hypot(x, z);
+  if (r <= 31.0) return 0;
+
+  const shoreFade = THREE.MathUtils.smoothstep(-mainlandSigned, 0.8, 4.5);
+  const radialFade = THREE.MathUtils.smoothstep(r, 31.0, 48.0);
 
   const undulation =
-    Math.sin(x * 0.18 + 0.6) * Math.cos(z * 0.2 - 0.4) * 0.78 +
-    Math.sin(x * 0.36 - z * 0.26) * 0.32 +
-    0.55;
+    Math.sin(x * 0.14 + 0.6) * Math.cos(z * 0.16 - 0.4) * 0.92 +
+    Math.sin(x * 0.28 - z * 0.22) * 0.38 +
+    0.65;
 
-  return Math.max(0, undulation * radialFade * streamFade * castleFade);
+  return Math.max(0, undulation * radialFade * shoreFade);
 }
 
 // ---------- HERO ARCHITECTURE BUILDERS ----------
@@ -1367,15 +1414,16 @@ function buildStreamAndBridge(
   eraContainers: Record<TownEra, THREE.Object3D[]>,
 ): THREE.CatmullRomCurve3 {
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-28, 0.02, 17.5),
-    new THREE.Vector3(-15, 0.02, 16.0),
-    new THREE.Vector3(-2.5, 0.02, 15.3),
-    new THREE.Vector3(8.5, 0.02, 14.0),
-    new THREE.Vector3(18.0, 0.02, 10.2),
-    new THREE.Vector3(27.5, 0.02, 5.2),
+    new THREE.Vector3(-42, 0.02, 19.5),
+    new THREE.Vector3(-22, 0.02, 18.6),
+    new THREE.Vector3(-2.5, 0.02, 17.8),
+    new THREE.Vector3(11.5, 0.02, 15.8),
+    new THREE.Vector3(24.0, 0.02, 11.4),
+    new THREE.Vector3(42, 0.02, 5.2),
   ]);
 
-  const makeRibbon = (halfWidth: number, yOffset: number, segments = 64) => {
+  // 1. Coastal sandy shoreline & stone seawall promenade along mainland edge
+  const makeCoastRibbon = (offsetStart: number, offsetEnd: number, yOffset: number, segments = 80) => {
     const pts = curve.getSpacedPoints(segments);
     const positions: number[] = [];
     const uvs: number[] = [];
@@ -1388,11 +1436,11 @@ function buildStreamAndBridge(
       const tx = next.x - prev.x;
       const tz = next.z - prev.z;
       const len = Math.hypot(tx, tz) || 1;
-      const nx = -tz / len;
+      const nx = -tz / len; // points toward sea (+z) when moving +x
       const nz = tx / len;
 
-      positions.push(p.x - nx * halfWidth, yOffset, p.z - nz * halfWidth);
-      positions.push(p.x + nx * halfWidth, yOffset, p.z + nz * halfWidth);
+      positions.push(p.x + nx * offsetStart, yOffset, p.z + nz * offsetStart);
+      positions.push(p.x + nx * offsetEnd, yOffset, p.z + nz * offsetEnd);
       uvs.push(i / segments, 0, i / segments, 1);
 
       if (i < pts.length - 1) {
@@ -1409,33 +1457,105 @@ function buildStreamAndBridge(
     return geo;
   };
 
-  const bankMesh = new THREE.Mesh(makeRibbon(1.26, 0.012), mats.streamBank);
+  const bankMesh = new THREE.Mesh(makeCoastRibbon(-2.95, -0.35, 0.012), mats.streamBank);
   bankMesh.receiveShadow = useShadows;
   scene.add(bankMesh);
 
-  const waterMesh = new THREE.Mesh(makeRibbon(0.92, 0.055), mats.water);
-  waterMesh.receiveShadow = useShadows;
-  scene.add(waterMesh);
+  const stoneEmbankMesh = new THREE.Mesh(makeCoastRibbon(-2.85, -2.05, 0.025), mats.cobbleStone);
+  stoneEmbankMesh.receiveShadow = useShadows;
+  scene.add(stoneEmbankMesh);
 
-  // Day Rustic Wooden Arch Bridge
+  // Sandy beach rim surrounding the Southern Harbor Island
+  const islandSandGeo = trackGeo(new THREE.RingGeometry(0.91, 1.04, 64), d);
+  islandSandGeo.rotateX(-Math.PI / 2);
+  const islandSand = new THREE.Mesh(islandSandGeo, mats.streamBank);
+  islandSand.position.set(0.8, 0.014, 27.8);
+  islandSand.scale.set(21.8, 1, 7.2);
+  islandSand.receiveShadow = useShadows;
+  scene.add(islandSand);
+
+  // 2. Expansive Open Sea Surface stretching from mainland shoreline to southern & eastern horizon
+  const cols = 76;
+  const rows = 32;
+  const seaPositions: number[] = [];
+  const seaUvs: number[] = [];
+  const seaIndices: number[] = [];
+
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows;
+    const vPow = Math.pow(v, 1.35);
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const vx = -115 + u * 230;
+      const zStart = getStreamZ(vx) - 2.15;
+      const zEnd = 128;
+      const vz = zStart + (zEnd - zStart) * vPow;
+
+      const iDist = getIslandDist(vx, vz);
+      // Submerge water cleanly inside the dry Southern Harbor Island interior
+      const vy = iDist < 0.91 ? -0.52 : iDist < 0.94 ? THREE.MathUtils.lerp(-0.52, 0.056, (iDist - 0.91) / 0.03) : 0.056;
+
+      seaPositions.push(vx, vy, vz);
+      seaUvs.push(vx * 0.048, vz * 0.048);
+    }
+  }
+  const stride = cols + 1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const a = r * stride + c;
+      const b = a + 1;
+      const cIdx = a + stride;
+      const dIdx = cIdx + 1;
+      seaIndices.push(a, cIdx, b, b, cIdx, dIdx);
+    }
+  }
+  const seaGeo = trackGeo(new THREE.BufferGeometry(), d);
+  seaGeo.setAttribute('position', new THREE.Float32BufferAttribute(seaPositions, 3));
+  seaGeo.setAttribute('uv', new THREE.Float32BufferAttribute(seaUvs, 2));
+  seaGeo.setIndex(seaIndices);
+  seaGeo.computeVertexNormals();
+
+  const seaMesh = new THREE.Mesh(seaGeo, mats.water);
+  seaMesh.receiveShadow = useShadows;
+  scene.add(seaMesh);
+
+  // 3. Grand Stone & Timber Sea-Channel Bridge (-2.5, 17.8) spanning 6.8m across the harbor channel
   const bridge = new THREE.Group();
-  bridge.position.set(-2.5, 0.0, 15.3);
-  bridge.rotation.y = 0.12;
+  bridge.position.set(-2.5, 0.0, 17.8);
+  bridge.rotation.y = 0.04;
 
-  const plankGeo = trackGeo(new THREE.BoxGeometry(1.48, 0.08, 0.24), d);
-  for (let i = -5; i <= 5; i++) {
-    const t = i / 5;
-    const archY = 0.22 + (1 - t * t) * 0.28;
-    addPart(bridge, plankGeo, mats.timberWarm, [0, archY, i * 0.27], [-t * 0.22, 0, 0]);
+  const abutmentGeo = trackGeo(new THREE.BoxGeometry(2.55, 0.42, 0.92), d);
+  addPart(bridge, abutmentGeo, mats.darkStone, [0, 0.21, -3.25]);
+  addPart(bridge, abutmentGeo, mats.darkStone, [0, 0.21, 3.25]);
+  const pierGeo = trackGeo(new THREE.BoxGeometry(2.35, 0.85, 0.56), d);
+  addPart(bridge, pierGeo, mats.cobbleStone, [0, 0.34, -1.75]);
+  addPart(bridge, pierGeo, mats.cobbleStone, [0, 0.34, 0]);
+  addPart(bridge, pierGeo, mats.cobbleStone, [0, 0.34, 1.75]);
+
+  const plankGeo = trackGeo(new THREE.BoxGeometry(1.96, 0.11, 0.33), d);
+  for (let i = -11; i <= 11; i++) {
+    const t = i / 11;
+    const archY = 0.24 + (1 - t * t) * 0.72;
+    addPart(bridge, plankGeo, mats.timberWarm, [0, archY, i * 0.29], [-t * 0.22, 0, 0]);
   }
 
-  const postGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.72, 0.11), d);
-  const railGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.08, 2.8), d);
-  for (const sx of [-0.72, 0.72]) {
-    addPart(bridge, postGeo, mats.timberDark, [sx, 0.45, -1.2]);
-    addPart(bridge, postGeo, mats.timberDark, [sx, 0.65, 0]);
-    addPart(bridge, postGeo, mats.timberDark, [sx, 0.45, 1.2]);
-    addPart(bridge, railGeo, mats.timberDark, [sx, 0.82, 0]);
+  const postGeo = trackGeo(new THREE.BoxGeometry(0.18, 1.0, 0.18), d);
+  const railGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.11, 6.7), d);
+  const lanternHeadGeo = trackGeo(new THREE.OctahedronGeometry(0.12, 0), d);
+  for (const sx of [-0.96, 0.96]) {
+    for (const [pz, py] of [
+      [-3.15, 0.54],
+      [-1.65, 0.96],
+      [0, 1.2],
+      [1.65, 0.96],
+      [3.15, 0.54],
+    ] as [number, number][]) {
+      addPart(bridge, postGeo, mats.darkStone, [sx, py, pz]);
+    }
+    addPart(bridge, railGeo, mats.timberDark, [sx, 1.32, 0]);
+    addPart(bridge, lanternHeadGeo, mats.windowGlow, [sx, 1.12, -3.15]);
+    addPart(bridge, lanternHeadGeo, mats.windowGlow, [sx, 1.54, 0]);
+    addPart(bridge, lanternHeadGeo, mats.windowGlow, [sx, 1.12, 3.15]);
   }
 
   setShadow(bridge, useShadows, useShadows);
@@ -1500,14 +1620,15 @@ function buildPaths(
   const lampPostGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.06, 1.35, 6), d);
   const lampHeadGeo = trackGeo(new THREE.OctahedronGeometry(0.11, 0), d);
   const dayLanternCoords: [number, number][] = [
-    [-1.6, -1.5],
-    [1.6, 1.5],
-    [-5.4, -2.6],
-    [0.9, -7.7],
-    [-10.4, -7.8],
-    [6.8, -7.5],
-    [6.9, 2.5],
-    [-3.4, 10.6],
+    [-2.0, -1.8],
+    [2.0, 1.8],
+    [-6.6, -3.2],
+    [1.1, -9.8],
+    [-14.2, -10.5],
+    [10.2, -9.8],
+    [10.4, 3.2],
+    [-3.6, 13.4],
+    [-1.4, 22.8],
   ];
   for (const [lx, lz] of dayLanternCoords) {
     const dayLamp = new THREE.Group();
@@ -1840,27 +1961,27 @@ function isClearOfVillage(
   x: number,
   z: number,
   pathSegments: [number, number, number, number][],
-  hutPad = 3.2,
-  pathPadSq = 1.65,
+  hutPad = 3.6,
+  pathPadSq = 1.85,
   extraExclusions: ExclusionZone[] = [],
 ): boolean {
-  if (Math.hypot(x, z) < 3.4) return false;
-  if (x > -29 && x < 29 && Math.abs(z - getStreamZ(x)) < 2.05) return false;
-  // Keep horse stable & campfire courtyard and river port quay open
-  if (Math.hypot(x - -9.6, z - 0.7) < 3.2) return false;
-  if (Math.hypot(x - 11.5, z - 11.6) < 3.6) return false;
+  if (Math.hypot(x, z) < 4.2) return false;
+  if (!isDryLand(x, z)) return false;
+  // Keep horse stable & campfire courtyard and grand sea trading port quay open
+  if (Math.hypot(x - -13.0, z - 0.8) < 4.2) return false;
+  if (Math.hypot(x - 15.8, z - 12.2) < 6.4) return false;
 
   for (const stop of VILLAGE_STOPS) {
-    const pad = stop.architecture === 'castle' ? Math.max(hutPad, 4.1) : hutPad;
+    const pad = stop.architecture === 'castle' ? Math.max(hutPad, 4.6) : hutPad;
     const dHut = Math.hypot(x - stop.position[0], z - stop.position[1]);
     if (dHut < pad) return false;
     const dDoor = Math.hypot(x - stop.doorPosition[0], z - stop.doorPosition[1]);
-    if (dDoor < 1.85) return false;
+    if (dDoor < 2.1) return false;
   }
 
   for (let i = 0; i < extraExclusions.length; i++) {
     const ez = extraExclusions[i];
-    if (Math.hypot(x - ez.x, z - ez.z) < Math.max(ez.radius, hutPad * 0.85)) return false;
+    if (Math.hypot(x - ez.x, z - ez.z) < Math.max(ez.radius, hutPad * 0.9)) return false;
   }
 
   for (const [ax, az, bx, bz] of pathSegments) {
@@ -1902,19 +2023,19 @@ function buildForestAndProps(
   const rocks: ScatterTransform[] = [];
   const grassTufts: ScatterTransform[] = [];
 
-  // 1. Decorative town park oaks inside + lush perimeter pine/oak forest framing the valley
-  for (let i = 0; i < 720; i++) {
+  // 1. Decorative town park oaks inside + lush perimeter pine/oak forest framing the coastal town
+  for (let i = 0; i < 820; i++) {
     const angle = rand() * Math.PI * 2;
-    const r = 9.0 + Math.pow(rand(), 0.72) * 30.0;
-    const x = Math.cos(angle) * r * 1.12;
+    const r = 10.5 + Math.pow(rand(), 0.72) * 38.0;
+    const x = Math.cos(angle) * r * 1.15;
     const z = Math.sin(angle) * r * 0.96;
 
-    if (!isClearOfVillage(x, z, pathSegments, 3.2, 2.0, extraExclusions)) continue;
+    if (!isClearOfVillage(x, z, pathSegments, 3.6, 2.1, extraExclusions)) continue;
 
     let tooClose = false;
     for (const arr of [interiorPines, outerPines, interiorOaks, outerOaks]) {
       for (let j = 0; j < arr.length; j++) {
-        if (Math.hypot(x - arr[j].x, z - arr[j].z) < 2.35) {
+        if (Math.hypot(x - arr[j].x, z - arr[j].z) < 2.65) {
           tooClose = true;
           break;
         }
@@ -1923,12 +2044,12 @@ function buildForestAndProps(
     }
     if (tooClose) continue;
 
-    const isOuter = Math.hypot(x, z) > 22.8;
+    const isOuter = Math.hypot(x, z) > 29.0;
     const item: ScatterTransform = {
       x,
       y: getTerrainHeight(x, z),
       z,
-      scale: isOuter ? 0.88 + rand() * 0.68 : 0.7 + rand() * 0.35,
+      scale: isOuter ? 0.92 + rand() * 0.72 : 0.75 + rand() * 0.36,
       rot: rand() * Math.PI * 2,
       shade: rand(),
     };
@@ -1936,18 +2057,18 @@ function buildForestAndProps(
     if (isOuter) {
       if (rand() < 0.62) outerPines.push(item);
       else outerOaks.push(item);
-    } else if (rand() < 0.22 && Math.hypot(x, z) > 15.5) {
+    } else if (rand() < 0.22 && Math.hypot(x, z) > 19.0) {
       interiorPines.push(item);
     } else {
       interiorOaks.push(item);
     }
   }
 
-  // 2. Leafy bushes & boulders across day village lawns
-  for (let i = 0; i < 320; i++) {
-    const x = (rand() - 0.5) * 44;
-    const z = (rand() - 0.5) * 38;
-    if (!isClearOfVillage(x, z, pathSegments, 2.45, 1.05, extraExclusions)) continue;
+  // 2. Leafy bushes & boulders across coastal lawns
+  for (let i = 0; i < 380; i++) {
+    const x = (rand() - 0.5) * 64;
+    const z = (rand() - 0.5) * 60;
+    if (!isClearOfVillage(x, z, pathSegments, 2.75, 1.15, extraExclusions)) continue;
     const target = rand() < 0.74 ? bushes : rocks;
     target.push({
       x,
@@ -1959,14 +2080,14 @@ function buildForestAndProps(
     });
   }
 
-  // 3. Dense 3D grass tufts across the sunlit day meadow & outer hills
-  for (let i = 0; i < 4800; i++) {
+  // 3. Dense 3D grass tufts across mainland & southern island lawns
+  for (let i = 0; i < 5600; i++) {
     const angle = rand() * Math.PI * 2;
-    const r = 1.9 + Math.pow(rand(), 0.8) * 32.0;
-    const x = Math.cos(angle) * r * 1.1;
-    const z = Math.sin(angle) * r * 0.94;
-    if (!isClearOfVillage(x, z, pathSegments, 2.0, 0.68, extraExclusions)) continue;
-    if (grassTufts.length >= 3400) break;
+    const r = 2.2 + Math.pow(rand(), 0.8) * 42.0;
+    const x = Math.cos(angle) * r * 1.12;
+    const z = Math.sin(angle) * r * 0.96;
+    if (!isClearOfVillage(x, z, pathSegments, 2.2, 0.72, extraExclusions)) continue;
+    if (grassTufts.length >= 3600) break;
     grassTufts.push({
       x,
       y: getTerrainHeight(x, z),
@@ -2148,8 +2269,8 @@ export function buildVillageWorld(
 ): BuiltVillage {
   const disposables: THREE.BufferGeometry[] = [];
 
-  // Contoured town terrain (expansive flat town grounds, rolling outer hills)
-  const groundGeo = trackGeo(new THREE.PlaneGeometry(132, 132, 84, 84), disposables);
+  // Contoured coastal terrain (expansive flat town grounds, southern island, sandy seabed & rolling outer hills)
+  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 112, 112), disposables);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
@@ -2259,19 +2380,19 @@ export function buildVillageWorld(
   setShadow(manOnFoot.root, useShadows, false);
   scene.add(manOnFoot.root);
 
-  // Roaming town animals (grazing sheep & spotted dairy cows in parks + woodland deer)
+  // Roaming town animals (grazing sheep & dairy cows in parks + woodland deer & predators on dry coastal meadows)
   const animals: RoamingAnimal[] = [];
   const sheepPastures: [number, number][] = [
-    [-8.4, -5.8],
-    [-6.6, -5.2],
-    [1.8, -5.8],
-    [11.4, -6.8],
-    [1.2, 4.6],
-    [-7.2, 3.2],
-    [-3.8, -14.2],
-    [5.8, -13.2],
-    [-11.8, 13.6],
-    [13.6, 6.8],
+    [-11.2, -7.8],
+    [-9.2, -7.0],
+    [2.4, -7.8],
+    [10.2, -16.8],
+    [1.6, 6.4],
+    [-10.2, 4.4],
+    [-4.8, -20.8],
+    [8.2, -19.2],
+    [-15.8, 12.2],
+    [18.8, 6.2],
   ];
   sheepPastures.forEach(([sx, sz], idx) => {
     const sheep = buildSheepMesh(mats, disposables);
@@ -2284,7 +2405,7 @@ export function buildVillageWorld(
       ...sheep,
       homeX: sx,
       homeZ: sz,
-      roamRadius: 2.3,
+      roamRadius: 2.6,
       targetX: sx + Math.cos(idx) * 1.2,
       targetZ: sz + Math.sin(idx) * 1.2,
       speed: 0.58 + (idx % 3) * 0.12,
@@ -2293,13 +2414,13 @@ export function buildVillageWorld(
     });
   });
 
-  // Spotted dairy cows grazing on open town commons & riverside meadows (Day Village only)
+  // Spotted dairy cows grazing on open town commons & coastal meadows
   const cowPastures: [number, number][] = [
-    [-1.4, -4.8],
-    [5.6, 6.2],
-    [-14.2, -7.2],
-    [13.4, 0.2],
-    [-6.8, -14.8],
+    [-1.8, -6.2],
+    [8.4, 8.2],
+    [-19.8, -9.2],
+    [18.2, 0.4],
+    [-9.8, -21.2],
   ];
   cowPastures.forEach(([cx, cz], idx) => {
     const cow = buildCowMesh(mats, disposables);
@@ -2312,7 +2433,7 @@ export function buildVillageWorld(
       ...cow,
       homeX: cx,
       homeZ: cz,
-      roamRadius: 2.1,
+      roamRadius: 2.4,
       targetX: cx + Math.cos(idx * 1.3) * 1.1,
       targetZ: cz + Math.sin(idx * 1.3) * 1.1,
       speed: 0.44 + (idx % 2) * 0.08,
@@ -2321,14 +2442,48 @@ export function buildVillageWorld(
     });
   });
 
+  // Free-roaming meadow horses grazing & trotting across town commons & Harbor Island
+  const horsePastures: [number, number, THREE.Material, boolean][] = [
+    [-18.4, -0.6, mats.horseWhiteCoat, true],
+    [9.8, -17.8, mats.horseCoat, false],
+    [7.6, 26.4, mats.horseBayCoat, true],
+  ];
+  horsePastures.forEach(([hx, hz, coat, saddled], idx) => {
+    const horse = buildArticulatedEquine(mats, disposables, coat, {
+      saddled,
+      blanketMat: idx === 0 ? mats.brass : mats.sailCanvas,
+    });
+    horse.root.position.set(hx, getTerrainHeight(hx, hz), hz);
+    horse.root.rotation.y = idx * 1.5;
+    setShadow(horse.root, useShadows, false);
+    scene.add(horse.root);
+    eraContainers.day.push(horse.root);
+    animals.push({
+      kind: 'livestock',
+      root: horse.root,
+      body: horse.root,
+      headPivot: horse.neckPivot,
+      legs: horse.legs,
+      tailPivot: horse.tailPivot,
+      homeX: hx,
+      homeZ: hz,
+      roamRadius: 2.2,
+      targetX: hx + Math.cos(idx * 1.2) * 1.1,
+      targetZ: hz + Math.sin(idx * 1.2) * 1.1,
+      speed: 0.72 + (idx % 2) * 0.14,
+      pauseTimer: 0.6 + idx * 0.7,
+      phase: idx * 1.8,
+    });
+  });
+
   const deerHomes: [number, number, boolean][] = [
-    [-18.2, -13.4, true],
-    [20.6, -10.8, false],
-    [20.4, 1.4, true],
-    [-18.0, 14.2, false],
-    [-19.2, 6.2, true],
-    [8.4, -17.6, false],
-    [17.6, -16.2, true],
+    [-25.2, -18.4, true],
+    [28.6, -13.8, false],
+    [27.8, 1.2, true],
+    [-25.6, 13.8, false],
+    [-26.2, 5.2, true],
+    [12.4, -23.6, false],
+    [25.6, -22.2, true],
   ];
   deerHomes.forEach(([dx, dz, antlers], idx) => {
     const deer = buildDeerMesh(mats, disposables, antlers);
@@ -2342,7 +2497,7 @@ export function buildVillageWorld(
       ...deer,
       homeX: dx,
       homeZ: dz,
-      roamRadius: 2.8,
+      roamRadius: 3.2,
       targetX: dx + Math.sin(idx) * 1.3,
       targetZ: dz + Math.cos(idx) * 1.3,
       speed: 0.92 + (idx % 2) * 0.18,
@@ -2351,13 +2506,13 @@ export function buildVillageWorld(
     });
   });
 
-  // Woodland predator animals (Timber Wolves & Red Foxes stalking the outer forest fringes)
+  // Woodland predator animals (Timber Wolves & Red Foxes stalking outer forest fringes)
   const predatorHomes: [number, number, boolean][] = [
-    [-17.6, -15.6, false], // Timber Wolf NW woods
-    [18.8, -15.2, false],  // Timber Wolf NE woods
-    [19.8, 4.8, true],     // Red Fox SE woodland
-    [-19.2, 12.6, false],  // Timber Wolf SW woods
-    [11.4, -16.8, true],   // Red Fox North woods
+    [-24.2, -21.2, false], // Timber Wolf NW woods
+    [26.2, -20.8, false],  // Timber Wolf NE woods
+    [26.4, 4.2, true],     // Red Fox SE woodland
+    [-26.6, 11.4, false],  // Timber Wolf SW woods
+    [16.4, -23.2, true],   // Red Fox North woods
   ];
   predatorHomes.forEach(([px, pz, isFox], idx) => {
     const pred = buildWolfMesh(mats, disposables, isFox);
@@ -2371,7 +2526,7 @@ export function buildVillageWorld(
       ...pred,
       homeX: px,
       homeZ: pz,
-      roamRadius: 3.4,
+      roamRadius: 3.8,
       targetX: px + Math.cos(idx * 1.1) * 1.6,
       targetZ: pz + Math.sin(idx * 1.1) * 1.6,
       speed: isFox ? 1.12 : 1.05,
@@ -2380,14 +2535,14 @@ export function buildVillageWorld(
     });
   });
 
-  // Colorful fish & paddling mallard ducks along the winding stream (ducks in Day Village only)
+  // Ocean fish & sea-channel birds/ducks along the coastal bay
   const fish: StreamFish[] = [];
   const fishMats = [mats.fishOrange, mats.fishGold, mats.fishSilver];
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const fMat = fishMats[i % fishMats.length];
     const builtFish = buildFishMesh(fMat, disposables);
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const t = 0.06 + (i / 14) * 0.88;
+    const t = 0.06 + (i / 16) * 0.88;
     const pt = streamCurve.getPointAt(t);
     builtFish.root.position.set(pt.x, 0.045, pt.z);
     scene.add(builtFish.root);
@@ -2395,17 +2550,17 @@ export function buildVillageWorld(
       root: builtFish.root,
       tailPivot: builtFish.tailPivot,
       t,
-      speed: 0.022 + (i % 4) * 0.006,
+      speed: 0.02 + (i % 4) * 0.005,
       direction: dir,
-      lateralOffset: ((i % 3) - 1) * 0.34,
+      lateralOffset: ((i % 3) - 1) * 0.72,
       phase: i * 1.4,
     });
   }
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const builtDuck = buildDuckMesh(mats, disposables);
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const t = 0.14 + (i / 5) * 0.72;
+    const t = 0.14 + (i / 6) * 0.72;
     const pt = streamCurve.getPointAt(t);
     builtDuck.root.position.set(pt.x, 0.06, pt.z);
     scene.add(builtDuck.root);
@@ -2414,29 +2569,30 @@ export function buildVillageWorld(
       root: builtDuck.root,
       tailPivot: builtDuck.tailPivot,
       t,
-      speed: 0.012 + (i % 3) * 0.004,
+      speed: 0.011 + (i % 3) * 0.003,
       direction: dir,
-      lateralOffset: ((i % 2) === 0 ? 1 : -1) * 0.25,
+      lateralOffset: ((i % 2) === 0 ? 1 : -1) * 0.45,
       phase: i * 2.1,
       isDuck: true,
     });
   }
 
-  // Soaring town birds & circling woodland hawks wheeling overhead (Day Village only)
+  // Soaring coastal gulls, town birds & circling woodland hawks
   const birds: SoaringBird[] = [];
   const birdOrbits: [number, number, number, number, boolean][] = [
-    [-4, -6, 6.2, 4.4, false],
-    [6, -8, 5.5, 4.9, false],
-    [9, 4, 6.0, 4.6, false],
-    [-8, 6, 5.8, 4.2, false],
-    [1, -13, 6.4, 5.4, true],
-    [-12, -2, 5.2, 4.5, false],
-    [2, 9, 5.6, 4.3, false],
-    [13, -3, 6.2, 5.1, true],
-    [-16, -13, 4.8, 5.8, true],
-    [17, -12, 5.0, 6.0, true],
-    [-10, 17, 5.4, 5.2, false],
-    [11, 15, 5.2, 5.5, true],
+    [-6, -8, 7.2, 4.8, false],
+    [8, -10, 6.5, 5.2, false],
+    [13, 5, 7.0, 4.9, false],
+    [-11, 8, 6.8, 4.5, false],
+    [1, -17, 7.4, 5.6, true],
+    [-18, -3, 6.2, 4.8, false],
+    [3, 12, 6.6, 4.6, false],
+    [19, -4, 7.2, 5.3, true],
+    [-22, -17, 5.8, 6.2, true],
+    [24, -16, 6.0, 6.4, true],
+    [-12, 24, 6.8, 5.5, false],
+    [16, 22, 6.4, 5.8, true],
+    [22, 16, 8.2, 5.2, false],
   ];
   birdOrbits.forEach(([cx, cz, radius, alt, isHawk], idx) => {
     const b = buildBirdMesh(mats, disposables, isHawk);
@@ -2470,10 +2626,13 @@ export function buildVillageWorld(
     streamCurve,
     ports,
     townNpcs: districts.npcs,
+    carriages: districts.carriages,
     districtExclusions: districts.exclusionZones,
     windmillBlades,
     waterwheels,
     selectionRing,
+    pirateTownGroups: [districts.pirateTownGroup, ports.piratePortGroup],
+    royalGuardObjects: districts.royalGuardObjects,
     disposables,
   };
 }

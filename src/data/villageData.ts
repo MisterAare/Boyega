@@ -1,4 +1,60 @@
 export type TownEra = 'day';
+export type TownAtmosphere = 'morning' | 'afternoon' | 'night';
+
+export type TribeId = 'vanguard' | 'verdant' | 'cobalt';
+export type WaterWinner = 'navy' | 'pirates';
+export type BattleKind = 'naval' | 'land';
+
+export interface TribeVisualSpec {
+  id: TribeId;
+  name: string;
+  shortName: string;
+  primaryHex: string;
+  primaryNum: number;
+  accentNum: number;
+  navyHullNum: number;
+}
+
+export const TRIBE_INFO: Record<TribeId, TribeVisualSpec> = {
+  vanguard: {
+    id: 'vanguard',
+    name: 'Iron Vanguard',
+    shortName: 'Vanguard',
+    primaryHex: '#9B2424',
+    primaryNum: 0x9b2424,
+    accentNum: 0xd4a446,
+    navyHullNum: 0x2c4259,
+  },
+  verdant: {
+    id: 'verdant',
+    name: 'Verdant Clan',
+    shortName: 'Verdant',
+    primaryHex: '#1F6E43',
+    primaryNum: 0x1f6e43,
+    accentNum: 0xd69e3a,
+    navyHullNum: 0x22473b,
+  },
+  cobalt: {
+    id: 'cobalt',
+    name: 'Sapphire Highlanders',
+    shortName: 'Sapphire',
+    primaryHex: '#1E4D8C',
+    primaryNum: 0x1e4d8c,
+    accentNum: 0xc2d4e8,
+    navyHullNum: 0x1f3558,
+  },
+};
+
+export interface BattleHudState {
+  activeBattle: BattleKind | null;
+  battleTitle: string | null;
+  battleStage?: string | null;
+  progressPct: number;
+  waterWinner: WaterWinner;
+  landRulerTribe: TribeId;
+  isPirateTown: boolean;
+  announcement: string | null;
+}
 
 export function resolveTownEra(): TownEra {
   return 'day';
@@ -91,8 +147,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Professional Summary',
     discipline: 'BI · Data Analytics · Market Intel',
     architecture: 'cottage',
-    position: [-5.2, -5.8],
-    doorPosition: [-4.6, -3.5],
+    position: [-6.8, -7.2],
+    doorPosition: [-5.8, -4.4],
     rotationY: 0.24,
     labelHeight: 3.1,
     isSummary: true,
@@ -112,8 +168,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Technical Core',
     discipline: 'Databases · Cloud · BI · ML',
     architecture: 'watchtower',
-    position: [-12.6, -10.8],
-    doorPosition: [-11.2, -8.8],
+    position: [-17.0, -14.2],
+    doorPosition: [-15.2, -11.8],
     rotationY: 0.45,
     labelHeight: 4.35,
     entries: [
@@ -142,8 +198,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Data Analyst Experience',
     discipline: 'GoLemon · Yetroselane · Brilliant Coats',
     architecture: 'workshop',
-    position: [8.8, -10.6],
-    doorPosition: [7.6, -8.4],
+    position: [13.2, -13.6],
+    doorPosition: [11.6, -10.8],
     rotationY: -0.4,
     labelHeight: 3.25,
     briefId: 'data-analyst-experience',
@@ -176,8 +232,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Business Intelligence Experience',
     discipline: 'IziFin Technologies · Fintech & Retail',
     architecture: 'windmill',
-    position: [15.2, -3.6],
-    doorPosition: [13.0, -2.6],
+    position: [22.4, -4.8],
+    doorPosition: [19.8, -3.4],
     rotationY: -1.05,
     labelHeight: 4.5,
     briefId: 'bi-experience',
@@ -204,8 +260,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Market Intelligence Experience',
     discipline: 'Unikem & Unicane · GoLemon',
     architecture: 'lodge',
-    position: [9.4, 3.0],
-    doorPosition: [7.6, 1.8],
+    position: [13.8, 4.2],
+    doorPosition: [11.6, 2.6],
     rotationY: -0.82,
     labelHeight: 3.45,
     briefId: 'market-intel-experience',
@@ -232,8 +288,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Education',
     discipline: 'Academic Degrees',
     architecture: 'studyhall',
-    position: [3.4, 7.6],
-    doorPosition: [3.4, 9.9],
+    position: [4.8, 10.6],
+    doorPosition: [4.8, 13.2],
     rotationY: -0.12,
     labelHeight: 3.4,
     entries: [
@@ -259,8 +315,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Certifications',
     discipline: '6 Verified Credentials',
     architecture: 'shiremound',
-    position: [-7.4, 7.4],
-    doorPosition: [-6.8, 9.7],
+    position: [-10.2, 10.2],
+    doorPosition: [-9.4, 12.8],
     rotationY: 0.2,
     labelHeight: 2.7,
     entries: [
@@ -298,8 +354,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Skills',
     discipline: '6 Core Pillars',
     architecture: 'watermill',
-    position: [-14.6, 11.4],
-    doorPosition: [-13.2, 9.4],
+    position: [-20.4, 13.4],
+    doorPosition: [-18.6, 11.2],
     rotationY: 0.48,
     labelHeight: 3.45,
     skillBars: [
@@ -349,8 +405,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Hobbies & Side Projects',
     discipline: 'Castle Keep · Blog, Medium & Culinary',
     architecture: 'castle',
-    position: [-9.8, 19.6],
-    doorPosition: [-8.6, 17.8],
+    position: [-13.6, 26.8],
+    doorPosition: [-11.8, 24.6],
     rotationY: 0.35,
     labelHeight: 5.15,
     summaryText:
@@ -390,8 +446,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Data Visualization Projects',
     discipline: 'Power BI · Tableau · Excel',
     architecture: 'gallery',
-    position: [1.6, 18.6],
-    doorPosition: [0.4, 16.8],
+    position: [1.8, 26.2],
+    doorPosition: [0.4, 23.8],
     rotationY: -0.3,
     labelHeight: 3.75,
     summaryText:
@@ -462,8 +518,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     title: 'Data Science & ML Projects',
     discipline: 'Python · ML · A/B Testing · CLTV',
     architecture: 'observatory',
-    position: [11.6, 16.8],
-    doorPosition: [9.6, 15.8],
+    position: [15.4, 24.8],
+    doorPosition: [13.2, 23.0],
     rotationY: -0.52,
     labelHeight: 4.15,
     summaryText:
@@ -516,7 +572,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     discipline: 'Central Wishing Well · Direct Channels',
     architecture: 'well',
     position: [0, 0],
-    doorPosition: [0.45, 1.55],
+    doorPosition: [0.45, 1.85],
     rotationY: 0,
     labelHeight: 2.55,
     isContactHub: true,
@@ -543,12 +599,12 @@ export interface EraCampConfig {
 
 export const ERA_CAMPS: Record<TownEra, EraCampConfig> = {
   day: {
-    stableCenter: [-11.2, 0.2],
-    stallPos: [-11.1, 0.28],
+    stableCenter: [-14.8, 0.2],
+    stallPos: [-14.7, 0.28],
     stallYaw: 1.05,
-    mountPos: [-9.95, 0.65],
-    firePos: [-8.95, 1.2],
-    seatPos: [-8.1, 1.25],
+    mountPos: [-13.4, 0.7],
+    firePos: [-12.2, 1.35],
+    seatPos: [-11.2, 1.4],
   },
 };
 
@@ -571,50 +627,52 @@ export type RoadSegment = [number, number, number, number];
 // Visible road segments (every doorPosition & camp mountPos connects directly to these roads)
 export const ERA_ROAD_EDGES: Record<TownEra, RoadSegment[]> = {
   day: [
-    // High Street (Stableyard -> Plaza West & Plaza East -> Market -> Windmill)
-    [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -4.6, 0.2],
-    [-4.6, 0.2, -1.85, 0],
-    [1.85, 0, 7.6, 1.8],
-    [7.6, 1.8, 13.0, -2.6],
+    // High Street (Stableyard -> Plaza West & Plaza East -> Grand Market -> Windmill)
+    [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -5.8, 0.2],
+    [-5.8, 0.2, -2.2, 0],
+    [2.2, 0, 11.6, 2.6],
+    [11.6, 2.6, 19.8, -3.4],
 
     // Summary Cottage spur
-    [-4.6, 0.2, -4.6, -3.5],
+    [-5.8, 0.2, -5.8, -4.4],
 
-    // North-South Central Spine (North Lane -> Plaza North; Plaza South -> Timber Bridge -> South Bank)
-    [0.2, -8.5, 0, -1.85],
-    [0.45, 1.55, -2.5, 9.6],
-    [-2.5, 9.6, -2.5, 14.0],
-    [-2.5, 14.0, -2.5, 17.1],
-    [-2.5, 17.1, -8.6, 17.8],
-    [-2.5, 17.1, 0.4, 16.8],
-    [0.4, 16.8, 9.6, 15.8],
+    // North-South Central Spine (North Lane -> Plaza North; Plaza South -> Sea-Channel Bridge -> Harbor Island)
+    [0.2, -10.8, 0, -2.2],
+    [0.45, 1.85, -2.5, 12.6],
+    [-2.5, 12.6, -2.5, 14.4],
+    [-2.5, 14.4, -2.5, 21.2],
+    [-2.5, 21.2, -2.5, 23.8],
+    [-2.5, 23.8, -11.8, 24.6],
+    [-2.5, 23.8, 0.4, 23.8],
+    [0.4, 23.8, 13.2, 23.0],
 
     // North Town Lane
-    [-11.2, -8.8, -4.6, -8.5],
-    [-4.6, -8.5, 0.2, -8.5],
-    [0.2, -8.5, 7.6, -8.4],
-    [7.6, -8.4, 13.0, -2.6],
+    [-15.2, -11.8, -5.8, -10.8],
+    [-5.8, -10.8, 0.2, -10.8],
+    [0.2, -10.8, 11.6, -10.8],
+    [11.6, -10.8, 19.8, -3.4],
 
-    // South Riverside Lane
-    [-13.2, 9.4, -6.8, 9.7],
-    [-6.8, 9.7, -2.5, 9.6],
-    [-2.5, 9.6, 3.4, 9.9],
-    [3.4, 9.9, 8.2, 8.2],
-    [8.2, 8.2, 7.6, 1.8],
+    // South Coastal Boulevard & Sea Trading Port Spur
+    [-18.6, 11.2, -9.4, 12.8],
+    [-9.4, 12.8, -2.5, 12.6],
+    [-2.5, 12.6, 4.8, 13.2],
+    [4.8, 13.2, 11.6, 10.6],
+    [11.6, 10.6, 11.6, 2.6],
+    [11.6, 10.6, 15.2, 12.2],
 
     // West Commons Street
-    [-11.2, -8.8, ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1]],
-    [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -13.2, 9.4],
+    [-15.2, -11.8, ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1]],
+    [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -18.6, 11.2],
   ],
 };
 
 // Paved roundabout segments circling the central monument inside the central plaza pad
 export const ERA_PLAZA_EDGES: Record<TownEra, RoadSegment[]> = {
   day: [
-    [-1.85, 0, 0, -1.85],
-    [0, -1.85, 1.85, 0],
-    [1.85, 0, 0.45, 1.55],
-    [0.45, 1.55, -1.85, 0],
+    [-2.2, 0, 0, -2.2],
+    [0, -2.2, 2.2, 0],
+    [2.2, 0, 0.45, 1.85],
+    [0.45, 1.85, -2.2, 0],
   ],
 };
 

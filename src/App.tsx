@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Anchor,
   Check,
   ChevronDown,
   ChevronUp,
@@ -8,10 +9,16 @@ import {
   FileText,
   MapPin,
   Minus,
+  Moon,
   Navigation,
   Pause,
   Play,
   Plus,
+  Shield,
+  Skull,
+  Sun,
+  Sunrise,
+  Swords,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -20,7 +27,15 @@ import { HutDetailDrawer } from './components/HutDetailDrawer';
 import { ResumeModal } from './components/ResumeModal';
 import { RideTelemetryDock, RideTopNavBanner } from './components/RideNavOverlay';
 import { SceneControlsHandle, VillageScene } from './components/VillageScene';
-import { OUTER_HUTS, PROFILE, TownEra, VILLAGE_STOPS } from './data/villageData';
+import {
+  BattleHudState,
+  OUTER_HUTS,
+  PROFILE,
+  TownAtmosphere,
+  TownEra,
+  TRIBE_INFO,
+  VILLAGE_STOPS,
+} from './data/villageData';
 import { townAudio } from './utils/ambientAudio';
 import {
   CameraPerspective,
@@ -28,7 +43,13 @@ import {
   RideSummaryRecord,
   RideTelemetrySnapshot,
 } from './utils/rideNavigation';
-import { ERA_THEMES } from './utils/townTheme';
+import { ATMOSPHERE_PRESETS, ERA_THEMES } from './utils/townTheme';
+
+const ATMOSPHERE_OPTIONS: { id: TownAtmosphere; label: string }[] = [
+  { id: 'morning', label: 'Morning' },
+  { id: 'afternoon', label: 'Afternoon' },
+  { id: 'night', label: 'Night' },
+];
 
 const EXPERIENCE_IDS = new Set(['data-analyst', 'bi-experience', 'market-intel']);
 const TOUR_ORDER = [...OUTER_HUTS.map((h) => h.id), 'contact'];
@@ -50,9 +71,21 @@ export function App() {
   const [isRidePaused, setIsRidePaused] = useState(false);
   const [rideTelemetry, setRideTelemetry] = useState<RideTelemetrySnapshot | null>(null);
   const [rideSummary, setRideSummary] = useState<RideSummaryRecord | null>(null);
+  const [atmosphere, setAtmosphere] = useState<TownAtmosphere>('afternoon');
+  const [battleState, setBattleState] = useState<BattleHudState>({
+    activeBattle: null,
+    battleTitle: null,
+    battleStage: null,
+    progressPct: 0,
+    waterWinner: 'navy',
+    landRulerTribe: 'vanguard',
+    isPirateTown: false,
+    announcement: null,
+  });
 
   const activeEra: TownEra = 'day';
   const theme = ERA_THEMES.day;
+  const atmoPreset = ATMOSPHERE_PRESETS[atmosphere];
 
   useEffect(() => {
     if (audioEnabled) {
@@ -259,11 +292,12 @@ export function App() {
   return (
     <div
       className="relative w-full h-[100dvh] overflow-hidden transition-colors duration-500"
-      style={{ backgroundColor: theme.backdropBg }}
+      style={{ backgroundColor: atmoPreset.backdropHex }}
     >
       {/* Full-Viewport 3D Interactive Town */}
       <VillageScene
         activeEra={activeEra}
+        atmosphere={atmosphere}
         activeStopId={activeStopId}
         walkingTargetId={walkingTargetId}
         visitedIds={visitedIds}
@@ -275,6 +309,7 @@ export function App() {
         onControlsReady={handleControlsReady}
         onTelemetryUpdate={setRideTelemetry}
         onRideCompleted={setRideSummary}
+        onBattleStateChange={setBattleState}
       />
 
       {/* Turn-by-Turn Navigation Banner while actively riding in Rider View */}
@@ -595,6 +630,115 @@ export function App() {
             )
           )}
 
+          {/* Sovereignty & Mutually Exclusive Battle Controls (compact, zero-pill) */}
+          {!isHudCollapsed && (
+            <div className="pointer-events-auto flex flex-col items-center gap-1 max-w-[96vw]">
+              {battleState.announcement && (
+                <div
+                  role="status"
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold shadow-md text-center ${
+                    battleState.isPirateTown
+                      ? 'bg-[#1b191d] border-[#9e1c24] text-[#fce7e9]'
+                      : `${theme.panelBg} ${theme.border} ${theme.ink}`
+                  }`}
+                >
+                  {battleState.announcement}
+                </div>
+              )}
+
+              <div
+                className={`flex flex-wrap items-center justify-center gap-1.5 rounded-xl border px-2 py-1 shadow-md text-[11px] ${
+                  battleState.isPirateTown
+                    ? 'bg-[#1b191d] border-[#9e1c24]/70 text-stone-100'
+                    : `${theme.panelBg} ${theme.border} ${theme.ink}`
+                }`}
+              >
+                {/* Current Kingdom Sovereignty */}
+                <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
+                  {battleState.isPirateTown ? (
+                    <>
+                      <Skull className="w-3.5 h-3.5 text-[#e24c55] shrink-0" />
+                      <span>Pirate Town</span>
+                    </>
+                  ) : (
+                    <>
+                      <Shield
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: TRIBE_INFO[battleState.landRulerTribe].primaryHex }}
+                      />
+                      <span>
+                        {TRIBE_INFO[battleState.landRulerTribe].shortName} Rule
+                        <span className="hidden sm:inline font-normal opacity-75"> · Town &amp; Navy</span>
+                      </span>
+                    </>
+                  )}
+                </span>
+
+                <span className="w-px h-3.5 bg-current opacity-20 shrink-0" />
+
+                {battleState.activeBattle ? (
+                  <div className="inline-flex items-center gap-1.5 min-w-0">
+                    <span className="inline-flex items-center gap-1 font-medium truncate max-w-[175px] sm:max-w-none">
+                      {battleState.activeBattle === 'naval' ? (
+                        <Anchor className="w-3 h-3 text-amber-400 shrink-0" />
+                      ) : (
+                        <Swords className="w-3 h-3 text-amber-400 shrink-0" />
+                      )}
+                      <span className="truncate">{battleState.battleTitle}</span>
+                    </span>
+                    {battleState.battleStage && (
+                      <span className="hidden md:inline text-[10px] opacity-80 whitespace-nowrap">
+                        · {battleState.battleStage}
+                      </span>
+                    )}
+                    <span className="w-12 h-1.5 rounded-sm bg-black/20 overflow-hidden shrink-0">
+                      <span
+                        className="block h-full bg-amber-400 transition-[width] duration-200"
+                        style={{ width: `${battleState.progressPct}%` }}
+                      />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => sceneControlsRef.current?.focusBattle()}
+                      className="px-2 min-h-[24px] rounded-md bg-amber-500 text-stone-950 hover:bg-amber-400 font-semibold transition-colors whitespace-nowrap"
+                    >
+                      Watch
+                    </button>
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => sceneControlsRef.current?.triggerNavalBattle()}
+                      title="Start Pirates vs Navy sea battle"
+                      className={`inline-flex items-center gap-1 px-2 min-h-[24px] rounded-md font-medium transition-colors whitespace-nowrap ${
+                        battleState.isPirateTown
+                          ? 'bg-[#9e1c24] text-white hover:bg-[#b8252e]'
+                          : `${theme.softBg} ${theme.ink} ${theme.softHover}`
+                      }`}
+                    >
+                      <Anchor className="w-3 h-3 shrink-0" />
+                      <span>Sea Battle</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => sceneControlsRef.current?.triggerLandBattle()}
+                      title="Start Tribal Battalion land battle"
+                      className={`inline-flex items-center gap-1 px-2 min-h-[24px] rounded-md font-medium transition-colors whitespace-nowrap ${
+                        battleState.isPirateTown
+                          ? 'bg-stone-800 text-stone-100 hover:bg-stone-700'
+                          : `${theme.softBg} ${theme.ink} ${theme.softHover}`
+                      }`}
+                    >
+                      <Swords className="w-3 h-3 shrink-0" />
+                      <span>Land Battle</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Collapsible Unified Control Dock (single crisp row on mobile & desktop) */}
           {isHudCollapsed ? (
             <button
@@ -646,6 +790,41 @@ export function App() {
                   <span className="min-[410px]:hidden">Rider</span>
                   <span className="hidden min-[410px]:inline">Rider View</span>
                 </button>
+              </div>
+
+              <span className={`hidden sm:block w-px h-4 ${theme.border} border-l shrink-0`} />
+
+              {/* Morning / Afternoon / Night Atmosphere Switcher */}
+              <div
+                role="group"
+                aria-label="Time of day atmosphere"
+                className={`inline-flex items-center gap-0.5 rounded-lg ${theme.softBg} p-0.5 shrink-0`}
+              >
+                {ATMOSPHERE_OPTIONS.map((opt) => {
+                  const selected = atmosphere === opt.id;
+                  const Icon = opt.id === 'morning' ? Sunrise : opt.id === 'night' ? Moon : Sun;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setAtmosphere(opt.id)}
+                      aria-pressed={selected}
+                      title={`${opt.label} atmosphere`}
+                      className={`inline-flex items-center gap-1 px-1.5 sm:px-2 min-h-[32px] sm:min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                        selected
+                          ? opt.id === 'night'
+                            ? 'bg-slate-900 text-amber-200 shadow-sm'
+                            : opt.id === 'morning'
+                              ? 'bg-amber-600 text-white shadow-sm'
+                              : `${theme.accentBg} text-white shadow-sm`
+                          : `${theme.ink} ${theme.softHover}`
+                      }`}
+                    >
+                      <Icon className="w-3 h-3 shrink-0" />
+                      <span className="hidden min-[520px]:inline">{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <span className={`hidden sm:block w-px h-4 ${theme.border} border-l shrink-0`} />
