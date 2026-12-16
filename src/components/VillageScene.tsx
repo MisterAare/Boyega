@@ -57,6 +57,7 @@ interface VillageSceneProps {
   onTelemetryUpdate?: (snapshot: RideTelemetrySnapshot | null) => void;
   onRideCompleted?: (summary: RideSummaryRecord) => void;
   onBattleStateChange?: (state: BattleHudState) => void;
+  isHudCollapsed?: boolean;
 }
 
 const DEFAULT_CAM_OFFSET = new THREE.Vector3(0, 38.5, 42.5);
@@ -278,6 +279,7 @@ export function VillageScene({
   onTelemetryUpdate,
   onRideCompleted,
   onBattleStateChange,
+  isHudCollapsed = false,
 }: VillageSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -321,6 +323,9 @@ export function VillageScene({
 
   const isRidePausedRef = useRef<boolean>(isRidePaused);
   isRidePausedRef.current = isRidePaused;
+
+  const isHudCollapsedRef = useRef<boolean>(isHudCollapsed);
+  isHudCollapsedRef.current = isHudCollapsed;
 
   const theme = ERA_THEMES[activeEra];
   const atmoPreset = ATMOSPHERE_PRESETS[atmosphere];
@@ -375,7 +380,7 @@ export function VillageScene({
       setContextLost(true);
       return;
     }
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.35));
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -399,10 +404,14 @@ export function VillageScene({
     const sceneFog = new THREE.Fog(initAtmo.overviewFogHex, 56 * initialScale, 158 * initialScale);
     scene.fog = sceneFog;
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = initAtmo.envIntensity;
+    let pmremGenerator: THREE.PMREMGenerator | null = null;
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    if (!isSoftwareGl && width >= 900) {
+      pmremGenerator = new THREE.PMREMGenerator(renderer);
+      envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = initAtmo.envIntensity;
+    }
 
     const camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.25, 260);
     camera.position.copy(DEFAULT_CAM_OFFSET).multiplyScalar(initialScale);
@@ -411,13 +420,14 @@ export function VillageScene({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_TARGET);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
+    controls.dampingFactor = 0.22;
     controls.minDistance = 12.0;
     controls.maxDistance = 128;
     controls.minPolarAngle = 0.42;
     controls.maxPolarAngle = 1.08;
-    controls.panSpeed = 0.9;
-    controls.rotateSpeed = 0.72;
+    controls.panSpeed = 1.4;
+    controls.rotateSpeed = 1.1;
+    controls.zoomSpeed = 1.35;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
       MIDDLE: THREE.MOUSE.DOLLY,
@@ -432,7 +442,7 @@ export function VillageScene({
     const hemiLight = new THREE.HemisphereLight(
       initAtmo.hemiSkyHex,
       initAtmo.hemiGroundHex,
-      initAtmo.hemiIntensity,
+      initAtmo.hemiIntensity + (envRT ? 0 : 0.16),
     );
     scene.add(hemiLight);
 
@@ -440,10 +450,10 @@ export function VillageScene({
     sunLight.position.set(initAtmo.sunPos[0], initAtmo.sunPos[1], initAtmo.sunPos[2]);
     if (useShadows) {
       sunLight.castShadow = true;
-      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.mapSize.set(1024, 1024);
       sunLight.shadow.camera.near = 2;
       sunLight.shadow.camera.far = 125;
-      const d = 46;
+      const d = 42;
       sunLight.shadow.camera.left = -d;
       sunLight.shadow.camera.right = d;
       sunLight.shadow.camera.top = d;
@@ -497,15 +507,17 @@ export function VillageScene({
     scene.add(starField);
 
     // Warm atmospheric evening/night lantern light pools across key town hubs
+    // Keep always visible (intensity ramps to 0 in daytime) so NUM_POINT_LIGHTS never triggers shader recompiles
     const nightLights: THREE.PointLight[] = [
-      new THREE.PointLight(0xffaa48, initAtmo.nightLightIntensity, 20, 1.6),
-      new THREE.PointLight(0xffb95c, initAtmo.nightLightIntensity, 20, 1.6),
-      new THREE.PointLight(0xffa542, initAtmo.nightLightIntensity, 19, 1.6),
+      new THREE.PointLight(0xffaa48, initAtmo.nightLightIntensity, 22, 1.5),
+      new THREE.PointLight(0xffb95c, initAtmo.nightLightIntensity, 22, 1.5),
     ];
     nightLights[0].position.set(6.4, 4.6, -4.6); // Grand Market Square
     nightLights[1].position.set(15.2, 5.2, 12.2); // Sea Harbor Lighthouse
-    nightLights[2].position.set(-24.2, 4.6, -4.4); // Western Royal Palace
-    nightLights.forEach((nl) => scene.add(nl));
+    nightLights.forEach((nl) => {
+      nl.visible = true;
+      scene.add(nl);
+    });
 
     const mats: VillageMaterials = createVillageMaterials(renderer.capabilities.getMaxAnisotropy());
     mats.water.color.setHex(initAtmo.waterHex);
@@ -525,6 +537,9 @@ export function VillageScene({
         onClash: () => townAudio.playSwordClash(),
       },
     });
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
     let lastBattleEmitKey = '';
     let lastBattleEmitTime = 0;
 
@@ -606,6 +621,7 @@ export function VillageScene({
     const _dustDummy = new THREE.Object3D();
     let dustSpawnAccum = 0;
     let dustCursor = 0;
+    let anyDustActive = true;
     scene.add(hoofDustMesh);
 
     // Pre-allocated vectors for zero-GC updates
@@ -634,6 +650,7 @@ export function VillageScene({
       priority: 0,
     }));
     const _placedPins: { sx: number; sy: number }[] = [];
+    const _labelStyleCache = new Map<string, { t: string; o: string; pe: string; z: string }>();
 
     const stopMap = new Map<string, VillageStop>(VILLAGE_STOPS.map((s) => [s.id, s]));
     const waypoints: THREE.Vector2[] = [];
@@ -717,7 +734,15 @@ export function VillageScene({
     const frameStopCamera = (stop: VillageStop, era: TownEra = activeEraRef.current) => {
       const p = getStopPlacement(stop, era);
       const vw = container.clientWidth || window.innerWidth;
-      if (vw < 640) {
+      const vh = container.clientHeight || window.innerHeight;
+      const isLandscapePhone = vw < 768 && vh <= 500;
+      if (isLandscapePhone) {
+        _camDesiredTarget.set(
+          THREE.MathUtils.clamp(p.position[0] + 3.0, -28.5, 28.5),
+          0.4,
+          THREE.MathUtils.clamp(p.position[1] + 0.4, -24.0, 28.5),
+        );
+      } else if (vw < 640) {
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0], -28.0, 28.0),
           0.4,
@@ -994,7 +1019,12 @@ export function VillageScene({
         if (battleDirector.triggerNavalBattle()) {
           const center = battleDirector.getActiveArenaCenter();
           if (center && cameraModeRef.current === 'overview') {
-            _camDesiredTarget.set(center[0] - 1.5, 0.4, center[1] - 1.5);
+            _camDesiredTarget.set(center[0], 0.4, center[1]);
+            const offset = camera.position.clone().sub(controls.target);
+            if (offset.length() > 30) {
+              offset.setLength(27);
+              camera.position.copy(controls.target).add(offset);
+            }
             cameraAutoGlide = true;
           }
           callbacksRef.current.onBattleStateChange?.(battleDirector.getHudState());
@@ -1015,8 +1045,8 @@ export function VillageScene({
         if (center && cameraModeRef.current === 'overview') {
           _camDesiredTarget.set(center[0], 0.4, center[1]);
           const offset = camera.position.clone().sub(controls.target);
-          if (offset.length() > 30) {
-            offset.setLength(28);
+          if (offset.length() > 28) {
+            offset.setLength(25);
             camera.position.copy(controls.target).add(offset);
           }
           cameraAutoGlide = true;
@@ -1047,6 +1077,8 @@ export function VillageScene({
       }
     };
 
+    let lastHoverRaycast = 0;
+
     const onPointerMove = (e: PointerEvent) => {
       if (isPovDragging && cameraModeRef.current === 'pov') {
         const dx = e.clientX - lastPovPointer.x;
@@ -1057,6 +1089,9 @@ export function VillageScene({
         return;
       }
       if (e.pointerType !== 'mouse') return;
+      const now = performance.now();
+      if (now - lastHoverRaycast < 50) return;
+      lastHoverRaycast = now;
       const hitId = getStopFromPointer(e.clientX, e.clientY);
       if (hitId !== hoveredStopId) {
         hoveredStopId = hitId;
@@ -1116,11 +1151,18 @@ export function VillageScene({
     let lastTime = performance.now();
     let disposed = false;
 
+    const gl2Ctx = renderer.getContext() as WebGL2RenderingContext;
+
     const afterDraw = (fn: FrameRequestCallback) => {
       if (isSoftwareGl) {
+        if (gl2Ctx && typeof gl2Ctx.fenceSync === 'function') {
+          const sync = gl2Ctx.fenceSync(gl2Ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl2Ctx.flush();
+          if (sync) gl2Ctx.deleteSync(sync);
+        }
         setTimeout(() => {
           if (!disposed) rafId = requestAnimationFrame(fn);
-        }, 0);
+        }, 80);
       } else {
         rafId = requestAnimationFrame(fn);
       }
@@ -1143,7 +1185,7 @@ export function VillageScene({
           explorerState === 'at_hut' ||
           explorerState === 'returning_to_stable');
 
-      battleDirector.tick(dt, elapsed);
+      battleDirector.tick(dt, elapsed, camera.quaternion);
       const battleHud = battleDirector.getHudState();
       const battleKey = `${battleHud.activeBattle ?? ''}|${battleHud.battleStage ?? ''}|${battleHud.waterWinner}|${battleHud.landRulerTribe}|${battleHud.announcement ?? ''}|${Math.floor(battleHud.progressPct / 4)}`;
       if (battleKey !== lastBattleEmitKey || now - lastBattleEmitTime > 320) {
@@ -1186,9 +1228,16 @@ export function VillageScene({
       hemiLight.color.lerp(_atmoColorTmp, atmoLerp);
       _atmoColorTmp.setHex(preset.hemiGroundHex);
       hemiLight.groundColor.lerp(_atmoColorTmp, atmoLerp);
-      hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, preset.hemiIntensity, 3.4, dt);
+      hemiLight.intensity = THREE.MathUtils.damp(
+        hemiLight.intensity,
+        preset.hemiIntensity + (envRT ? 0 : 0.16),
+        3.4,
+        dt,
+      );
 
-      scene.environmentIntensity = THREE.MathUtils.damp(scene.environmentIntensity, preset.envIntensity, 3.4, dt);
+      if (envRT) {
+        scene.environmentIntensity = THREE.MathUtils.damp(scene.environmentIntensity, preset.envIntensity, 3.4, dt);
+      }
       renderer.toneMappingExposure = THREE.MathUtils.damp(renderer.toneMappingExposure, preset.exposure, 3.4, dt);
 
       _atmoColorTmp.setHex(preset.waterHex);
@@ -1544,25 +1593,37 @@ export function VillageScene({
           dp.life = 0;
         }
       }
+      let hasLiveDust = false;
       for (let i = 0; i < DUST_COUNT; i++) {
         const dp = dustParticles[i];
-        dp.life += dt;
         if (dp.life < dp.maxLife) {
-          dp.x += dp.vx * dt;
-          dp.y += 0.34 * dt;
-          dp.z += dp.vz * dt;
-          const t = dp.life / dp.maxLife;
-          const s = (1 - t) * (0.65 + t * 0.85);
-          _dustDummy.position.set(dp.x, dp.y, dp.z);
-          _dustDummy.scale.setScalar(s);
-        } else {
-          _dustDummy.position.set(0, -10, 0);
-          _dustDummy.scale.setScalar(0.001);
+          dp.life += dt;
+          if (dp.life < dp.maxLife) {
+            hasLiveDust = true;
+            dp.x += dp.vx * dt;
+            dp.y += 0.34 * dt;
+            dp.z += dp.vz * dt;
+          }
         }
-        _dustDummy.updateMatrix();
-        hoofDustMesh.setMatrixAt(i, _dustDummy.matrix);
       }
-      hoofDustMesh.instanceMatrix.needsUpdate = true;
+      if (hasLiveDust || anyDustActive) {
+        for (let i = 0; i < DUST_COUNT; i++) {
+          const dp = dustParticles[i];
+          if (dp.life < dp.maxLife) {
+            const t = dp.life / dp.maxLife;
+            const s = (1 - t) * (0.65 + t * 0.85);
+            _dustDummy.position.set(dp.x, dp.y, dp.z);
+            _dustDummy.scale.setScalar(s);
+          } else {
+            _dustDummy.position.set(0, -10, 0);
+            _dustDummy.scale.setScalar(0.001);
+          }
+          _dustDummy.updateMatrix();
+          hoofDustMesh.setMatrixAt(i, _dustDummy.matrix);
+        }
+        hoofDustMesh.instanceMatrix.needsUpdate = true;
+        anyDustActive = hasLiveDust;
+      }
 
       // 5b. Position & animate elevated chase Rider View camera + emit live telemetry
       if (!isPovDragging) {
@@ -2226,20 +2287,31 @@ export function VillageScene({
       // 9. Project hut labels onto DOM buttons with 2D collision decluttering
       const viewW = renderer.domElement.clientWidth || width;
       const viewH = renderer.domElement.clientHeight || height;
+      const isLandscapePhone = viewW < 768 && viewH <= 500;
       const topSafeY = usePovCamera
         ? viewW < 640
-          ? 106
+          ? 104
           : 112
-        : viewW < 640
-          ? 64
-          : 68;
+        : isLandscapePhone
+          ? 56
+          : viewW < 640
+            ? 62
+            : 68;
       const drawerOpen = Boolean(activeIdRef.current);
+      const drawerBottomSheet = drawerOpen && viewW < 640 && !isLandscapePhone;
+      const drawerRightPanel = drawerOpen && !drawerBottomSheet;
       const bottomSafeY = usePovCamera
         ? viewH - 96
-        : drawerOpen && viewW < 640
+        : drawerBottomSheet
           ? viewH * 0.36
-          : viewH - (viewW < 640 ? 78 : 72);
-      const desktopDrawerWidth = viewW >= 1024 ? 460 : viewW >= 768 ? 428 : 388;
+          : viewH - (isHudCollapsedRef.current ? 46 : viewW < 640 ? 128 : activeIdRef.current ? 110 : 94);
+      const rightDrawerWidth = isLandscapePhone
+        ? 332
+        : viewW >= 1024
+          ? 448
+          : viewW >= 768
+            ? 404
+            : 348;
 
       for (let i = 0; i < _pinEntries.length; i++) {
         const entry = _pinEntries[i];
@@ -2278,10 +2350,11 @@ export function VillageScene({
           : rawSx < 14 || rawSx > viewW - 14 || rawSy < topSafeY || rawSy > bottomSafeY;
 
         const hiddenBehindDrawer =
-          drawerOpen &&
-          (viewW < 640
+          drawerBottomSheet
             ? rawSy > viewH * 0.36
-            : rawSx > viewW - desktopDrawerWidth - 28 && rawSy > 64);
+            : drawerRightPanel
+              ? rawSx > viewW - rightDrawerWidth - 24 && rawSy > 54
+              : false;
 
         if (outOfView || hiddenBehindDrawer) {
           entry.visible = false;
@@ -2343,17 +2416,45 @@ export function VillageScene({
         const el = labelElsRef.current[entry.stop.id];
         if (!el) continue;
 
+        let cached = _labelStyleCache.get(entry.stop.id);
+        if (!cached) {
+          cached = { t: '', o: '', pe: '', z: '' };
+          _labelStyleCache.set(entry.stop.id, cached);
+        }
+
         if (!entry.visible) {
-          el.style.opacity = '0';
-          el.style.pointerEvents = 'none';
+          if (cached.o !== '0') {
+            el.style.opacity = '0';
+            cached.o = '0';
+          }
+          if (cached.pe !== 'none') {
+            el.style.pointerEvents = 'none';
+            cached.pe = 'none';
+          }
           continue;
         }
 
         const isLabelHovered = hoveredLabelIdRef.current === entry.stop.id;
-        el.style.transform = `translate3d(${entry.sx.toFixed(1)}px, ${entry.sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        el.style.opacity = entry.dimmed && !isLabelHovered ? '0.68' : '1';
-        el.style.pointerEvents = 'auto';
-        el.style.zIndex = isLabelHovered ? '20' : entry.priority === 2 ? '15' : '10';
+        const nextTransform = `translate3d(${entry.sx.toFixed(1)}px, ${entry.sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        const nextOpacity = entry.dimmed && !isLabelHovered ? '0.68' : '1';
+        const nextZ = isLabelHovered ? '20' : entry.priority === 2 ? '15' : '10';
+
+        if (cached.t !== nextTransform) {
+          el.style.transform = nextTransform;
+          cached.t = nextTransform;
+        }
+        if (cached.o !== nextOpacity) {
+          el.style.opacity = nextOpacity;
+          cached.o = nextOpacity;
+        }
+        if (cached.pe !== 'auto') {
+          el.style.pointerEvents = 'auto';
+          cached.pe = 'auto';
+        }
+        if (cached.z !== nextZ) {
+          el.style.zIndex = nextZ;
+          cached.z = nextZ;
+        }
       }
 
       afterDraw(tick);
@@ -2392,8 +2493,8 @@ export function VillageScene({
       destBeamMat.dispose();
       for (const t of mats.textures) t.dispose();
       for (const m of mats.materials) m.dispose();
-      envRT.dispose();
-      pmremGenerator.dispose();
+      envRT?.dispose();
+      pmremGenerator?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TownEra } from '../data/villageData';
 import { VillageMaterials } from './materials';
+import { mergeStaticGroupByMaterial } from './meshBatching';
 
 function trackGeo<T extends THREE.BufferGeometry>(geo: T, d: THREE.BufferGeometry[]): T {
   d.push(geo);
@@ -277,6 +278,7 @@ function buildTradingShip(
   addPart(ship, trackGeo(new THREE.SphereGeometry(0.15, 8, 6), d), mats.thatchRoof, [0.22, 0.58, 0.18], [0, 0, 0], [1.1, 0.78, 1.0]);
   addPart(ship, trackGeo(new THREE.BoxGeometry(0.3, 0.22, 0.3), d), mats.terracottaRoof, [-0.22, 0.6, 0.16]);
 
+  mergeStaticGroupByMaterial(ship, d);
   return ship;
 }
 
@@ -411,6 +413,7 @@ function buildNavyWarship(
   addPart(ship, trackGeo(new THREE.BoxGeometry(0.03, 0.28, 0.52), d), mats.navySailAccent, [0, 1.88, -2.06]);
   addPart(ship, trackGeo(new THREE.BoxGeometry(0.035, 0.09, 0.52), d), mats.townBannerAccent, [0, 1.88, -2.06]);
 
+  mergeStaticGroupByMaterial(ship, d);
   return ship;
 }
 
@@ -525,6 +528,7 @@ export function buildPirateShip(
   addPart(ship, trackGeo(new THREE.CylinderGeometry(0.022, 0.026, 0.74, 6), d), mats.timberDark, [0, 1.66, -1.76], [-0.32, 0, 0]);
   addPart(ship, trackGeo(new THREE.BoxGeometry(0.035, 0.36, 0.56), d), mats.pirateFlagMat, [0, 1.92, -2.05]);
 
+  mergeStaticGroupByMaterial(ship, d);
   return ship;
 }
 
@@ -665,6 +669,9 @@ export function buildRiverPorts(
     addPart(dayPort, trackGeo(new THREE.OctahedronGeometry(0.115, 0), d), mats.windowGlow, [lx, 1.74, lz]);
   }
 
+  // Merge all static quay masonry, customs house, gazebo, lighthouse, bollards, crates & lanterns
+  mergeStaticGroupByMaterial(dayPort, d);
+
   // Twin Working Pivoting Harbor Cargo Cranes
   const addHarborCrane = (cx: number, cz: number, phase: number) => {
     const craneBase = new THREE.Group();
@@ -771,6 +778,7 @@ export function buildRiverPorts(
   addPart(piratePortGroup, trackGeo(new THREE.BoxGeometry(0.54, 0.08, 0.34), d), mats.brass, [0.65, 0.72, 1.05], [0, 0.35, 0]);
   addPart(piratePortGroup, trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.48, 8), d), mats.pirateCrimson, [-1.55, 0.6, 0.65]);
   addPart(piratePortGroup, trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.48, 8), d), mats.pirateHull, [-1.15, 0.6, 0.85]);
+  mergeStaticGroupByMaterial(piratePortGroup, d);
   dayPort.add(piratePortGroup);
 
   attachRoot(dayPort, 'day');

@@ -281,7 +281,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col ${theme.surfaceBg} border-0 sm:border ${theme.border} rounded-none sm:rounded-2xl shadow-2xl overflow-hidden print-sheet`}
+        className={`w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[94dvh] flex flex-col ${theme.surfaceBg} border-0 sm:border ${theme.border} rounded-none sm:rounded-2xl shadow-2xl overflow-hidden print-sheet`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Action Toolbar (hidden when printing) */}
@@ -379,7 +379,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter roles, SQL, Prophet..."
               aria-label="Filter experience entries"
-              className={`w-full pl-8 pr-3 py-1.5 sm:py-1 text-xs ${theme.panelBg} border ${theme.border} rounded-lg ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
+              className={`w-full pl-8 pr-3 py-1.5 sm:py-1 text-base sm:text-xs ${theme.panelBg} border ${theme.border} rounded-lg ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
             />
           </div>
         </div>

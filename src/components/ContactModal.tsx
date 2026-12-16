@@ -77,7 +77,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-md max-h-[90dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6`}
+        className={`w-full max-w-md max-h-[94dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden flex justify-center pb-2">
@@ -206,7 +206,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
                   if (status === 'error') setStatus('idle');
                 }}
                 placeholder="Your name"
-                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
+                className={`w-full px-3 py-2 text-base sm:text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               />
             </div>
 
@@ -223,7 +223,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
                   if (status === 'error') setStatus('idle');
                 }}
                 placeholder="you@company.com"
-                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
+                className={`w-full px-3 py-2 text-base sm:text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               />
             </div>
 
@@ -235,7 +235,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
                 id="modal-topic"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
+                className={`w-full px-3 py-2 text-base sm:text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               >
                 <option value="Business Intelligence & Dashboards">
                   Business Intelligence &amp; Dashboards
@@ -261,7 +261,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
                   if (status === 'error') setStatus('idle');
                 }}
                 placeholder="Brief note..."
-                className={`w-full px-3 py-2 text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
+                className={`w-full px-3 py-2 text-base sm:text-sm ${theme.panelBg} border ${theme.border} rounded-xl ${theme.ink} focus:outline-none focus:ring-2 ${theme.ringFocus}`}
               />
             </div>
 

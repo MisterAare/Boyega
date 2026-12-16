@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TownEra } from '../data/villageData';
 import { VillageMaterials } from './materials';
+import { mergeStaticGroupByMaterial } from './meshBatching';
 
 function trackGeo<T extends THREE.BufferGeometry>(geo: T, d: THREE.BufferGeometry[]): T {
   d.push(geo);
@@ -261,6 +262,7 @@ function buildVillageHut(
   addPart(g, trackGeo(new THREE.SphereGeometry(0.13, 8, 8), d), mats.terracottaRoof, [-0.52, 0.22, radius + 0.16], [0, 0, 0], [0.95, 1.2, 0.95]);
   addPart(g, trackGeo(new THREE.CylinderGeometry(0.14, 0.11, 0.22, 8), d), mats.thatchRoof, [0.54, 0.21, radius + 0.12]);
 
+  mergeStaticGroupByMaterial(g, d);
   return g;
 }
 
@@ -319,6 +321,7 @@ function buildResidentialHouse(
   addPart(g, trackGeo(new THREE.BoxGeometry(0.34, 0.14, 0.14), d), mats.timberWarm, [-w * 0.28, 0.5, dep * 0.5 + 0.08]);
   addPart(g, trackGeo(new THREE.CylinderGeometry(0.12, 0.11, 0.26, 8), d), mats.timberDark, [w * 0.36, 0.13, dep * 0.5 + 0.18]);
 
+  mergeStaticGroupByMaterial(g, d);
   return g;
 }
 
@@ -608,6 +611,7 @@ function buildTownGateArchway(mats: VillageMaterials, d: THREE.BufferGeometry[])
   addPart(g, trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 12), d), mats.townBannerAccent, [0, 3.22, 0.35], [Math.PI / 2, 0, 0]);
   addPart(g, trackGeo(new THREE.BoxGeometry(0.32, 0.54, 0.04), d), mats.townBannerPrimary, [-0.72, 3.22, 0.35]);
   addPart(g, trackGeo(new THREE.BoxGeometry(0.32, 0.54, 0.04), d), mats.townBannerPrimary, [0.72, 3.22, 0.35]);
+  mergeStaticGroupByMaterial(g, d);
   return g;
 }
 
@@ -623,9 +627,22 @@ export function buildTownDistricts(
   const exclusionZones: ExclusionZone[] = [];
   const extraRoadSegments: [number, number, number, number][] = [];
   const royalGuardObjects: THREE.Object3D[] = [];
+  const roadSpurGroup = new THREE.Group();
 
-  const registerGroup = (grp: THREE.Group, cx: number, cz: number, radius: number) => {
-    setShadow(grp, useShadows, useShadows);
+  const registerGroup = (
+    grp: THREE.Group,
+    cx: number,
+    cz: number,
+    radius: number,
+    skipObjects?: Set<THREE.Object3D>,
+  ) => {
+    if (skipObjects) {
+      mergeStaticGroupByMaterial(grp, d, { skipObjects });
+    }
+    for (const child of grp.children) {
+      if (skipObjects && skipObjects.has(child)) continue;
+      setShadow(child, useShadows, useShadows);
+    }
     scene.add(grp);
     eraContainers.day.push(grp);
     exclusionZones.push({ x: cx, z: cz, radius });
@@ -640,8 +657,7 @@ export function buildTownDistricts(
     strip.rotation.y = angle;
     strip.rotation.x = -Math.PI / 2;
     strip.receiveShadow = useShadows;
-    scene.add(strip);
-    eraContainers.day.push(strip);
+    roadSpurGroup.add(strip);
     extraRoadSegments.push([ax, az, bx, bz]);
   };
 
@@ -732,6 +748,7 @@ export function buildTownDistricts(
     { pos: [2.05, 2.88], rotY: Math.PI + 0.16, mat: mats.warmOchreWall, goods: 3 },
     { pos: [3.65, 2.65], rotY: Math.PI + 0.55, mat: mats.slateRoof, goods: 0 },
   ];
+  const marketSkips = new Set<THREE.Object3D>();
   stallDefs.forEach((s, i) => {
     const stall = buildMarketStall(mats, d, s.mat, s.goods);
     stall.position.set(s.pos[0], 0.048, s.pos[1]);
@@ -751,6 +768,7 @@ export function buildTownDistricts(
       );
       merch.root.rotation.y = s.rotY;
       market.add(merch.root);
+      marketSkips.add(merch.root);
       npcs.push({ kind: 'merchant', ...merch, phase: i * 1.15 });
     }
   });
@@ -788,10 +806,11 @@ export function buildTownDistricts(
     p.root.position.set(sh.x, 0.048, sh.z);
     p.root.rotation.y = sh.rot;
     market.add(p.root);
+    marketSkips.add(p.root);
     npcs.push({ kind: i === 3 ? 'performer' : 'villager', ...p, phase: 0.6 + i * 1.4 });
   });
 
-  registerGroup(market, 6.4, -4.6, 5.4);
+  registerGroup(market, 6.4, -4.6, 5.4, marketSkips);
   addRoadSpur(6.4, -10.8, 6.4, -8.35, 1.1);
   addRoadSpur(6.4, -0.85, 6.4, 1.2, 1.1);
 
@@ -806,7 +825,7 @@ export function buildTownDistricts(
   kVendor.root.position.set(0, 0, -0.45);
   plazaKiosk.add(kVendor.root);
   npcs.push({ kind: 'merchant', ...kVendor, phase: 2.2 });
-  registerGroup(plazaKiosk, 2.95, 2.95, 1.4);
+  registerGroup(plazaKiosk, 2.95, 2.95, 1.4, new Set([kVendor.root]));
 
   // =========================================================================
   // 2A. WESTERN ROYAL PALACE & FORMAL GARDENS (-25.8, -4.4)
@@ -850,6 +869,7 @@ export function buildTownDistricts(
   addPart(palace, trackGeo(new THREE.CylinderGeometry(0.42, 0.22, 0.14, 12), d), mats.plasterWall, [0, 0.92, 1.98]);
   addPart(palace, trackGeo(new THREE.SphereGeometry(0.11, 8, 6), d), mats.brass, [0, 1.12, 1.98]);
 
+  const palaceSkips = new Set<THREE.Object3D>();
   for (const gx of [-1.1, 1.1]) {
     const guard = buildTownPerson(mats, d, {
       tunic: mats.townBannerPrimary,
@@ -860,6 +880,7 @@ export function buildTownDistricts(
     });
     guard.root.position.set(gx, 0.08, 0.92);
     palace.add(guard.root);
+    palaceSkips.add(guard.root);
     royalGuardObjects.push(guard.root);
     npcs.push({ kind: 'guard', ...guard, phase: gx + 1.5 });
   }
@@ -872,6 +893,7 @@ export function buildTownDistricts(
     noble.root.position.set(nx, 0.08, nz);
     noble.root.rotation.y = rot;
     palace.add(noble.root);
+    palaceSkips.add(noble.root);
     npcs.push({ kind: 'villager', ...noble, phase: nx * 2.1 });
   }
 
@@ -882,8 +904,9 @@ export function buildTownDistricts(
   royalHorse.root.position.set(2.35, 0.08, 2.35);
   royalHorse.root.rotation.y = -0.65;
   palace.add(royalHorse.root);
+  palaceSkips.add(royalHorse.root);
 
-  registerGroup(palace, -25.8, -4.4, 4.9);
+  registerGroup(palace, -25.8, -4.4, 4.9, palaceSkips);
   addRoadSpur(-14.1, -4.4, -22.4, -4.4, 1.25);
 
   // =========================================================================
@@ -915,6 +938,7 @@ export function buildTownDistricts(
   addPart(govPalace, trackGeo(new THREE.CylinderGeometry(0.68, 0.78, 0.2, 12), d), mats.darkStone, [0, 0.16, 1.78]);
   addPart(govPalace, trackGeo(new THREE.CylinderGeometry(0.58, 0.58, 0.05, 12), d), mats.water, [0, 0.25, 1.78]);
 
+  const govSkips = new Set<THREE.Object3D>();
   for (const gx of [-1.15, 1.15]) {
     const cg = buildTownPerson(mats, d, {
       tunic: mats.townBannerPrimary,
@@ -924,11 +948,12 @@ export function buildTownDistricts(
     });
     cg.root.position.set(gx, 0.08, 0.94);
     govPalace.add(cg.root);
+    govSkips.add(cg.root);
     royalGuardObjects.push(cg.root);
     npcs.push({ kind: 'guard', ...cg, phase: gx + 3.1 });
   }
 
-  registerGroup(govPalace, -6.6, -18.0, 4.3);
+  registerGroup(govPalace, -6.6, -18.0, 4.3, govSkips);
   addRoadSpur(-6.6, -10.8, -6.6, -15.2, 1.05);
 
   // =========================================================================
@@ -1021,15 +1046,22 @@ export function buildTownDistricts(
   royalGuardObjects.push(sparB.root);
   npcs.push({ kind: 'soldier_spar', ...sparB, phase: Math.PI });
 
+  const barracksSkips = new Set<THREE.Object3D>([
+    warhorseA.root,
+    warhorseB.root,
+    sparA.root,
+    sparB.root,
+  ]);
   for (const gx of [-0.62, 0.62]) {
     const sentry = buildTownPerson(mats, d, { tunic: mats.townBannerPrimary, pants: mats.modernCharcoal, helmet: true, spear: true });
     sentry.root.position.set(gx, 0.04, 2.78);
     barracks.add(sentry.root);
+    barracksSkips.add(sentry.root);
     royalGuardObjects.push(sentry.root);
     npcs.push({ kind: 'guard', ...sentry, phase: gx + 2.4 });
   }
 
-  registerGroup(barracks, 23.2, -16.8, 4.9);
+  registerGroup(barracks, 23.2, -16.8, 4.9, barracksSkips);
   addRoadSpur(11.6, -10.8, 20.6, -14.8, 1.05);
 
   // =========================================================================
@@ -1047,6 +1079,7 @@ export function buildTownDistricts(
   addPart(festival, trackGeo(new THREE.ConeGeometry(1.45, 0.88, 8), d), mats.terracottaRoof, [-0.55, 1.9, -0.35]);
   addPart(festival, trackGeo(new THREE.OctahedronGeometry(0.14, 0), d), mats.windowGlow, [-0.55, 2.4, -0.35]);
 
+  const festivalSkips = new Set<THREE.Object3D>();
   const banquetDefs: { tx: number; tz: number; rot: number; tunic: THREE.Material; phase: number }[] = [
     { tx: 1.28, tz: -0.45, rot: 0.25, tunic: mats.walkerJacket, phase: 0.9 },
     { tx: 1.02, tz: 1.18, rot: -0.35, tunic: mats.plasterWall, phase: 2.6 },
@@ -1071,6 +1104,7 @@ export function buildTownDistricts(
     guest.root.position.set(0, 0.23, 0.48);
     guest.root.rotation.y = Math.PI;
     tbl.add(guest.root);
+    festivalSkips.add(guest.root);
     npcs.push({ kind: 'villager', ...guest, phase });
 
     festival.add(tbl);
@@ -1080,15 +1114,17 @@ export function buildTownDistricts(
   bard.root.position.set(-0.55, 0.25, -0.25);
   bard.root.rotation.y = 0.55;
   festival.add(bard.root);
+  festivalSkips.add(bard.root);
   npcs.push({ kind: 'performer', ...bard, phase: 0.2 });
 
   const dancer = buildTownPerson(mats, d, { tunic: mats.warmOchreWall, pants: mats.walkerPants });
   dancer.root.position.set(0.15, 0.05, 0.55);
   dancer.root.rotation.y = -0.8;
   festival.add(dancer.root);
+  festivalSkips.add(dancer.root);
   npcs.push({ kind: 'performer', ...dancer, phase: 1.7 });
 
-  registerGroup(festival, -5.2, 5.2, 3.5);
+  registerGroup(festival, -5.2, 5.2, 3.5, festivalSkips);
   addRoadSpur(-5.2, 5.2, -1.1, 5.8, 0.9);
 
   // Town Inn & Seaside Tavern Courtyard (1.6, 7.4)
@@ -1111,7 +1147,7 @@ export function buildTownDistricts(
   tavern.add(innkeeper.root);
   npcs.push({ kind: 'merchant', ...innkeeper, phase: 1.1 });
 
-  registerGroup(tavern, 1.6, 7.4, 2.8);
+  registerGroup(tavern, 1.6, 7.4, 2.8, new Set([innkeeper.root]));
   addRoadSpur(1.6, 7.4, -1.1, 7.6, 0.88);
 
   // =========================================================================
@@ -1131,7 +1167,7 @@ export function buildTownDistricts(
   smithNpc.root.position.set(0.22, 0.04, 0.05);
   smithy.add(smithNpc.root);
   npcs.push({ kind: 'smith', ...smithNpc, phase: 0.4 });
-  registerGroup(smithy, 5.6, -15.2, 2.6);
+  registerGroup(smithy, 5.6, -15.2, 2.6, new Set([smithNpc.root]));
   addRoadSpur(5.6, -10.8, 5.6, -13.9, 0.88);
 
   const bakery = new THREE.Group();
@@ -1149,7 +1185,7 @@ export function buildTownDistricts(
   baker.root.position.set(0.55, 0, 1.02);
   bakery.add(baker.root);
   npcs.push({ kind: 'merchant', ...baker, phase: 1.8 });
-  registerGroup(bakery, 0.4, -18.8, 2.6);
+  registerGroup(bakery, 0.4, -18.8, 2.6, new Set([baker.root]));
   addRoadSpur(0.2, -10.8, 0.4, -17.3, 0.88);
 
   // =========================================================================
@@ -1307,7 +1343,6 @@ export function buildTownDistricts(
       basket: pr.kind === 'walker' && idx % 2 === 1,
     });
     p.root.position.set(start[0], 0, start[1]);
-    setShadow(p.root, useShadows, false);
     scene.add(p.root);
     eraContainers.day.push(p.root);
     if (pr.kind === 'patrol') {
@@ -1358,7 +1393,6 @@ export function buildTownDistricts(
       bow: true,
     });
     hunter.root.position.set(start[0], 0, start[1]);
-    setShadow(hunter.root, useShadows, false);
     scene.add(hunter.root);
     eraContainers.day.push(hunter.root);
     npcs.push({
@@ -1506,6 +1540,15 @@ export function buildTownDistricts(
   addLootCache(-22.2, -3.2, 0.8);   // Royal Palace loot
   addLootCache(19.6, -13.4, -0.6);  // Barracks gate loot
 
+  // Batch static pirate skull banners, crates & treasure chests before adding animated buccaneers
+  mergeStaticGroupByMaterial(pirateTownGroup, d);
+  setShadow(pirateTownGroup, useShadows, useShadows);
+
+  // Batch district spur roads into a single dirt surface draw call
+  mergeStaticGroupByMaterial(roadSpurGroup, d, { castShadow: false, receiveShadow: useShadows });
+  scene.add(roadSpurGroup);
+  eraContainers.day.push(roadSpurGroup);
+
   // 8 Animated Pirate Buccaneer Enforcers stationed at key town posts
   const pirateGuardPosts: { x: number; z: number; rot: number; phase: number }[] = [
     { x: -1.15, z: -1.15, rot: 0.75, phase: 0.2 },
@@ -1530,7 +1573,6 @@ export function buildTownDistricts(
     npcs.push({ kind: 'guard', ...buccaneer, phase: pg.phase });
   });
 
-  setShadow(pirateTownGroup, useShadows, useShadows);
   scene.add(pirateTownGroup);
   eraContainers.day.push(pirateTownGroup);
 

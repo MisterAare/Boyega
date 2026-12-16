@@ -115,15 +115,15 @@ export function HutDetailDrawer({
   return (
     <aside
       aria-label={`${showCombinedExperience ? 'All Experience' : stop.title} details`}
-      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[62dvh] sm:left-auto sm:top-[4.55rem] sm:right-4 sm:bottom-4 sm:w-[372px] md:w-[412px] lg:w-[444px] sm:max-h-none flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden`}
+      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[58dvh] sm:left-auto sm:top-[4.55rem] sm:right-4 sm:bottom-4 sm:w-[336px] md:w-[392px] lg:w-[436px] sm:max-h-none max-sm:[@media(max-height:500px)]:left-auto max-sm:[@media(max-height:500px)]:top-14 max-sm:[@media(max-height:500px)]:right-2 max-sm:[@media(max-height:500px)]:bottom-2 max-sm:[@media(max-height:500px)]:w-[320px] max-sm:[@media(max-height:500px)]:max-h-none max-sm:[@media(max-height:500px)]:rounded-2xl max-sm:[@media(max-height:500px)]:border flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden`}
     >
       {/* Mobile Sheet Handle */}
-      <div className={`sm:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
+      <div className={`sm:hidden max-sm:[@media(max-height:500px)]:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
         <span className="w-9 h-1 rounded-full bg-neutral-300" />
       </div>
 
       {/* Header */}
-      <div className={`px-3.5 sm:px-5 pt-1.5 sm:pt-4 pb-2.5 sm:pb-3 border-b ${theme.border} ${theme.panelBg} shrink-0`}>
+      <div className={`px-3.5 sm:px-5 pt-1 sm:pt-4 pb-2 sm:pb-3 border-b ${theme.border} ${theme.panelBg} shrink-0`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">

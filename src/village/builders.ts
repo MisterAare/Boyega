@@ -15,6 +15,7 @@ import {
   buildDuckMesh,
 } from './eraBuilders';
 import { VillageMaterials } from './materials';
+import { mergeStaticGroupByMaterial } from './meshBatching';
 import { buildRiverPorts, BuiltRiverPorts } from './portBuilders';
 import {
   AnimatedCarriage,
@@ -1109,6 +1110,7 @@ function buildStableAndCampfire(
   const lantern = trackGeo(new THREE.OctahedronGeometry(0.09, 0), d);
   addPart(stable, lantern, mats.windowGlow, [0.88, 1.35, 0.76]);
 
+  mergeStaticGroupByMaterial(stable, d);
   setShadow(stable, useShadows, useShadows);
   stableAnchor.add(stable);
   eraContainers.day.push(stable);
@@ -1152,6 +1154,10 @@ function buildStableAndCampfire(
   const stewGeo = trackGeo(new THREE.CircleGeometry(0.185, 12), d);
   const stewSurface = addPart(camp, stewGeo, mats.terracottaRoof, [0, 0.71, 0], [-Math.PI / 2, 0, 0]);
 
+  mergeStaticGroupByMaterial(camp, d, {
+    skipObjects: new Set([flameOuter, flameInner, stewSurface]),
+  });
+
   let fireLight: THREE.PointLight | null = null;
   if (useShadows) {
     fireLight = new THREE.PointLight(0xff8433, 2.4, 5.5, 1.8);
@@ -1173,6 +1179,7 @@ function buildStableAndCampfire(
   const chockGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.14, 0.22), d);
   addPart(bench, chockGeo, mats.timberDark, [-0.24, 0.07, 0]);
   addPart(bench, chockGeo, mats.timberDark, [0.24, 0.07, 0]);
+  mergeStaticGroupByMaterial(bench, d);
   setShadow(bench, useShadows, useShadows);
   scene.add(bench);
 
@@ -1516,7 +1523,7 @@ function buildStreamAndBridge(
   seaGeo.computeVertexNormals();
 
   const seaMesh = new THREE.Mesh(seaGeo, mats.water);
-  seaMesh.receiveShadow = useShadows;
+  seaMesh.receiveShadow = false;
   scene.add(seaMesh);
 
   // 3. Grand Stone & Timber Sea-Channel Bridge (-2.5, 17.8) spanning 6.8m across the harbor channel
@@ -1558,6 +1565,7 @@ function buildStreamAndBridge(
     addPart(bridge, lanternHeadGeo, mats.windowGlow, [sx, 1.12, 3.15]);
   }
 
+  mergeStaticGroupByMaterial(bridge, d);
   setShadow(bridge, useShadows, useShadows);
   scene.add(bridge);
   eraContainers.day.push(bridge);
@@ -1680,6 +1688,10 @@ function buildPaths(
   cobbleInst.receiveShadow = useShadows;
   cobbleInst.computeBoundingSphere();
   dayRoadGroup.add(cobbleInst);
+
+  mergeStaticGroupByMaterial(dayRoadGroup, d, {
+    skipObjects: new Set([cobbleInst]),
+  });
 
   scene.add(dayRoadGroup);
   eraContainers.day.push(dayRoadGroup);
@@ -2080,19 +2092,19 @@ function buildForestAndProps(
     });
   }
 
-  // 3. Dense 3D grass tufts across mainland & southern island lawns
-  for (let i = 0; i < 5600; i++) {
+  // 3. Balanced 3D grass tufts across mainland & southern island lawns
+  for (let i = 0; i < 4200; i++) {
     const angle = rand() * Math.PI * 2;
     const r = 2.2 + Math.pow(rand(), 0.8) * 42.0;
     const x = Math.cos(angle) * r * 1.12;
     const z = Math.sin(angle) * r * 0.96;
     if (!isClearOfVillage(x, z, pathSegments, 2.2, 0.72, extraExclusions)) continue;
-    if (grassTufts.length >= 3600) break;
+    if (grassTufts.length >= 1600) break;
     grassTufts.push({
       x,
       y: getTerrainHeight(x, z),
       z,
-      scale: 0.75 + rand() * 0.78,
+      scale: 0.9 + rand() * 0.85,
       rot: rand() * Math.PI * 2,
       shade: rand(),
     });
@@ -2232,7 +2244,7 @@ function buildForestAndProps(
     for (const m of [bushInst, flowerInst]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      m.castShadow = useShadows;
+      m.castShadow = false;
       m.receiveShadow = useShadows;
       m.computeBoundingSphere();
       scene.add(m);
@@ -2252,10 +2264,10 @@ function buildForestAndProps(
       rockInst.setMatrixAt(i, dummy.matrix);
     });
     rockInst.instanceMatrix.needsUpdate = true;
-    rockInst.castShadow = useShadows;
+    rockInst.castShadow = false;
     rockInst.receiveShadow = useShadows;
     rockInst.computeBoundingSphere();
-  scene.add(rockInst);
+    scene.add(rockInst);
     eraContainers.day.push(rockInst);
   }
 }
@@ -2270,7 +2282,7 @@ export function buildVillageWorld(
   const disposables: THREE.BufferGeometry[] = [];
 
   // Contoured coastal terrain (expansive flat town grounds, southern island, sandy seabed & rolling outer hills)
-  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 112, 112), disposables);
+  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 80, 80), disposables);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
@@ -2315,6 +2327,10 @@ export function buildVillageWorld(
   const windmillBlades: THREE.Group[] = [];
   const waterwheels: THREE.Group[] = [];
 
+  // Shared invisible proxy hitbox material for instant O(12) pointer raycasting
+  const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
+  mats.materials.push(hitboxMat);
+
   for (const stop of VILLAGE_STOPS) {
     const stopRoot = new THREE.Group();
     const initPlacement = getStopPlacement(stop, 'day');
@@ -2322,16 +2338,32 @@ export function buildVillageWorld(
     stopRoot.rotation.y = initPlacement.rotationY;
 
     const dayBuilt = buildHutByArchitecture(stop.architecture, mats, disposables);
+    const animSkips = new Set<THREE.Object3D>();
+    if (dayBuilt.windmillBlades) animSkips.add(dayBuilt.windmillBlades);
+    if (dayBuilt.waterwheel) animSkips.add(dayBuilt.waterwheel);
+    mergeStaticGroupByMaterial(dayBuilt.group, disposables, { skipObjects: animSkips });
     setShadow(dayBuilt.group, useShadows, useShadows);
     stopRoot.add(dayBuilt.group);
     eraContainers.day.push(dayBuilt.group);
     if (dayBuilt.windmillBlades) windmillBlades.push(dayBuilt.windmillBlades);
     if (dayBuilt.waterwheel) waterwheels.push(dayBuilt.waterwheel);
 
+    // Lightweight invisible proxy cylinder for instant pointer picking without scanning sub-meshes
+    const hitR = stop.architecture === 'castle' ? 2.45 : stop.architecture === 'gallery' || stop.architecture === 'observatory' ? 2.1 : 1.85;
+    const hitH = stop.architecture === 'castle' ? 4.4 : 3.2;
+    const proxy = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(hitR, hitR, hitH, 10), disposables),
+      hitboxMat,
+    );
+    proxy.position.set(0, hitH * 0.5, 0);
+    proxy.castShadow = false;
+    proxy.receiveShadow = false;
+    stopRoot.add(proxy);
+
     tagStop(stopRoot, stop.id);
     scene.add(stopRoot);
     hutGroups.set(stop.id, stopRoot);
-    interactiveMeshes.push(stopRoot);
+    interactiveMeshes.push(proxy);
   }
 
   const ringGeo = trackGeo(new THREE.RingGeometry(1.52, 1.72, 32), disposables);
@@ -2398,7 +2430,6 @@ export function buildVillageWorld(
     const sheep = buildSheepMesh(mats, disposables);
     sheep.root.position.set(sx, getTerrainHeight(sx, sz), sz);
     sheep.root.rotation.y = idx * 1.1;
-    setShadow(sheep.root, useShadows, false);
     scene.add(sheep.root);
     eraContainers.day.push(sheep.root);
     animals.push({
@@ -2426,7 +2457,6 @@ export function buildVillageWorld(
     const cow = buildCowMesh(mats, disposables);
     cow.root.position.set(cx, getTerrainHeight(cx, cz), cz);
     cow.root.rotation.y = idx * 1.4;
-    setShadow(cow.root, useShadows, false);
     scene.add(cow.root);
     eraContainers.day.push(cow.root);
     animals.push({
@@ -2455,7 +2485,6 @@ export function buildVillageWorld(
     });
     horse.root.position.set(hx, getTerrainHeight(hx, hz), hz);
     horse.root.rotation.y = idx * 1.5;
-    setShadow(horse.root, useShadows, false);
     scene.add(horse.root);
     eraContainers.day.push(horse.root);
     animals.push({
@@ -2489,7 +2518,6 @@ export function buildVillageWorld(
     const deer = buildDeerMesh(mats, disposables, antlers);
     deer.root.position.set(dx, getTerrainHeight(dx, dz), dz);
     deer.root.rotation.y = idx * 1.6;
-    setShadow(deer.root, useShadows, false);
     scene.add(deer.root);
     eraContainers.day.push(deer.root);
     animals.push({
@@ -2518,7 +2546,6 @@ export function buildVillageWorld(
     const pred = buildWolfMesh(mats, disposables, isFox);
     pred.root.position.set(px, getTerrainHeight(px, pz), pz);
     pred.root.rotation.y = idx * 1.25;
-    setShadow(pred.root, useShadows, false);
     scene.add(pred.root);
     eraContainers.day.push(pred.root);
     animals.push({
