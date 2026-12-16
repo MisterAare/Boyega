@@ -80,7 +80,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
         className={`w-full max-w-md max-h-[94dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden flex justify-center pb-2">
+        <div className="sm:hidden [@media(max-height:500px)]:hidden flex justify-center pb-2">
           <span className="w-9 h-1 rounded-full bg-neutral-300" />
         </div>
         <div className={`flex items-start justify-between gap-4 pb-3.5 border-b ${theme.border}`}>
@@ -119,7 +119,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
               type="button"
               onClick={() => handleCopyChannel('email', PROFILE.email)}
               aria-label="Copy email address"
-              className={`p-1 rounded ${theme.softHover} ${theme.mutedInk} shrink-0`}
+              className={`p-2 sm:p-1.5 rounded ${theme.softHover} ${theme.mutedInk} shrink-0`}
             >
               {copiedChannel === 'email' ? (
                 <Check className={`w-3.5 h-3.5 ${theme.accentText}`} />
@@ -141,7 +141,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
               type="button"
               onClick={() => handleCopyChannel('phone', PROFILE.phone)}
               aria-label="Copy phone number"
-              className={`p-1 rounded ${theme.softHover} ${theme.mutedInk} shrink-0`}
+              className={`p-2 sm:p-1.5 rounded ${theme.softHover} ${theme.mutedInk} shrink-0`}
             >
               {copiedChannel === 'phone' ? (
                 <Check className={`w-3.5 h-3.5 ${theme.accentText}`} />

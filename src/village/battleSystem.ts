@@ -8,6 +8,7 @@ import {
 } from '../data/villageData';
 import { VillageMaterials } from './materials';
 import { buildPirateShip, BuiltRiverPorts, RiverVesselAnim } from './portBuilders';
+import { getIslandDist, getStreamZ } from './builders';
 import { buildArticulatedEquine, ArticulatedHorseRig } from './townDistricts';
 import { mergeStaticGroupByMaterial } from './meshBatching';
 
@@ -104,7 +105,7 @@ interface SeaIsletObstacle {
   summitY: number;
 }
 
-interface FloatingLootCrate {
+interface FloatingDebris {
   root: THREE.Group;
   active: boolean;
   age: number;
@@ -115,18 +116,21 @@ interface FloatingLootCrate {
   phase: number;
 }
 
+interface PendingCannonShot {
+  delay: number;
+  actorIdx: number;
+  zOff: number;
+  fireSide: -1 | 1;
+  isFirstGun: boolean;
+}
+
 interface NavalShipActor {
   faction: 'navy' | 'pirates';
   isFlagship: boolean;
   root: THREE.Group;
   vesselRef?: RiverVesselAnim;
   damageFire: ShipDamagePlume;
-  hpGroup: THREE.Group;
-  hpFill: THREE.Mesh;
-  hpFillMat: THREE.MeshBasicMaterial;
-  aimGroup: THREE.Group;
-  aimLines: THREE.Mesh[];
-  aimLineMat: THREE.MeshBasicMaterial;
+  secondaryFire: ShipDamagePlume;
   wakeGroup: THREE.Group;
   wakeMat: THREE.MeshBasicMaterial;
   x: number;
@@ -143,26 +147,21 @@ interface NavalShipActor {
   sinkRollDir: -1 | 1;
   sinkPitchDir: -1 | 1;
   reloadTimer: number;
-  aimTimer: number;
-  aimDuration: number;
   fireSide: -1 | 1;
   targetIdx: number;
   hitJolt: number;
+  recoilRoll: number;
   smokeCooldown: number;
-  lootSpawned: boolean;
+  debrisSpawned: boolean;
 }
 
 const TRIBES: TribeId[] = ['vanguard', 'verdant', 'cobalt'];
-const SEA_ARENA_CENTER: [number, number] = [29.2, 25.8];
+const SEA_ARENA_CENTER: [number, number] = [38.0, 32.5];
 const LAND_ARENA_CENTER: [number, number] = [17.2, -8.8];
 const SEA_ISLETS: SeaIsletObstacle[] = [
-  { x: 25.6, z: 22.8, radius: 1.85, summitY: 2.35 },
-  { x: 33.8, z: 26.8, radius: 1.55, summitY: 2.05 },
-  { x: 24.8, z: 30.2, radius: 1.25, summitY: 1.65 },
+  { x: 28.5, z: 22.0, radius: 1.55, summitY: 2.35 },
+  { x: 47.0, z: 36.5, radius: 1.8, summitY: 2.15 },
 ];
-
-const _hpBarWidth = 1.72;
-const _camQuatFallback = new THREE.Quaternion();
 
 function addMeshPart(
   parent: THREE.Object3D,
@@ -219,9 +218,12 @@ export class BattleDirector {
   private pirateVesselsRoot: THREE.Group;
   private pirateShips: THREE.Group[] = [];
   private pirateDamageFires: ShipDamagePlume[] = [];
+  private pirateSecondaryFires: ShipDamagePlume[] = [];
   private navyDamageFires: ShipDamagePlume[] = [];
+  private navySecondaryFires: ShipDamagePlume[] = [];
   private navalActors: NavalShipActor[] = [];
-  private lootCrates: FloatingLootCrate[] = [];
+  private debrisPieces: FloatingDebris[] = [];
+  private pendingShots: PendingCannonShot[] = [];
   private plannedNavalWinner: WaterWinner = 'pirates';
   private pirateSavedPos: THREE.Vector3[] = [];
   private navySavedStartPos: THREE.Vector3[] = [
@@ -296,38 +298,52 @@ export class BattleDirector {
     this.pirateShips = [pFlagship, pBrigA, pBrigB, pRaider];
     this.pirateSavedPos = this.pirateShips.map(() => new THREE.Vector3());
 
-    // Attach toggleable deck fire plumes onto Pirate & Navy vessels for critical hit state
-    const fireConeGeo = this.trackGeo(new THREE.ConeGeometry(0.45, 1.35, 7));
-    const attachDamageFire = (ship: THREE.Object3D, list: ShipDamagePlume[]) => {
-      const fMat = new THREE.MeshBasicMaterial({
-        color: 0xff6a1a,
+    // Attach toggleable deck & rigging fire plumes onto Pirate & Navy vessels for critical damage states
+    const fireConeGeo = this.trackGeo(new THREE.ConeGeometry(0.42, 1.32, 7));
+    const attachDamageFires = (
+      ship: THREE.Object3D,
+      primaryList: ShipDamagePlume[],
+      secondaryList: ShipDamagePlume[],
+    ) => {
+      const fMat1 = new THREE.MeshBasicMaterial({
+        color: 0xff6218,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.88,
       });
-      this.localMaterials.push(fMat);
-      const fireMesh = new THREE.Mesh(fireConeGeo, fMat);
-      fireMesh.position.set(0, 1.2, 0.15);
-      fireMesh.visible = false;
-      ship.add(fireMesh);
-      list.push({ mesh: fireMesh, mat: fMat });
+      const fMat2 = new THREE.MeshBasicMaterial({
+        color: 0xff8b24,
+        transparent: true,
+        opacity: 0.82,
+      });
+      this.localMaterials.push(fMat1, fMat2);
+      const fireA = new THREE.Mesh(fireConeGeo, fMat1);
+      fireA.position.set(0.18, 1.15, 0.25);
+      fireA.visible = false;
+      const fireB = new THREE.Mesh(fireConeGeo, fMat2);
+      fireB.position.set(-0.2, 1.48, -0.65);
+      fireB.scale.setScalar(0.78);
+      fireB.visible = false;
+      ship.add(fireA, fireB);
+      primaryList.push({ mesh: fireA, mat: fMat1 });
+      secondaryList.push({ mesh: fireB, mat: fMat2 });
     };
     this.pirateShips.forEach((s) => {
-      attachDamageFire(s, this.pirateDamageFires);
+      attachDamageFires(s, this.pirateDamageFires, this.pirateSecondaryFires);
       this.pirateVesselsRoot.add(s);
     });
-    attachDamageFire(this.ports.royalNavyVessels.flagship.root, this.navyDamageFires);
-    attachDamageFire(this.ports.royalNavyVessels.escort.root, this.navyDamageFires);
-    attachDamageFire(this.ports.royalNavyVessels.guard.root, this.navyDamageFires);
+    attachDamageFires(this.ports.royalNavyVessels.flagship.root, this.navyDamageFires, this.navySecondaryFires);
+    attachDamageFires(this.ports.royalNavyVessels.escort.root, this.navyDamageFires, this.navySecondaryFires);
+    attachDamageFires(this.ports.royalNavyVessels.guard.root, this.navyDamageFires, this.navySecondaryFires);
 
     this.applyShadowFlags(this.pirateVesselsRoot);
     this.scene.add(this.pirateVesselsRoot);
 
-    // Volcanic Sea Islets & Shoals in the Southeast Open Sea Arena (tactical broadside obstacles)
+    // Distant Volcanic Sea Stacks in Outer Open Sea (ample maneuvering channels between formations)
     this.seaIsletsGroup = new THREE.Group();
     this.buildVolcanicSeaIslets();
     this.scene.add(this.seaIsletsGroup);
 
-    // Naval Combat Overlay Root (Overhead HP Bars, Broadside Aiming Streaks, Sea Wakes, Loot Crates)
+    // Realistic Naval Combat FX Root (Wakes & Timber Wreckage Debris)
     this.navalFxRoot = new THREE.Group();
     this.navalFxRoot.visible = false;
     this.scene.add(this.navalFxRoot);
@@ -460,113 +476,60 @@ export class BattleDirector {
     const navyList: Array<{
       vessel: RiverVesselAnim;
       damageFire: ShipDamagePlume;
+      secondaryFire: ShipDamagePlume;
       isFlagship: boolean;
     }> = [
-      { vessel: flagship, damageFire: this.navyDamageFires[0], isFlagship: true },
-      { vessel: escort, damageFire: this.navyDamageFires[1], isFlagship: false },
-      { vessel: guard, damageFire: this.navyDamageFires[2], isFlagship: false },
+      { vessel: flagship, damageFire: this.navyDamageFires[0], secondaryFire: this.navySecondaryFires[0], isFlagship: true },
+      { vessel: escort, damageFire: this.navyDamageFires[1], secondaryFire: this.navySecondaryFires[1], isFlagship: false },
+      { vessel: guard, damageFire: this.navyDamageFires[2], secondaryFire: this.navySecondaryFires[2], isFlagship: false },
     ];
 
-    const hpFrameGeo = this.trackGeo(new THREE.PlaneGeometry(_hpBarWidth + 0.14, 0.26));
-    const hpBgGeo = this.trackGeo(new THREE.PlaneGeometry(_hpBarWidth, 0.17));
-    const hpFillGeo = this.trackGeo(new THREE.PlaneGeometry(_hpBarWidth, 0.17));
-    const badgeGeo = this.trackGeo(new THREE.PlaneGeometry(0.28, 0.28));
-    const frameMat = new THREE.MeshBasicMaterial({ color: 0x16181d, side: THREE.DoubleSide });
-    const bgMat = new THREE.MeshBasicMaterial({ color: 0x2d323b, side: THREE.DoubleSide });
-    const navyBadgeMat = new THREE.MeshBasicMaterial({ color: 0x38b6ff, side: THREE.DoubleSide });
-    const pirateBadgeMat = new THREE.MeshBasicMaterial({ color: 0xffb429, side: THREE.DoubleSide });
-    const aimLaneGeo = this.trackGeo(new THREE.BoxGeometry(9.2, 0.03, 0.13));
-    const wakeWingGeo = this.trackGeo(new THREE.BoxGeometry(0.26, 0.02, 2.75));
-    this.localMaterials.push(frameMat, bgMat, navyBadgeMat, pirateBadgeMat);
+    const wakeWingGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.02, 3.6));
 
     const createActor = (
       faction: 'navy' | 'pirates',
       isFlagship: boolean,
       root: THREE.Group,
       damageFire: ShipDamagePlume,
+      secondaryFire: ShipDamagePlume,
       vesselRef?: RiverVesselAnim,
     ): NavalShipActor => {
-      // Billboarded Overhead Health Bar
-      const hpGroup = new THREE.Group();
-      const frameMesh = new THREE.Mesh(hpFrameGeo, frameMat);
-      frameMesh.position.z = -0.01;
-      const bgMesh = new THREE.Mesh(hpBgGeo, bgMat);
-      bgMesh.position.z = 0;
-      const hpFillMat = new THREE.MeshBasicMaterial({
-        color: faction === 'navy' ? 0x3ee060 : 0xec3636,
-        side: THREE.DoubleSide,
-      });
-      this.localMaterials.push(hpFillMat);
-      const hpFill = new THREE.Mesh(hpFillGeo, hpFillMat);
-      hpFill.position.z = 0.01;
-      const badge = new THREE.Mesh(badgeGeo, faction === 'navy' ? navyBadgeMat : pirateBadgeMat);
-      badge.position.set(-_hpBarWidth * 0.5 - 0.14, 0, 0.02);
-      badge.rotation.z = isFlagship ? Math.PI / 4 : 0;
-      hpGroup.add(frameMesh, bgMesh, hpFill, badge);
-      if (isFlagship) hpGroup.scale.setScalar(1.18);
-      this.navalFxRoot.add(hpGroup);
-
-      // Broadside Telegraph Aiming Streaks (3-4 parallel glowing lanes perpendicular to ship hull)
-      const aimGroup = new THREE.Group();
-      aimGroup.visible = false;
-      const aimLineMat = new THREE.MeshBasicMaterial({
-        color: faction === 'navy' ? 0xf2f8ff : 0xff3b3b,
-        transparent: true,
-        opacity: 0.68,
-        depthWrite: false,
-      });
-      this.localMaterials.push(aimLineMat);
-      const aimLines: THREE.Mesh[] = [];
-      const zLanes = isFlagship ? [-1.15, -0.38, 0.38, 1.15] : [-0.88, 0.0, 0.88];
-      for (const lz of zLanes) {
-        const line = new THREE.Mesh(aimLaneGeo, aimLineMat);
-        line.position.set(5.4, 0, lz);
-        aimGroup.add(line);
-        aimLines.push(line);
-      }
-      this.navalFxRoot.add(aimGroup);
-
-      // Sea Wake Foam Chevron trailing stern
+      // Realistic Ocean V-Wake & Stern Wash
       const wakeGroup = new THREE.Group();
       const wakeMat = new THREE.MeshBasicMaterial({
-        color: 0xe6f7ff,
+        color: 0xe2f4fc,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.42,
         depthWrite: false,
       });
       this.localMaterials.push(wakeMat);
       const leftWake = new THREE.Mesh(wakeWingGeo, wakeMat);
-      leftWake.position.set(-0.56, 0, -2.95);
-      leftWake.rotation.y = 0.24;
+      leftWake.position.set(-0.68, 0, -3.55);
+      leftWake.rotation.y = 0.28;
       const rightWake = new THREE.Mesh(wakeWingGeo, wakeMat);
-      rightWake.position.set(0.56, 0, -2.95);
-      rightWake.rotation.y = -0.24;
+      rightWake.position.set(0.68, 0, -3.55);
+      rightWake.rotation.y = -0.28;
       const centerWake = new THREE.Mesh(wakeWingGeo, wakeMat);
-      centerWake.position.set(0, 0, -2.8);
-      centerWake.scale.set(1.5, 1, 0.9);
+      centerWake.position.set(0, 0, -3.35);
+      centerWake.scale.set(1.4, 1, 0.95);
       wakeGroup.add(leftWake, rightWake, centerWake);
       this.navalFxRoot.add(wakeGroup);
 
-      const maxHp = faction === 'navy' ? (isFlagship ? 145 : 90) : isFlagship ? 150 : 88;
+      const maxHp = faction === 'navy' ? (isFlagship ? 175 : 108) : isFlagship ? 182 : 104;
       return {
         faction,
         isFlagship,
         root,
         vesselRef,
         damageFire,
-        hpGroup,
-        hpFill,
-        hpFillMat,
-        aimGroup,
-        aimLines,
-        aimLineMat,
+        secondaryFire,
         wakeGroup,
         wakeMat,
         x: 0,
         z: 0,
         yaw: 0,
-        speed: isFlagship ? 3.55 : 4.2,
-        baseSpeed: isFlagship ? 3.55 : 4.2,
+        speed: isFlagship ? 2.65 : 3.25,
+        baseSpeed: isFlagship ? 2.65 : 3.25,
         orbitSign: 1,
         orbitPhase: 0,
         hp: maxHp,
@@ -575,34 +538,35 @@ export class BattleDirector {
         sinkTime: 0,
         sinkRollDir: 1,
         sinkPitchDir: 1,
-        reloadTimer: 1.5,
-        aimTimer: 0,
-        aimDuration: 0.65,
+        reloadTimer: 1.6,
         fireSide: 1,
         targetIdx: 0,
         hitJolt: 0,
+        recoilRoll: 0,
         smokeCooldown: 0,
-        lootSpawned: false,
+        debrisSpawned: false,
       };
     };
 
     this.navalActors = [
-      ...navyList.map((n) => createActor('navy', n.isFlagship, n.vessel.root, n.damageFire, n.vessel)),
+      ...navyList.map((n) => createActor('navy', n.isFlagship, n.vessel.root, n.damageFire, n.secondaryFire, n.vessel)),
       ...this.pirateShips.map((ps, i) =>
-        createActor('pirates', i === 0, ps, this.pirateDamageFires[i]),
+        createActor('pirates', i === 0, ps, this.pirateDamageFires[i], this.pirateSecondaryFires[i]),
       ),
     ];
 
-    // Pooled Floating Supply Crates & Barrels dropped when ships sink
-    const crateGeo = this.trackGeo(new THREE.BoxGeometry(0.46, 0.36, 0.46));
-    const strapGeo = this.trackGeo(new THREE.BoxGeometry(0.49, 0.08, 0.49));
-    for (let i = 0; i < 20; i++) {
+    // Pooled Realistic Floating Timber Flotsam (charred hull planks, broken spars & waterlogged casks)
+    const plankGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.08, 1.35));
+    const barrelGeo = this.trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.34, 7));
+    for (let i = 0; i < 24; i++) {
       const root = new THREE.Group();
-      addMeshPart(root, crateGeo, i % 3 === 0 ? this.mats.brass : this.mats.timberWarm, [0, 0, 0]);
-      addMeshPart(root, strapGeo, this.mats.timberDark, [0, 0.06, 0]);
+      addMeshPart(root, plankGeo, i % 2 === 0 ? this.mats.timberDark : this.mats.pirateHull, [0, 0, 0], [0, 0.2, 0]);
+      if (i % 3 === 0) {
+        addMeshPart(root, barrelGeo, this.mats.timberWarm, [0.22, 0.04, 0.18], [1.2, 0.4, 0.2]);
+      }
       root.visible = false;
       this.navalFxRoot.add(root);
-      this.lootCrates.push({
+      this.debrisPieces.push({
         root,
         active: false,
         age: 0,
@@ -610,7 +574,7 @@ export class BattleDirector {
         startZ: 0,
         targetX: 0,
         targetZ: 0,
-        phase: i * 1.1,
+        phase: i * 1.17,
       });
     }
   }
@@ -745,13 +709,13 @@ export class BattleDirector {
       roughness: 0.45,
       metalness: 0.78,
     });
-    const trailGeo = this.trackGeo(new THREE.ConeGeometry(0.12, 1.45, 5));
+    const trailGeo = this.trackGeo(new THREE.ConeGeometry(0.085, 1.35, 5));
     trailGeo.rotateX(-Math.PI / 2);
-    trailGeo.translate(0, 0, -0.78);
+    trailGeo.translate(0, 0, -0.72);
     const trailMat = new THREE.MeshBasicMaterial({
-      color: 0xf4faff,
+      color: 0xe6eaed,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.34,
       depthWrite: false,
     });
     const arrowGeo = this.trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.62, 5));
@@ -1136,7 +1100,9 @@ export class BattleDirector {
 
   private clearBattleDamageFires() {
     for (const d of this.pirateDamageFires) d.mesh.visible = false;
+    for (const d of this.pirateSecondaryFires) d.mesh.visible = false;
     for (const d of this.navyDamageFires) d.mesh.visible = false;
+    for (const d of this.navySecondaryFires) d.mesh.visible = false;
   }
 
   public triggerNavalBattle(forcedWinner?: WaterWinner): boolean {
@@ -1156,16 +1122,17 @@ export class BattleDirector {
     this.activeBattleKind = 'naval';
     this.phase = 'naval_clash';
     this.phaseTime = 0;
-    this.phaseDuration = 28.0; // Upper cap; usually ends dynamically when all opposing ships sink!
+    this.phaseDuration = 42.0; // Upper cap; concludes naturally once opposing armada sinks
     this.explosionAudioCooldown = 0;
     this.volcanoAshCooldown = 0;
+    this.pendingShots.length = 0;
     this.clearBattleDamageFires();
-    for (const c of this.lootCrates) {
+    for (const c of this.debrisPieces) {
       c.active = false;
       c.root.visible = false;
     }
 
-    // Commit ALL 3 Royal Navy Warships to fight the 4-ship Pirate Armada
+    // Commit ALL 3 Royal Navy Warships to engage the 4-ship Pirate Armada in open sea
     const { flagship, escort, guard } = this.ports.royalNavyVessels;
     const navyList = [flagship, escort, guard];
     navyList.forEach((v, i) => {
@@ -1178,16 +1145,17 @@ export class BattleDirector {
     this.pirateVesselsRoot.visible = true;
     this.navalFxRoot.visible = true;
 
+    // Realistic spaced Line-of-Battle starting formations separated by ~23m of open sea
     const navySpawns: [number, number, number][] = [
-      [21.4, 21.8, Math.PI * 0.25],
-      [20.2, 27.6, Math.PI * 0.42],
-      [23.2, 32.8, Math.PI * 0.58],
+      [25.2, 30.2, Math.PI * 0.42],
+      [22.6, 22.8, Math.PI * 0.38],
+      [24.2, 37.8, Math.PI * 0.48],
     ];
     const pirateSpawns: [number, number, number][] = [
-      [37.4, 29.8, -Math.PI * 0.72],
-      [38.5, 22.6, -Math.PI * 0.6],
-      [35.2, 34.0, -Math.PI * 0.82],
-      [33.0, 18.2, -Math.PI * 0.48],
+      [48.5, 31.8, -Math.PI * 0.56],
+      [47.2, 23.6, -Math.PI * 0.62],
+      [49.8, 39.6, -Math.PI * 0.50],
+      [53.4, 27.6, -Math.PI * 0.58],
     ];
 
     this.navalActors.forEach((actor, idx) => {
@@ -1200,8 +1168,8 @@ export class BattleDirector {
       actor.root.visible = true;
 
       const winFavored = actor.faction === this.plannedNavalWinner;
-      const baseHp = actor.faction === 'navy' ? (actor.isFlagship ? 148 : 88) : actor.isFlagship ? 154 : 84;
-      actor.maxHp = Math.round(baseHp * (winFavored ? 1.24 : 0.9));
+      const baseHp = actor.faction === 'navy' ? (actor.isFlagship ? 175 : 108) : actor.isFlagship ? 182 : 104;
+      actor.maxHp = Math.round(baseHp * (winFavored ? 1.24 : 0.92));
       actor.hp = actor.maxHp;
       actor.state = 'alive';
       actor.sinkTime = 0;
@@ -1209,24 +1177,20 @@ export class BattleDirector {
       actor.sinkPitchDir = idx % 3 === 0 ? 1 : -1;
       actor.orbitSign = idx % 2 === 0 ? 1 : -1;
       actor.orbitPhase = idx * 1.15;
-      actor.baseSpeed = actor.isFlagship ? 3.55 : 4.25;
+      actor.baseSpeed = actor.isFlagship ? 2.65 : 3.25;
       actor.speed = actor.baseSpeed;
-      actor.reloadTimer = 1.0 + (idx % 3) * 0.42;
-      actor.aimTimer = 0;
-      actor.aimDuration = winFavored ? 0.58 : 0.68;
+      actor.reloadTimer = 1.4 + (idx % 4) * 0.45;
       actor.hitJolt = 0;
+      actor.recoilRoll = 0;
       actor.smokeCooldown = 0;
-      actor.lootSpawned = false;
+      actor.debrisSpawned = false;
 
-      actor.hpGroup.visible = true;
-      actor.hpFill.scale.set(1, 1, 1);
-      actor.hpFill.position.set(0, 0, 0.01);
-      actor.aimGroup.visible = false;
       actor.wakeGroup.visible = true;
       actor.damageFire.mesh.visible = false;
+      actor.secondaryFire.mesh.visible = false;
     });
 
-    this.announcement = 'Sea Battle Underway! Navy & Pirate Broadsides Engaged';
+    this.announcement = 'Sea Battle Underway! Navy & Pirate Squadrons Form Line of Battle';
     this.announcementTimer = 5.0;
     this.audio.onHorn(true);
     return true;
@@ -1382,78 +1346,92 @@ export class BattleDirector {
     light.intensity = intensity;
   }
 
-  private spawnBroadsideVolley(actor: NavalShipActor) {
-    const yaw = actor.yaw;
-    const fwdX = Math.sin(yaw);
-    const fwdZ = Math.cos(yaw);
-    const sideX = Math.cos(yaw) * actor.fireSide;
-    const sideZ = -Math.sin(yaw) * actor.fireSide;
-
-    const lanes = actor.isFlagship ? [-1.15, -0.38, 0.38, 1.15] : [-0.88, 0.0, 0.88];
-    const range = 11.4;
-    const baseDmg = actor.faction === this.plannedNavalWinner ? 22 : 13;
-
-    lanes.forEach((zOff, idx) => {
-      const slot = this.projectiles.find((p) => !p.active && p.kind === 'cannonball');
-      if (!slot) return;
-
-      const spreadAngle = (Math.random() - 0.5) * 0.06;
-      const dx = sideX * Math.cos(spreadAngle) - sideZ * Math.sin(spreadAngle);
-      const dz = sideX * Math.sin(spreadAngle) + sideZ * Math.cos(spreadAngle);
-
-      slot.active = true;
-      slot.sourceFaction = actor.faction;
-      slot.damage = baseDmg;
-      slot.isWaterTarget = true;
-      slot.startX = actor.x + sideX * 1.05 + fwdX * zOff;
-      slot.startY = 0.78;
-      slot.startZ = actor.z + sideZ * 1.05 + fwdZ * zOff;
-      slot.endX = slot.startX + dx * range;
-      slot.endY = 0.08;
-      slot.endZ = slot.startZ + dz * range;
-      slot.arcHeight = 0.38 + Math.random() * 0.14;
-      slot.progress = 0;
-      slot.duration = 0.44 + Math.random() * 0.06;
-      slot.mesh.position.set(slot.startX, slot.startY, slot.startZ);
-      slot.mesh.visible = true;
-      if (slot.trailMesh) {
-        slot.trailMesh.position.copy(slot.mesh.position);
-        slot.trailMesh.lookAt(slot.endX, slot.endY + 0.15, slot.endZ);
-        slot.trailMesh.visible = true;
-      }
-
-      // Bright orange cannon muzzle blast & billowing round white/grey gunsmoke clouds
-      const mx = slot.startX + dx * 0.35;
-      const mz = slot.startZ + dz * 0.35;
-      this.spawnSmokePuff(mx, 0.85, mz, 0xffaa3b, 0.42, 1.35, 0.34);
-      this.spawnSmokePuff(mx + dx * 0.45, 0.92, mz + dz * 0.45, 0xe8edf3, 0.52, 2.25, 0.88);
-      if (idx === 0) {
-        this.triggerFlashLight(mx, 1.5, mz, 0xff9238, 9.5);
-        if (this.explosionAudioCooldown <= 0) {
-          this.audio.onExplosion();
-          this.explosionAudioCooldown = 0.38;
-        }
-      }
+  private queueRollingBroadside(actorIdx: number, actor: NavalShipActor) {
+    const lanes = actor.isFlagship ? [-1.25, -0.42, 0.42, 1.25] : [-0.88, 0.0, 0.88];
+    const dirOrder = Math.random() < 0.5 ? lanes : [...lanes].reverse();
+    dirOrder.forEach((zOff, idx) => {
+      this.pendingShots.push({
+        delay: idx * 0.11,
+        actorIdx,
+        zOff,
+        fireSide: actor.fireSide,
+        isFirstGun: idx === 0,
+      });
     });
   }
 
-  private spawnShipLootCrates(x: number, z: number) {
+  private fireSingleBroadsideCannon(shot: PendingCannonShot) {
+    const actor = this.navalActors[shot.actorIdx];
+    if (!actor || actor.state !== 'alive') return;
+    const yaw = actor.yaw;
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const sideX = Math.cos(yaw) * shot.fireSide;
+    const sideZ = -Math.sin(yaw) * shot.fireSide;
+
+    const slot = this.projectiles.find((p) => !p.active && p.kind === 'cannonball');
+    if (!slot) return;
+
+    // Slight natural dispersion + elevation arc across 12-20m sea battle distances
+    const range = 21.5 + (Math.random() - 0.5) * 3.0;
+    const spreadAngle = (Math.random() - 0.5) * 0.085;
+    const dx = sideX * Math.cos(spreadAngle) - sideZ * Math.sin(spreadAngle);
+    const dz = sideX * Math.sin(spreadAngle) + sideZ * Math.cos(spreadAngle);
+
+    slot.active = true;
+    slot.sourceFaction = actor.faction;
+    slot.damage = actor.faction === this.plannedNavalWinner ? 24 : 14;
+    slot.isWaterTarget = true;
+    slot.startX = actor.x + sideX * 1.15 + fwdX * shot.zOff;
+    slot.startY = 0.82;
+    slot.startZ = actor.z + sideZ * 1.15 + fwdZ * shot.zOff;
+    slot.endX = slot.startX + dx * range;
+    slot.endY = 0.06;
+    slot.endZ = slot.startZ + dz * range;
+    slot.arcHeight = 0.72 + Math.random() * 0.24;
+    slot.progress = 0;
+    slot.duration = 0.62 + Math.random() * 0.12;
+    slot.mesh.position.set(slot.startX, slot.startY, slot.startZ);
+    slot.mesh.visible = true;
+    if (slot.trailMesh) {
+      slot.trailMesh.position.copy(slot.mesh.position);
+      slot.trailMesh.lookAt(slot.endX, slot.endY + 0.18, slot.endZ);
+      slot.trailMesh.visible = true;
+    }
+
+    // Recoil kick + orange-white gun muzzle flash & drifting black-powder smoke bank
+    actor.recoilRoll = -shot.fireSide * 0.065;
+    const mx = slot.startX + dx * 0.38;
+    const mz = slot.startZ + dz * 0.38;
+    this.spawnSmokePuff(mx, 0.88, mz, 0xffaa3b, 0.38, 1.15, 0.28);
+    this.spawnSmokePuff(mx + dx * 0.6, 0.96, mz + dz * 0.6, 0xe4eaef, 0.55, 2.75, 1.35);
+
+    if (shot.isFirstGun) {
+      this.triggerFlashLight(mx, 1.5, mz, 0xff9238, 8.8);
+      if (this.explosionAudioCooldown <= 0) {
+        this.audio.onExplosion();
+        this.explosionAudioCooldown = 0.42;
+      }
+    }
+  }
+
+  private spawnShipWreckDebris(x: number, z: number) {
     let count = 0;
-    for (const crate of this.lootCrates) {
-      if (crate.active) continue;
-      const ang = (count / 3) * Math.PI * 2 + Math.random() * 0.6;
-      const dist = 1.4 + Math.random() * 1.3;
-      crate.active = true;
-      crate.age = 0;
-      crate.startX = x;
-      crate.startZ = z;
-      crate.targetX = x + Math.cos(ang) * dist;
-      crate.targetZ = z + Math.sin(ang) * dist;
-      crate.root.position.set(x, 0.65, z);
-      crate.root.rotation.set(0, Math.random() * Math.PI, 0);
-      crate.root.visible = true;
+    for (const piece of this.debrisPieces) {
+      if (piece.active) continue;
+      const ang = (count / 4) * Math.PI * 2 + Math.random() * 0.7;
+      const dist = 1.6 + Math.random() * 2.2;
+      piece.active = true;
+      piece.age = 0;
+      piece.startX = x;
+      piece.startZ = z;
+      piece.targetX = x + Math.cos(ang) * dist;
+      piece.targetZ = z + Math.sin(ang) * dist;
+      piece.root.position.set(x, 0.18, z);
+      piece.root.rotation.set(0, Math.random() * Math.PI * 2, 0);
+      piece.root.visible = true;
       count += 1;
-      if (count >= 3) break;
+      if (count >= 4) break;
     }
   }
 
@@ -1551,42 +1529,36 @@ export class BattleDirector {
       (a) => a.faction === target.faction && a.state === 'alive',
     ).length;
     const isLastPlannedWinner =
-      target.faction === this.plannedNavalWinner && livingAllies === 1 && target.hp < target.maxHp * 0.32;
+      target.faction === this.plannedNavalWinner && livingAllies === 1 && target.hp < target.maxHp * 0.34;
     const finalDmg = isLastPlannedWinner ? Math.max(2, amount * 0.22) : amount;
 
     target.hp = Math.max(0, target.hp - finalDmg);
     target.hitJolt = 1.0;
 
-    const ratio = target.hp / Math.max(1, target.maxHp);
-    target.hpFill.scale.set(Math.max(0.001, ratio), 1, 1);
-    target.hpFill.position.x = -_hpBarWidth * 0.5 * (1 - ratio);
-
-    // Impact fireball, smoke burst & flying wood splinters
-    this.spawnSmokePuff(hitX, 0.72, hitZ, 0xff6e20, 0.65, 2.4, 0.65);
-    this.spawnSmokePuff(hitX + 0.2, 0.85, hitZ - 0.2, 0xd4dae0, 0.52, 2.6, 1.05);
-    this.spawnSmokePuff(hitX - 0.2, 0.75, hitZ + 0.2, 0x8f5b2c, 0.24, 0.9, 0.48);
-    this.triggerFlashLight(hitX, 1.4, hitZ, 0xff6e24, 8.8);
+    // Impact hull flash, splinter puff & gunsmoke plume
+    this.spawnSmokePuff(hitX, 0.78, hitZ, 0xff6e20, 0.58, 2.2, 0.62);
+    this.spawnSmokePuff(hitX + 0.2, 0.9, hitZ - 0.2, 0xcfd5dc, 0.5, 2.5, 1.15);
+    this.spawnSmokePuff(hitX - 0.2, 0.75, hitZ + 0.2, 0x7c4e24, 0.25, 0.85, 0.45);
+    this.triggerFlashLight(hitX, 1.4, hitZ, 0xff6e24, 8.2);
     if (this.explosionAudioCooldown <= 0) {
       this.audio.onExplosion();
-      this.explosionAudioCooldown = 0.32;
+      this.explosionAudioCooldown = 0.35;
     }
 
     if (target.hp <= 0) {
       target.state = 'sinking';
       target.sinkTime = 0;
-      target.aimTimer = 0;
-      target.hpGroup.visible = false;
-      target.aimGroup.visible = false;
       target.wakeGroup.visible = false;
       target.damageFire.mesh.visible = true;
+      target.secondaryFire.mesh.visible = true;
 
-      // Dramatic final magazine explosion & floating cargo crates
-      this.spawnSmokePuff(target.x, 1.1, target.z, 0xff5a18, 0.95, 3.6, 1.05);
-      this.spawnSmokePuff(target.x, 1.45, target.z, 0x262930, 0.85, 3.8, 1.55);
+      // Magazine blast column, sea-foam boil & drifting timber wreckage
+      this.spawnSmokePuff(target.x, 1.2, target.z, 0xff5a18, 0.95, 3.6, 1.05);
+      this.spawnSmokePuff(target.x, 1.55, target.z, 0x24272e, 0.9, 4.1, 1.75);
       this.spawnWaterSplash(target.x, target.z);
-      if (!target.lootSpawned) {
-        target.lootSpawned = true;
-        this.spawnShipLootCrates(target.x, target.z);
+      if (!target.debrisSpawned) {
+        target.debrisSpawned = true;
+        this.spawnShipWreckDebris(target.x, target.z);
       }
     }
   }
@@ -1600,18 +1572,17 @@ export class BattleDirector {
       }
     }
 
-    // Animate bobbing loot crates from sunken ships
-    for (const crate of this.lootCrates) {
-      if (!crate.active) continue;
-      crate.age += dt;
-      const scatterK = Math.min(1, crate.age / 0.55);
-      const easeOut = 1 - (1 - scatterK) * (1 - scatterK);
-      const cx = THREE.MathUtils.lerp(crate.startX, crate.targetX, easeOut);
-      const cz = THREE.MathUtils.lerp(crate.startZ, crate.targetZ, easeOut);
-      const popArc = scatterK < 1 ? Math.sin(scatterK * Math.PI) * 0.95 : 0;
-      crate.root.position.set(cx, 0.08 + popArc + Math.sin(elapsed * 2.4 + crate.phase) * 0.045, cz);
-      crate.root.rotation.y += dt * 0.45;
-      crate.root.rotation.z = Math.sin(elapsed * 2.0 + crate.phase) * 0.14;
+    // Drift waterlogged timber planks & debris gently on the waves where ships sank
+    for (const piece of this.debrisPieces) {
+      if (!piece.active) continue;
+      piece.age += dt;
+      const spreadK = Math.min(1, piece.age / 1.4);
+      const easeOut = 1 - (1 - spreadK) * (1 - spreadK);
+      const cx = THREE.MathUtils.lerp(piece.startX, piece.targetX, easeOut);
+      const cz = THREE.MathUtils.lerp(piece.startZ, piece.targetZ, easeOut);
+      piece.root.position.set(cx, 0.055 + Math.sin(elapsed * 2.1 + piece.phase) * 0.028, cz);
+      piece.root.rotation.y += dt * 0.14;
+      piece.root.rotation.z = Math.sin(elapsed * 1.8 + piece.phase) * 0.09;
     }
 
     for (const p of this.projectiles) {
@@ -1720,7 +1691,7 @@ export class BattleDirector {
     }
   }
 
-  public tick(dt: number, elapsed: number, cameraQuat?: THREE.Quaternion): void {
+  public tick(dt: number, elapsed: number, _cameraQuat?: THREE.Quaternion): void {
     const safeDt = Math.min(dt, 0.08);
     if (this.explosionAudioCooldown > 0) this.explosionAudioCooldown -= safeDt;
     if (this.clashAudioCooldown > 0) this.clashAudioCooldown -= safeDt;
@@ -1728,6 +1699,16 @@ export class BattleDirector {
       this.announcementTimer -= safeDt;
       if (this.announcementTimer <= 0) {
         this.announcement = null;
+      }
+    }
+
+    // Process staggered rolling broadside cannon queue
+    for (let s = this.pendingShots.length - 1; s >= 0; s--) {
+      const shot = this.pendingShots[s];
+      shot.delay -= safeDt;
+      if (shot.delay <= 0) {
+        this.fireSingleBroadsideCannon(shot);
+        this.pendingShots.splice(s, 1);
       }
     }
 
@@ -1751,14 +1732,13 @@ export class BattleDirector {
     this.phaseTime += safeDt;
 
     if (this.phase === 'naval_clash') {
-      const quat = cameraQuat ?? _camQuatFallback;
       const cx = SEA_ARENA_CENTER[0];
       const cz = SEA_ARENA_CENTER[1];
 
-      // Occasional ambient volcanic smoke wisp from main volcanic islet
+      // Occasional distant volcanic smoke plume from outer basalt stack
       this.volcanoAshCooldown -= safeDt;
       if (this.volcanoAshCooldown <= 0) {
-        this.volcanoAshCooldown = 0.75;
+        this.volcanoAshCooldown = 0.95;
         this.spawnSmokePuff(SEA_ISLETS[0].x, SEA_ISLETS[0].summitY + 0.15, SEA_ISLETS[0].z, 0x3b3533, 0.36, 1.55, 1.45);
       }
 
@@ -1774,27 +1754,35 @@ export class BattleDirector {
         if (actor.state === 'sinking') {
           anySinking = true;
           actor.sinkTime += safeDt;
-          const sk = Math.min(1, actor.sinkTime / 3.1);
-          // Ship heels onto its side, lingers briefly beneath the translucent sea, then sinks into the deep
-          const rollPhase = Math.min(1, sk * 1.65);
-          actor.root.position.y = 0.05 - Math.pow(sk, 1.35) * 3.5;
-          actor.root.rotation.z = rollPhase * actor.sinkRollDir * 1.24;
-          actor.root.rotation.x = sk * actor.sinkPitchDir * 0.46;
-          if (Math.random() < safeDt * 6.5 && sk < 0.85) {
+          const sk = Math.min(1, actor.sinkTime / 6.2);
+          // Realistic 6.2s flooding: momentum bleeds off, hull lists heavily onto flooded beam, pitches bow/stern and settles beneath waves
+          const rollPhase = Math.min(1, sk * 1.45);
+          actor.speed = THREE.MathUtils.damp(actor.speed, 0, 1.6, safeDt);
+          actor.x += Math.sin(actor.yaw) * actor.speed * safeDt * 0.45;
+          actor.z += Math.cos(actor.yaw) * actor.speed * safeDt * 0.45;
+          actor.root.position.set(
+            actor.x,
+            0.055 - Math.pow(sk, 1.45) * 4.2,
+            actor.z,
+          );
+          actor.root.rotation.z = rollPhase * actor.sinkRollDir * 1.02;
+          actor.root.rotation.x = Math.pow(sk, 1.2) * actor.sinkPitchDir * 0.52;
+          if (Math.random() < safeDt * 5.0 && sk < 0.88) {
             this.spawnSmokePuff(
-              actor.x + (Math.random() - 0.5) * 1.4,
+              actor.x + (Math.random() - 0.5) * 1.8,
               0.25,
-              actor.z + (Math.random() - 0.5) * 1.4,
-              0xdff5ff,
-              0.38,
-              1.65,
-              0.72,
+              actor.z + (Math.random() - 0.5) * 1.8,
+              0xd9f2ff,
+              0.45,
+              1.9,
+              0.85,
             );
           }
           if (sk >= 1) {
             actor.state = 'sunk';
             actor.root.visible = false;
             actor.damageFire.mesh.visible = false;
+            actor.secondaryFire.mesh.visible = false;
           }
           continue;
         }
@@ -1802,7 +1790,7 @@ export class BattleDirector {
         if (actor.faction === 'navy') navyAlive += 1;
         else piratesAlive += 1;
 
-        // 1. Acquire nearest living opposing ship for circling broadside runs
+        // 1. Acquire nearest living opposing ship for spacious parallel broadside passes
         let nearestIdx = -1;
         let nearestDist = Infinity;
         for (let j = 0; j < this.navalActors.length; j++) {
@@ -1815,7 +1803,7 @@ export class BattleDirector {
           }
         }
 
-        // 2. Steer dynamically: approach to broadside range (~6.2 units), then circle perpendicular
+        // 2. Steer on spacious naval line-of-battle broadside courses (12m..18.5m range)
         let steerYaw = actor.yaw;
         if (nearestIdx >= 0) {
           const opp = this.navalActors[nearestIdx];
@@ -1823,33 +1811,33 @@ export class BattleDirector {
           const toZ = opp.z - actor.z;
           const angleToOpp = Math.atan2(toX, toZ);
           const orbitBias =
-            nearestDist > 8.6
-              ? 0.25
-              : nearestDist < 4.8
-                ? 1.95
-                : Math.PI * 0.5 + 0.1 * Math.sin(elapsed * 0.9 + actor.orbitPhase);
+            nearestDist > 18.5
+              ? 0.42
+              : nearestDist < 10.8
+                ? 2.18
+                : Math.PI * 0.5 + 0.08 * Math.sin(elapsed * 0.45 + actor.orbitPhase);
           steerYaw = angleToOpp + actor.orbitSign * orbitBias;
         }
 
-        // Gentle boundary containment inside open sea bay [18.5..40.5, 17.8..35.2]
+        // Gentle boundary wear-about inside vast open sea bay [18.5..57.5, 19.0..46.0]
         const dxCenter = actor.x - cx;
         const dzCenter = actor.z - cz;
-        if (Math.hypot(dxCenter / 10.6, dzCenter / 8.2) > 1.0) {
+        if (Math.hypot(dxCenter / 18.5, dzCenter / 12.8) > 1.0) {
           steerYaw = Math.atan2(cx - actor.x, cz - actor.z);
         }
 
-        // Avoid volcanic islets & keep separation from neighboring ships
+        // Keep wide realistic separation (7.2m+) from all other warships, volcanic sea stacks & shoreline
         let avoidX = 0;
         let avoidZ = 0;
         for (const isl of SEA_ISLETS) {
           const ox = actor.x - isl.x;
           const oz = actor.z - isl.z;
           const dist = Math.hypot(ox, oz);
-          const minSep = isl.radius + 2.35;
+          const minSep = isl.radius + 3.6;
           if (dist < minSep && dist > 0.01) {
             const push = (minSep - dist) / minSep;
-            avoidX += (ox / dist) * push * 2.2;
-            avoidZ += (oz / dist) * push * 2.2;
+            avoidX += (ox / dist) * push * 2.4;
+            avoidZ += (oz / dist) * push * 2.4;
           }
         }
         for (let k = 0; k < this.navalActors.length; k++) {
@@ -1858,76 +1846,88 @@ export class BattleDirector {
           const ox = actor.x - other.x;
           const oz = actor.z - other.z;
           const dist = Math.hypot(ox, oz);
-          if (dist < 3.4 && dist > 0.01) {
-            const push = (3.4 - dist) / 3.4;
-            avoidX += (ox / dist) * push * 1.4;
-            avoidZ += (oz / dist) * push * 1.4;
+          const minShipSep = 7.2;
+          if (dist < minShipSep && dist > 0.01) {
+            const push = (minShipSep - dist) / minShipSep;
+            avoidX += (ox / dist) * push * 1.9;
+            avoidZ += (oz / dist) * push * 1.9;
           }
+        }
+        // Coastal & Southern Island shoal avoidance
+        if (getIslandDist(actor.x, actor.z) < 1.24) {
+          const iAngle = Math.atan2(actor.x - 0.8, actor.z - 27.8);
+          avoidX += Math.sin(iAngle) * 2.6;
+          avoidZ += Math.cos(iAngle) * 2.6;
+        }
+        if (actor.z < getStreamZ(actor.x) + 4.4) {
+          avoidZ += 2.6;
         }
 
         const desX = Math.sin(steerYaw) + avoidX;
         const desZ = Math.cos(steerYaw) + avoidZ;
         const targetYaw = Math.atan2(desX, desZ);
         const yawDiff = Math.atan2(Math.sin(targetYaw - actor.yaw), Math.cos(targetYaw - actor.yaw));
-        actor.yaw = lerpAngle(actor.yaw, targetYaw, Math.min(1, safeDt * 2.6));
+        // Heavy tall-ship rudder inertia (max angular rate ~0.36–0.48 rad/s)
+        const maxTurnStep = (actor.isFlagship ? 0.36 : 0.48) * safeDt;
+        actor.yaw += THREE.MathUtils.clamp(yawDiff, -maxTurnStep, maxTurnStep);
+
+        // Speed varies naturally with sail damage and rudder drag during sharp tacks
+        const hpRatio = actor.hp / Math.max(1, actor.maxHp);
+        const rigFactor = hpRatio < 0.45 ? 0.72 : 1.0;
+        const turnDrag = 1.0 - Math.min(0.28, Math.abs(yawDiff) * 0.18);
+        actor.speed = THREE.MathUtils.damp(actor.speed, actor.baseSpeed * rigFactor * turnDrag, 2.4, safeDt);
 
         actor.x += Math.sin(actor.yaw) * actor.speed * safeDt;
         actor.z += Math.cos(actor.yaw) * actor.speed * safeDt;
-        if (actor.hitJolt > 0) actor.hitJolt = Math.max(0, actor.hitJolt - safeDt * 4.5);
+        if (actor.hitJolt > 0) actor.hitJolt = Math.max(0, actor.hitJolt - safeDt * 4.2);
+        if (Math.abs(actor.recoilRoll) > 0.001) actor.recoilRoll = THREE.MathUtils.damp(actor.recoilRoll, 0, 7.5, safeDt);
 
-        const bankRoll = THREE.MathUtils.clamp(-yawDiff * 0.16, -0.14, 0.14);
-        const joltRoll = Math.sin(elapsed * 26) * actor.hitJolt * 0.14;
-        actor.root.position.set(actor.x, 0.055 + Math.sin(elapsed * 2.2 + actor.orbitPhase) * 0.055, actor.z);
-        actor.root.rotation.set(0, actor.yaw, bankRoll + joltRoll);
+        const bankRoll = THREE.MathUtils.clamp(-yawDiff * 0.14, -0.1, 0.1);
+        const joltRoll = Math.sin(elapsed * 24) * actor.hitJolt * 0.12;
+        const damageListRoll = hpRatio < 0.45 ? actor.sinkRollDir * (0.45 - hpRatio) * 0.36 : 0;
+        const swellRoll = Math.sin(elapsed * 1.45 + actor.orbitPhase) * 0.032;
+        const swellPitch = Math.cos(elapsed * 1.15 + actor.orbitPhase) * 0.018;
+        actor.root.position.set(actor.x, 0.055 + Math.sin(elapsed * 1.8 + actor.orbitPhase) * 0.05, actor.z);
+        actor.root.rotation.set(swellPitch, actor.yaw, bankRoll + joltRoll + actor.recoilRoll + damageListRoll + swellRoll);
 
-        // 3. Position billboarded Overhead HP Bar & Sea Wake Foam behind stern
-        actor.hpGroup.position.set(actor.x, actor.isFlagship ? 5.15 : 4.25, actor.z);
-        actor.hpGroup.quaternion.copy(quat);
-
-        actor.wakeGroup.position.set(actor.x, 0.08, actor.z);
+        // 3. Position Ocean Stern Wake behind ship
+        actor.wakeGroup.position.set(actor.x, 0.075, actor.z);
         actor.wakeGroup.rotation.y = actor.yaw;
-        const wakePulse = 0.85 + Math.sin(elapsed * 8 + actor.orbitPhase) * 0.15;
-        actor.wakeGroup.scale.set(1, 1, wakePulse);
+        const wakePulse = 0.85 + Math.sin(elapsed * 6.5 + actor.orbitPhase) * 0.12;
+        actor.wakeGroup.scale.set(1, 1, wakePulse * (actor.speed / Math.max(1, actor.baseSpeed)));
 
-        // 4. Deck damage flames & dark rising smoke below 50% HP
-        const hpRatio = actor.hp / Math.max(1, actor.maxHp);
-        actor.damageFire.mesh.visible = hpRatio < 0.52;
-        if (actor.damageFire.mesh.visible) {
-          actor.damageFire.mesh.scale.set(1, 0.85 + Math.sin(elapsed * 16 + i) * 0.28, 1);
+        // 4. Progressive realistic hull smoke & deck fire spread below 62% / 40% HP
+        if (hpRatio < 0.62) {
           actor.smokeCooldown -= safeDt;
           if (actor.smokeCooldown <= 0) {
-            actor.smokeCooldown = 0.34;
-            this.spawnSmokePuff(actor.x, 1.35, actor.z, 0x26282e, 0.44, 2.35, 1.2);
+            actor.smokeCooldown = hpRatio < 0.38 ? 0.28 : 0.48;
+            this.spawnSmokePuff(actor.x, 1.4, actor.z, hpRatio < 0.38 ? 0x22242a : 0x565b63, 0.48, 2.5, 1.45);
           }
         }
+        actor.damageFire.mesh.visible = hpRatio < 0.48;
+        actor.secondaryFire.mesh.visible = hpRatio < 0.28;
+        if (actor.damageFire.mesh.visible) {
+          actor.damageFire.mesh.scale.set(1, 0.85 + Math.sin(elapsed * 15 + i) * 0.28, 1);
+          actor.secondaryFire.mesh.scale.set(0.8, 0.72 + Math.cos(elapsed * 17 + i) * 0.24, 0.8);
+        }
 
-        // 5. Broadside Telegraph Streaks -> Simultaneous 3-4 Gun Salvo
-        if (actor.aimTimer > 0) {
-          actor.aimTimer -= safeDt;
-          actor.aimGroup.visible = true;
-          actor.aimGroup.position.set(actor.x, 0.24, actor.z);
-          actor.aimGroup.rotation.y = actor.yaw;
-          actor.aimLines.forEach((line) => {
-            line.position.x = actor.fireSide * 5.4;
-          });
-          const chargeRatio = 1 - Math.max(0, actor.aimTimer) / actor.aimDuration;
-          actor.aimLineMat.opacity = 0.32 + chargeRatio * 0.56;
-
-          if (actor.aimTimer <= 0) {
-            actor.aimGroup.visible = false;
-            actor.reloadTimer = (actor.faction === this.plannedNavalWinner ? 2.0 : 2.5) + Math.random() * 0.65;
-            this.spawnBroadsideVolley(actor);
-          }
-        } else {
-          actor.aimGroup.visible = false;
-          actor.reloadTimer -= safeDt;
-          if (actor.reloadTimer <= 0 && nearestIdx >= 0 && nearestDist <= 12.6) {
-            const opp = this.navalActors[nearestIdx];
-            // Check dot product against ship's port (+X) vector to fire from the side facing enemy
-            const portDot = (opp.x - actor.x) * Math.cos(actor.yaw) - (opp.z - actor.z) * Math.sin(actor.yaw);
-            actor.fireSide = portDot >= 0 ? 1 : -1;
+        // 5. Rolling Realistic Broadsides whenever enemy bears within broadside arc (~60 deg off beam)
+        actor.reloadTimer -= safeDt;
+        if (actor.reloadTimer <= 0 && nearestIdx >= 0 && nearestDist <= 22.5) {
+          const opp = this.navalActors[nearestIdx];
+          const dx = opp.x - actor.x;
+          const dz = opp.z - actor.z;
+          const invD = 1 / Math.max(0.01, nearestDist);
+          const sidePortX = Math.cos(actor.yaw);
+          const sidePortZ = -Math.sin(actor.yaw);
+          const beamDot = (dx * sidePortX + dz * sidePortZ) * invD;
+          if (Math.abs(beamDot) >= 0.42) {
+            actor.fireSide = beamDot >= 0 ? 1 : -1;
             actor.targetIdx = nearestIdx;
-            actor.aimTimer = actor.aimDuration;
+            actor.reloadTimer = (actor.faction === this.plannedNavalWinner ? 2.8 : 3.4) + Math.random() * 0.85;
+            this.queueRollingBroadside(i, actor);
+          } else {
+            actor.reloadTimer = 0.45;
           }
         }
       }
@@ -1957,7 +1957,7 @@ export class BattleDirector {
         this.pirateShips.forEach((s, idx) => this.pirateSavedPos[idx].copy(s.position));
         this.phase = 'naval_retreat';
         this.phaseTime = 0;
-        this.phaseDuration = 4.2;
+        this.phaseDuration = 4.6;
       }
       return;
     }
@@ -1976,26 +1976,26 @@ export class BattleDirector {
           v.root.visible = false;
           return;
         }
-        const dest = v.customCurve ? v.customCurve.getPointAt(v.t) : fallbackPos;
-        v.root.position.x = THREE.MathUtils.lerp(v.root.position.x, dest.x, 0.06);
-        v.root.position.z = THREE.MathUtils.lerp(v.root.position.z, dest.z, 0.06);
+        const safeT = THREE.MathUtils.clamp(Number.isFinite(v.t) ? v.t : 0.5, 0, 1);
+        const dest = v.customCurve ? v.customCurve.getPointAt(safeT) : fallbackPos;
+        v.root.position.x = THREE.MathUtils.lerp(v.root.position.x, dest.x, 0.055);
+        v.root.position.z = THREE.MathUtils.lerp(v.root.position.z, dest.z, 0.055);
         v.root.position.y = THREE.MathUtils.lerp(v.root.position.y, 0.055, 0.08);
         v.root.rotation.z = THREE.MathUtils.lerp(v.root.rotation.z, 0, 0.08);
-        v.root.rotation.y = lerpAngle(v.root.rotation.y, targetYaw, 0.06);
-        actor.wakeGroup.position.set(v.root.position.x, 0.08, v.root.position.z);
+        v.root.rotation.x = THREE.MathUtils.lerp(v.root.rotation.x, 0, 0.08);
+        v.root.rotation.y = lerpAngle(v.root.rotation.y, targetYaw, 0.055);
+        actor.wakeGroup.position.set(v.root.position.x, 0.075, v.root.position.z);
         actor.wakeGroup.rotation.y = v.root.rotation.y;
-        actor.hpGroup.visible = false;
-        actor.aimGroup.visible = false;
       };
       returnVessel(this.navalActors[0], flagship, this.navySavedStartPos[0], this.navySavedStartYaw[0]);
       returnVessel(this.navalActors[1], escort, this.navySavedStartPos[1], this.navySavedStartYaw[1]);
       returnVessel(this.navalActors[2], guard, this.navySavedStartPos[2], this.navySavedStartYaw[2]);
 
       const exits: [number, number][] = [
-        [54, 34],
-        [52, 23],
-        [49, 40],
-        [50, 17],
+        [68, 36],
+        [66, 22],
+        [64, 44],
+        [66, 18],
       ];
       this.pirateShips.forEach((s, i) => {
         const actor = this.navalActors[3 + i];
@@ -2003,32 +2003,31 @@ export class BattleDirector {
           s.visible = false;
           return;
         }
-        actor.hpGroup.visible = false;
-        actor.aimGroup.visible = false;
         s.position.x = THREE.MathUtils.lerp(this.pirateSavedPos[i].x, exits[i][0], k);
         s.position.z = THREE.MathUtils.lerp(this.pirateSavedPos[i].z, exits[i][1], k);
-        actor.wakeGroup.position.set(s.position.x, 0.08, s.position.z);
+        actor.wakeGroup.position.set(s.position.x, 0.075, s.position.z);
         actor.wakeGroup.rotation.y = s.rotation.y;
       });
 
       if (k >= 1) {
-        // Restore Navy fleet cleanly onto harbor patrol routes & clear naval combat FX
         const restoreList = [
           { v: flagship, fallback: this.navySavedStartPos[0], yaw: this.navySavedStartYaw[0] },
           { v: escort, fallback: this.navySavedStartPos[1], yaw: this.navySavedStartYaw[1] },
           { v: guard, fallback: this.navySavedStartPos[2], yaw: this.navySavedStartYaw[2] },
         ];
         restoreList.forEach(({ v, fallback, yaw }) => {
-          const dest = v.customCurve ? v.customCurve.getPointAt(v.t) : fallback;
+          const safeT = THREE.MathUtils.clamp(Number.isFinite(v.t) ? v.t : 0.5, 0, 1);
+          const dest = v.customCurve ? v.customCurve.getPointAt(safeT) : fallback;
           v.root.position.set(dest.x, 0.055, dest.z);
           v.root.rotation.set(0, yaw, 0);
           v.root.visible = true;
           v.overrideControl = false;
         });
-        for (const c of this.lootCrates) {
+        for (const c of this.debrisPieces) {
           c.active = false;
           c.root.visible = false;
         }
+        this.pendingShots.length = 0;
         this.navalFxRoot.visible = false;
         this.pirateVesselsRoot.visible = false;
         this.clearBattleDamageFires();

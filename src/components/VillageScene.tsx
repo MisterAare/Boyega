@@ -361,6 +361,7 @@ export function VillageScene({
           const r = String(gl2.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
           isSoftwareGl = /swiftshader|llvmpipe|software|mesa/i.test(r);
         }
+        gl2.getExtension('WEBGL_lose_context')?.loseContext();
       }
     } catch {
       isSoftwareGl = false;
@@ -369,6 +370,10 @@ export function VillageScene({
     const useShadows = !isSoftwareGl;
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
+    let liveViewW = width;
+    let liveViewH = height;
+    const getTargetPixelRatio = (w: number) =>
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, w < 768 ? 1.05 : 1.25);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -380,7 +385,7 @@ export function VillageScene({
       setContextLost(true);
       return;
     }
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.35));
+    renderer.setPixelRatio(getTargetPixelRatio(width));
     renderer.setSize(width, height, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -388,7 +393,9 @@ export function VillageScene({
     renderer.toneMappingExposure = initAtmo.exposure;
     renderer.shadowMap.enabled = useShadows;
     if (useShadows) {
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
     }
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -406,7 +413,7 @@ export function VillageScene({
 
     let pmremGenerator: THREE.PMREMGenerator | null = null;
     let envRT: THREE.WebGLRenderTarget | null = null;
-    if (!isSoftwareGl && width >= 900) {
+    if (!isSoftwareGl && width >= 1024) {
       pmremGenerator = new THREE.PMREMGenerator(renderer);
       envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
       scene.environment = envRT.texture;
@@ -420,13 +427,14 @@ export function VillageScene({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_TARGET);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.22;
+    controls.dampingFactor = 0.11;
+    controls.screenSpacePanning = false;
     controls.minDistance = 12.0;
     controls.maxDistance = 128;
     controls.minPolarAngle = 0.42;
     controls.maxPolarAngle = 1.08;
-    controls.panSpeed = 1.4;
-    controls.rotateSpeed = 1.1;
+    controls.panSpeed = 1.9;
+    controls.rotateSpeed = 1.15;
     controls.zoomSpeed = 1.35;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
@@ -450,10 +458,10 @@ export function VillageScene({
     sunLight.position.set(initAtmo.sunPos[0], initAtmo.sunPos[1], initAtmo.sunPos[2]);
     if (useShadows) {
       sunLight.castShadow = true;
-      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.mapSize.set(768, 768);
       sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 125;
-      const d = 42;
+      sunLight.shadow.camera.far = 120;
+      const d = 38;
       sunLight.shadow.camera.left = -d;
       sunLight.shadow.camera.right = d;
       sunLight.shadow.camera.top = d;
@@ -746,7 +754,7 @@ export function VillageScene({
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0], -28.0, 28.0),
           0.4,
-          THREE.MathUtils.clamp(p.position[1] + 3.8, -24.0, 28.5),
+          THREE.MathUtils.clamp(p.position[1] + 5.2, -24.0, 32.0),
         );
       } else if (vw < 1024) {
         _camDesiredTarget.set(
@@ -1021,8 +1029,8 @@ export function VillageScene({
           if (center && cameraModeRef.current === 'overview') {
             _camDesiredTarget.set(center[0], 0.4, center[1]);
             const offset = camera.position.clone().sub(controls.target);
-            if (offset.length() > 30) {
-              offset.setLength(27);
+            if (offset.length() < 34 || offset.length() > 46) {
+              offset.setLength(38);
               camera.position.copy(controls.target).add(offset);
             }
             cameraAutoGlide = true;
@@ -1045,8 +1053,11 @@ export function VillageScene({
         if (center && cameraModeRef.current === 'overview') {
           _camDesiredTarget.set(center[0], 0.4, center[1]);
           const offset = camera.position.clone().sub(controls.target);
-          if (offset.length() > 28) {
-            offset.setLength(25);
+          const isNaval = battleDirector.getHudState().activeBattle === 'naval';
+          const maxDist = isNaval ? 44 : 28;
+          const targetDist = isNaval ? 38 : 25;
+          if (offset.length() > maxDist || (isNaval && offset.length() < 32)) {
+            offset.setLength(targetDist);
             camera.position.copy(controls.target).add(offset);
           }
           cameraAutoGlide = true;
@@ -1088,9 +1099,9 @@ export function VillageScene({
         peekPitch = THREE.MathUtils.clamp(peekPitch - dy * 0.004, -0.25, 0.44);
         return;
       }
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
       const now = performance.now();
-      if (now - lastHoverRaycast < 50) return;
+      if (now - lastHoverRaycast < 90) return;
       lastHoverRaycast = now;
       const hitId = getStopFromPointer(e.clientX, e.clientY);
       if (hitId !== hoveredStopId) {
@@ -1138,17 +1149,22 @@ export function VillageScene({
       if (!entry) return;
       const w = Math.max(1, Math.floor(entry.contentRect.width));
       const h = Math.max(1, Math.floor(entry.contentRect.height));
+      liveViewW = w;
+      liveViewH = h;
       camera.aspect = w / h;
       if (cameraModeRef.current === 'overview') {
         camera.fov = getOverviewFov(w, h);
       }
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(getTargetPixelRatio(w));
       renderer.setSize(w, h, false);
     });
     ro.observe(container);
 
     let rafId = 0;
     let lastTime = performance.now();
+    let shadowFrameCounter = 0;
+    let lastLabelProjKey = '';
     let disposed = false;
 
     const gl2Ctx = renderer.getContext() as WebGL2RenderingContext;
@@ -1170,9 +1186,10 @@ export function VillageScene({
 
     const tick = (now: number) => {
       if (disposed) return;
-      const dt = Math.min((now - lastTime) / 1000, 0.08);
-      lastTime = now;
-      const elapsed = now * 0.001;
+      const safeNow = Number.isFinite(now) ? now : performance.now();
+      const dt = Math.max(0.0001, Math.min((safeNow - lastTime) / 1000, 0.08));
+      lastTime = safeNow;
+      const elapsed = safeNow * 0.001;
       const era = activeEraRef.current;
       const camp = ERA_CAMPS[era];
       const activeVehicle = getVehicleRoot(era);
@@ -1275,15 +1292,15 @@ export function VillageScene({
           wasInPov = false;
           syncCameraMode('overview');
         }
-        const viewWNow = container.clientWidth || width;
-        const viewHNow = container.clientHeight || height;
+        const viewWNow = liveViewW;
+        const viewHNow = liveViewH;
         const camScaleNow = getResponsiveCamScale(viewWNow, viewHNow);
         sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 56 * camScaleNow, 5.5, dt);
         sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 158 * camScaleNow, 5.5, dt);
 
         controls.enabled = true;
-        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -30.0, 30.0);
-        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -25.0, 29.0);
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, -34.0, 50.0);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, -25.0, 44.0);
         controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.2, 1.0);
 
         if (cameraAutoGlide) {
@@ -1674,8 +1691,7 @@ export function VillageScene({
           const arrivedStop = stopMap.get(currentTargetId);
           if (arrivedStop) {
             const sp = getStopPlacement(arrivedStop, era);
-            const vw = renderer.domElement.clientWidth || window.innerWidth;
-            const drawerShift = vw >= 640 ? 1.5 : 0;
+            const drawerShift = liveViewW >= 640 ? 1.5 : 0;
             desiredLookX = (subject.position.x + sp.position[0]) * 0.5 + rightX * drawerShift;
             desiredLookZ = (subject.position.z + sp.position[1]) * 0.5 + rightZ * drawerShift;
             desiredLookY = 1.3 + peekPitch * 3.0;
@@ -2154,6 +2170,7 @@ export function VillageScene({
         const f = world.fish[i];
         if (f.isDuck && era !== 'day') continue;
 
+        if (!Number.isFinite(f.t)) f.t = 0.5;
         f.t += f.direction * f.speed * dt;
         if (f.t >= 0.94) {
           f.t = 0.94;
@@ -2163,8 +2180,9 @@ export function VillageScene({
           f.direction = 1;
         }
 
-        world.streamCurve.getPointAt(f.t, _fishPos);
-        world.streamCurve.getTangentAt(f.t, _fishTan);
+        const safeFishT = THREE.MathUtils.clamp(f.t, 0, 1);
+        world.streamCurve.getPointAt(safeFishT, _fishPos);
+        world.streamCurve.getTangentAt(safeFishT, _fishTan);
 
         const lat = f.lateralOffset + Math.sin(elapsed * 1.4 + f.phase) * 0.14;
         const nx = -_fishTan.z;
@@ -2205,11 +2223,38 @@ export function VillageScene({
         }
       }
 
-      // 7c. Animate River Port Cranes, Cargo Ships / Wooden Canoes & Fishermen Activities
+      // 7c. Animate Port Cranes, Channel Buoys & Purposeful Harbor Missions (Cargo, Pilot, Fishing, Ferry)
+      const isNavalWar = battleHud.activeBattle === 'naval';
+      const { cargo, fishing, ferry, pilot, skiff } = world.ports.missions;
+      const cargoAtBerth = cargo.stage === 'docked_cargo_ops';
+
       for (const c of world.ports.cranes) {
         if (c.era !== era) continue;
-        c.pivot.rotation.y = -0.35 + Math.sin(elapsed * 0.48 * ambientRate + c.phase) * 0.72;
-        c.hoist.position.y = 1.82 + Math.cos(elapsed * 0.96 * ambientRate + c.phase) * 0.24;
+        if (cargoAtBerth) {
+          // Swing harbor cranes inward directly over cargo ship deck hold and transfer slings
+          const craneTargetYaw = c.phase < 1.2 ? 0.42 : -0.42;
+          c.pivot.rotation.y = THREE.MathUtils.damp(c.pivot.rotation.y, craneTargetYaw, 3.2, dt);
+          c.hoist.position.y = 1.62 + Math.sin(elapsed * 2.1 * ambientRate + c.phase) * 0.46;
+        } else {
+          c.pivot.rotation.y = THREE.MathUtils.damp(
+            c.pivot.rotation.y,
+            -0.35 + Math.sin(elapsed * 0.48 * ambientRate + c.phase) * 0.72,
+            3.0,
+            dt,
+          );
+          c.hoist.position.y = THREE.MathUtils.damp(
+            c.hoist.position.y,
+            1.88 + Math.cos(elapsed * 0.96 * ambientRate + c.phase) * 0.22,
+            3.0,
+            dt,
+          );
+        }
+      }
+
+      for (const b of world.ports.channelBuoys) {
+        b.root.position.y = 0.05 + Math.sin(elapsed * 2.4 + b.phase) * 0.032;
+        b.root.rotation.z = Math.sin(elapsed * 1.9 + b.phase) * 0.08;
+        b.root.rotation.x = Math.cos(elapsed * 1.6 + b.phase) * 0.06;
       }
 
       const animatePortActor = (actor: {
@@ -2226,7 +2271,7 @@ export function VillageScene({
           actor.leftArm.rotation.x = -0.45 + Math.cos(elapsed * 1.6 + actor.phase) * 0.08;
           if (actor.prop) actor.prop.rotation.x = Math.sin(elapsed * 2.1 + actor.phase) * 0.09;
         } else if (actor.kind === 'net') {
-          const castWave = Math.sin(elapsed * 2.0 + actor.phase);
+          const castWave = Math.sin(elapsed * 2.4 + actor.phase);
           actor.torso.rotation.x = 0.18 + castWave * 0.22;
           actor.leftArm.rotation.x = -0.72 + castWave * 0.45;
           actor.rightArm.rotation.x = -0.72 + castWave * 0.45;
@@ -2237,7 +2282,6 @@ export function VillageScene({
           actor.leftArm.rotation.x = -0.58 - bend * 0.25;
           actor.rightArm.rotation.x = -0.62 - Math.cos(elapsed * 2.3 + actor.phase) * 0.22;
         } else {
-          // 'paddle' rowing stroke in wooden canoe
           const row = Math.sin(elapsed * 4.2 + actor.phase);
           actor.torso.rotation.x = 0.12 + Math.cos(elapsed * 4.2 + actor.phase) * 0.12;
           actor.rightArm.rotation.x = -0.6 + row * 0.44;
@@ -2251,9 +2295,361 @@ export function VillageScene({
         animatePortActor(f);
       }
 
+      if (era === 'day') {
+        const steerShortestYaw = (cur: number, tgt: number, rate: number) => {
+          const diff = Math.atan2(Math.sin(tgt - cur), Math.cos(tgt - cur));
+          return cur + diff * Math.min(1, rate * dt);
+        };
+
+        // ---- Mission A: Heavy Cargo Freighter (Inbound -> Pilot Escort -> Crane Unload/Load -> Outbound) ----
+        if (isNavalWar && cargo.stage !== 'docked_cargo_ops') {
+          cargo.vessel.root.position.lerp(cargo.berthPos, Math.min(1, dt * 1.8));
+          cargo.vessel.root.rotation.y = steerShortestYaw(cargo.vessel.root.rotation.y, cargo.berthYaw, 2.2);
+          cargo.stage = 'sheltered';
+        } else if (!isNavalWar && cargo.stage === 'sheltered') {
+          cargo.vessel.t = 0.96;
+          cargo.stage = 'docked_cargo_ops';
+          cargo.stageTimer = 2.0;
+        }
+
+        if (cargo.stage === 'inbound_horizon') {
+          cargo.deckCargo.visible = true;
+          cargo.deckCargo.scale.setScalar(1);
+          cargo.vessel.t = THREE.MathUtils.clamp((Number.isFinite(cargo.vessel.t) ? cargo.vessel.t : 0) + 0.036 * dt * ambientRate, 0, 1);
+          if (cargo.vessel.t >= 0.46) {
+            cargo.vessel.t = 0.46;
+            cargo.stage = 'awaiting_pilot';
+            cargo.stageTimer = 0;
+          }
+          const safeInboundT = THREE.MathUtils.clamp(cargo.vessel.t, 0, 1);
+          cargo.inboundCurve.getPointAt(safeInboundT, _fishPos);
+          cargo.inboundCurve.getTangentAt(safeInboundT, _fishTan);
+          cargo.vessel.root.position.set(_fishPos.x, 0.055 + Math.sin(elapsed * 2.0) * 0.024, _fishPos.z);
+          cargo.vessel.root.rotation.y = steerShortestYaw(
+            cargo.vessel.root.rotation.y,
+            Math.atan2(_fishTan.x, _fishTan.z),
+            3.5,
+          );
+        } else if (cargo.stage === 'awaiting_pilot') {
+          cargo.stageTimer += dt;
+          cargo.vessel.t = THREE.MathUtils.clamp(
+            Math.min(0.52, (Number.isFinite(cargo.vessel.t) ? cargo.vessel.t : 0.46) + 0.008 * dt * ambientRate),
+            0,
+            1,
+          );
+          cargo.inboundCurve.getPointAt(cargo.vessel.t, _fishPos);
+          cargo.inboundCurve.getTangentAt(cargo.vessel.t, _fishTan);
+          cargo.vessel.root.position.set(_fishPos.x, 0.055 + Math.sin(elapsed * 1.8) * 0.022, _fishPos.z);
+          cargo.vessel.root.rotation.y = steerShortestYaw(
+            cargo.vessel.root.rotation.y,
+            Math.atan2(_fishTan.x, _fishTan.z),
+            2.5,
+          );
+          const pilotDist = Math.hypot(pilot.x - _fishPos.x, pilot.z - _fishPos.z);
+          if (pilotDist < 5.0 || cargo.stageTimer > 6.5) {
+            cargo.stage = 'guided_approach';
+          }
+        } else if (cargo.stage === 'guided_approach') {
+          cargo.vessel.t = THREE.MathUtils.clamp((Number.isFinite(cargo.vessel.t) ? cargo.vessel.t : 0.5) + 0.032 * dt * ambientRate, 0, 1);
+          if (cargo.vessel.t >= 1.0) {
+            cargo.vessel.t = 1.0;
+            cargo.stage = 'docked_cargo_ops';
+            cargo.stageTimer = 0;
+          }
+          const safeApproachT = THREE.MathUtils.clamp(cargo.vessel.t, 0, 1);
+          cargo.inboundCurve.getPointAt(safeApproachT, _fishPos);
+          cargo.inboundCurve.getTangentAt(safeApproachT, _fishTan);
+          const targetYaw = cargo.vessel.t > 0.9 ? cargo.berthYaw : Math.atan2(_fishTan.x, _fishTan.z);
+          cargo.vessel.root.position.set(_fishPos.x, 0.055 + Math.sin(elapsed * 1.9) * 0.018, _fishPos.z);
+          cargo.vessel.root.rotation.y = steerShortestYaw(cargo.vessel.root.rotation.y, targetYaw, 3.0);
+        } else if (cargo.stage === 'docked_cargo_ops') {
+          cargo.stageTimer += dt * ambientRate;
+          cargo.vessel.root.position.set(cargo.berthPos.x, 0.055 + Math.sin(elapsed * 1.7) * 0.014, cargo.berthPos.z);
+          cargo.vessel.root.rotation.y = steerShortestYaw(cargo.vessel.root.rotation.y, cargo.berthYaw, 3.2);
+          // Progressive deck unload (0..2.5s), empty transfer (2.5..3.5s), reload outbound shipment (3.5..6.0s)
+          if (cargo.stageTimer < 2.5) {
+            const k = 1 - cargo.stageTimer / 2.5;
+            cargo.deckCargo.visible = true;
+            cargo.deckCargo.scale.set(1, Math.max(0.08, k), 1);
+          } else if (cargo.stageTimer < 3.5) {
+            cargo.deckCargo.visible = false;
+          } else if (cargo.stageTimer < 6.0) {
+            const k = (cargo.stageTimer - 3.5) / 2.5;
+            cargo.deckCargo.visible = true;
+            cargo.deckCargo.scale.set(1, Math.max(0.08, k), 1);
+          } else {
+            cargo.deckCargo.visible = true;
+            cargo.deckCargo.scale.setScalar(1);
+            cargo.vessel.t = 0;
+            cargo.stage = 'departing';
+          }
+        } else if (cargo.stage === 'departing') {
+          cargo.deckCargo.visible = true;
+          cargo.deckCargo.scale.setScalar(1);
+          cargo.vessel.t = THREE.MathUtils.clamp((Number.isFinite(cargo.vessel.t) ? cargo.vessel.t : 0) + 0.036 * dt * ambientRate, 0, 1);
+          if (cargo.vessel.t >= 1.0) {
+            cargo.vessel.t = 0;
+            cargo.stage = 'inbound_horizon';
+          }
+          const safeOutT = THREE.MathUtils.clamp(cargo.vessel.t, 0, 1);
+          cargo.outboundCurve.getPointAt(safeOutT, _fishPos);
+          cargo.outboundCurve.getTangentAt(safeOutT, _fishTan);
+          cargo.vessel.root.position.set(_fishPos.x, 0.055 + Math.sin(elapsed * 2.1) * 0.024, _fishPos.z);
+          cargo.vessel.root.rotation.y = steerShortestYaw(
+            cargo.vessel.root.rotation.y,
+            Math.atan2(_fishTan.x, _fishTan.z),
+            3.2,
+          );
+        }
+        cargo.vessel.root.rotation.z = Math.sin(elapsed * 1.6 + 0.6) * 0.022;
+
+        // ---- Mission B: Harbor Pilot Cutter ("the one guiding port should guide port") ----
+        pilot.beaconMesh.rotation.y += dt * 3.8;
+        animatePortActor(pilot.pilotActor);
+        const needEscort =
+          !isNavalWar && (cargo.stage === 'awaiting_pilot' || (cargo.stage === 'guided_approach' && cargo.vessel.t < 0.88));
+        if (needEscort) {
+          pilot.beamMesh.visible = true;
+          const leadT = THREE.MathUtils.clamp((Number.isFinite(cargo.vessel.t) ? cargo.vessel.t : 0.45) + 0.085, 0, 0.95);
+          cargo.inboundCurve.getPointAt(leadT, _fishPos);
+          cargo.inboundCurve.getTangentAt(leadT, _fishTan);
+          // Position Pilot slightly starboard of incoming ship's forward bow line to lead safely into channel
+          const leadX = _fishPos.x - _fishTan.z * 0.45;
+          const leadZ = _fishPos.z + _fishTan.x * 0.45;
+          const dist = Math.hypot(leadX - pilot.x, leadZ - pilot.z);
+          pilot.stage = dist > 4.2 ? 'intercepting' : 'escorting_in';
+          const moveSpd = dist > 4.2 ? 3.8 : 2.6;
+          if (dist > 0.2) {
+            const targetYaw = Math.atan2(leadX - pilot.x, leadZ - pilot.z);
+            pilot.yaw = steerShortestYaw(pilot.yaw, targetYaw, 3.8);
+            const step = Math.min(dist, moveSpd * dt * ambientRate);
+            pilot.x += Math.sin(pilot.yaw) * step;
+            pilot.z += Math.cos(pilot.yaw) * step;
+          } else {
+            pilot.yaw = steerShortestYaw(pilot.yaw, Math.atan2(_fishTan.x, _fishTan.z), 3.2);
+          }
+        } else {
+          pilot.beamMesh.visible = false;
+          const basePatrol = Number.isFinite(pilot.patrolT) ? pilot.patrolT : 0;
+          pilot.patrolT = (((basePatrol + 0.065 * dt * ambientRate) % 1) + 1) % 1;
+          const safePatrolT = THREE.MathUtils.clamp(pilot.patrolT, 0, 1);
+          pilot.patrolCurve.getPointAt(safePatrolT, _fishPos);
+          pilot.patrolCurve.getTangentAt(safePatrolT, _fishTan);
+          const dPat = Math.hypot(_fishPos.x - pilot.x, _fishPos.z - pilot.z);
+          if (dPat > 1.2) {
+            pilot.stage = 'returning_station';
+            const tYaw = Math.atan2(_fishPos.x - pilot.x, _fishPos.z - pilot.z);
+            pilot.yaw = steerShortestYaw(pilot.yaw, tYaw, 3.0);
+            pilot.x += Math.sin(pilot.yaw) * 3.2 * dt * ambientRate;
+            pilot.z += Math.cos(pilot.yaw) * 3.2 * dt * ambientRate;
+          } else {
+            pilot.stage = 'patrol_channel';
+            pilot.x = THREE.MathUtils.damp(pilot.x, _fishPos.x, 4.5, dt);
+            pilot.z = THREE.MathUtils.damp(pilot.z, _fishPos.z, 4.5, dt);
+            pilot.yaw = steerShortestYaw(pilot.yaw, Math.atan2(_fishTan.x, _fishTan.z), 3.6);
+          }
+        }
+        pilot.vessel.root.position.set(pilot.x, 0.055 + Math.sin(elapsed * 2.5 + 0.3) * 0.02, pilot.z);
+        pilot.vessel.root.rotation.set(Math.cos(elapsed * 1.7) * 0.018, pilot.yaw, Math.sin(elapsed * 2.0) * 0.032);
+
+        // ---- Mission C: Offshore Fishing Trawler ("the one fishing should fish") ----
+        if (isNavalWar && fishing.stage !== 'unloading_dock' && fishing.stage !== 'returning') {
+          fishing.stage = 'returning';
+          fishing.stageTimer = 0;
+        }
+        const steerFishShipTo = (tx: number, tz: number, speed: number): boolean => {
+          const dx = tx - fishing.x;
+          const dz = tz - fishing.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.35) return true;
+          const tYaw = Math.atan2(dx, dz);
+          fishing.yaw = steerShortestYaw(fishing.yaw, tYaw, 3.2);
+          const step = Math.min(dist, speed * dt * ambientRate);
+          fishing.x += Math.sin(fishing.yaw) * step;
+          fishing.z += Math.cos(fishing.yaw) * step;
+          return false;
+        };
+
+        let boomTargetRot = 0.65; // hoisted upright when cruising
+        if (fishing.stage === 'sailing_out') {
+          fishing.stageTimer += dt * ambientRate;
+          const wp =
+            fishing.stageTimer < 2.2
+              ? fishing.channelWaypoints[0]
+              : fishing.stageTimer < 5.0
+                ? fishing.channelWaypoints[1]
+                : fishing.groundsPoints[fishing.groundIdx];
+          const reached = steerFishShipTo(wp.x, wp.z, 2.8);
+          if (reached && wp === fishing.groundsPoints[fishing.groundIdx]) {
+            fishing.stage = 'fishing';
+            fishing.stageTimer = 0;
+          }
+        } else if (fishing.stage === 'fishing') {
+          fishing.stageTimer += dt * ambientRate;
+          boomTargetRot = -0.22; // Lower outrigger boom & cast net into the water!
+          // Slow circular trolling drift on the fishing grounds
+          fishing.yaw += dt * 0.24 * ambientRate;
+          fishing.x += Math.sin(fishing.yaw) * 0.45 * dt * ambientRate;
+          fishing.z += Math.cos(fishing.yaw) * 0.45 * dt * ambientRate;
+          fishing.catchRatio = Math.min(1, 0.15 + (fishing.stageTimer / 6.5) * 0.85);
+          // Animate active net hauling & ripple ring directly under lowered net tip
+          animatePortActor(fishing.fishermen[0]);
+          animatePortActor(fishing.fishermen[1]);
+          const starX = Math.cos(fishing.yaw);
+          const starZ = -Math.sin(fishing.yaw);
+          fishing.rippleRing.visible = true;
+          fishing.rippleRing.position.set(fishing.x + starX * 1.45, 0.075, fishing.z + starZ * 1.45);
+          const pulse = 0.75 + ((elapsed * 1.2) % 1) * 1.25;
+          fishing.rippleRing.scale.setScalar(pulse);
+          (fishing.rippleRing.material as THREE.MeshBasicMaterial).opacity = 0.58 * (1 - ((elapsed * 1.2) % 1));
+          if (fishing.stageTimer >= 6.5) {
+            fishing.stage = 'returning';
+            fishing.stageTimer = 0;
+            fishing.rippleRing.visible = false;
+          }
+        } else if (fishing.stage === 'returning') {
+          fishing.rippleRing.visible = false;
+          fishing.stageTimer += dt * ambientRate;
+          const wp =
+            fishing.stageTimer < 3.0
+              ? fishing.channelWaypoints[1]
+              : fishing.stageTimer < 5.6
+                ? fishing.channelWaypoints[0]
+                : fishing.berthPos;
+          const reached = steerFishShipTo(wp.x, wp.z, 2.9);
+          if (reached && wp === fishing.berthPos) {
+            fishing.stage = 'unloading_dock';
+            fishing.stageTimer = 0;
+          }
+        } else if (fishing.stage === 'unloading_dock') {
+          fishing.rippleRing.visible = false;
+          fishing.stageTimer += dt * ambientRate;
+          fishing.x = THREE.MathUtils.damp(fishing.x, fishing.berthPos.x, 3.5, dt);
+          fishing.z = THREE.MathUtils.damp(fishing.z, fishing.berthPos.z, 3.5, dt);
+          fishing.yaw = steerShortestYaw(fishing.yaw, fishing.berthYaw, 3.2);
+          fishing.catchRatio = Math.max(0.15, 1.0 - (fishing.stageTimer / 4.2) * 0.85);
+          animatePortActor(fishing.fishermen[1]);
+          if (fishing.stageTimer >= 4.4 && !isNavalWar) {
+            fishing.groundIdx = (fishing.groundIdx + 1) % fishing.groundsPoints.length;
+            fishing.stage = 'sailing_out';
+            fishing.stageTimer = 0;
+          }
+        }
+        fishing.trawlBoom.rotation.z = THREE.MathUtils.damp(fishing.trawlBoom.rotation.z, boomTargetRot, 3.8, dt);
+        fishing.catchPile.scale.set(1, fishing.catchRatio, 1);
+        fishing.vessel.root.position.set(fishing.x, 0.055 + Math.sin(elapsed * 2.2 + 1.4) * 0.02, fishing.z);
+        fishing.vessel.root.rotation.set(Math.cos(elapsed * 1.5) * 0.016, fishing.yaw, Math.sin(elapsed * 1.9 + 1.4) * 0.032);
+
+        // ---- Mission D: Coastal Passenger Ferry ("the one carrying people should do so with purpose") ----
+        if (ferry.stage === 'docked_mainland') {
+          ferry.stageTimer += dt * ambientRate;
+          ferry.vessel.root.position.set(ferry.mainlandDockPos.x, 0.055 + Math.sin(elapsed * 1.8) * 0.014, ferry.mainlandDockPos.z);
+          ferry.vessel.root.rotation.y = steerShortestYaw(ferry.vessel.root.rotation.y, ferry.mainlandDockYaw, 3.5);
+          const boarded = ferry.stageTimer > 1.4;
+          ferry.onboardPassengers.visible = boarded;
+          ferry.mainlandPassengers.visible = !boarded;
+          if (ferry.stageTimer >= 3.8) {
+            ferry.vessel.t = 0;
+            ferry.stage = 'crossing_to_island';
+          }
+        } else if (ferry.stage === 'crossing_to_island') {
+          ferry.onboardPassengers.visible = true;
+          ferry.mainlandPassengers.visible = false;
+          ferry.vessel.t = THREE.MathUtils.clamp((Number.isFinite(ferry.vessel.t) ? ferry.vessel.t : 0) + 0.145 * dt * ambientRate, 0, 1);
+          if (ferry.vessel.t >= 1) {
+            ferry.vessel.t = 1;
+            ferry.stage = 'docked_island';
+            ferry.stageTimer = 0;
+          }
+          const safeFerryOut = THREE.MathUtils.clamp(ferry.vessel.t, 0, 1);
+          ferry.mainlandToIslandCurve.getPointAt(safeFerryOut, _fishPos);
+          ferry.mainlandToIslandCurve.getTangentAt(safeFerryOut, _fishTan);
+          ferry.vessel.root.position.set(_fishPos.x, 0.055 + Math.sin(elapsed * 2.3) * 0.018, _fishPos.z);
+          ferry.vessel.root.rotation.y = steerShortestYaw(
+            ferry.vessel.root.rotation.y,
+            Math.atan2(_fishTan.x, _fishTan.z),
+            4.2,
+          );
+        } else if (ferry.stage === 'docked_island') {
+          ferry.stageTimer += dt * ambientRate;
+          ferry.vessel.root.position.set(ferry.islandDockPos.x, 0.055 + Math.sin(elapsed * 1.8) * 0.014, ferry.islandDockPos.z);
+          ferry.vessel.root.rotation.y = steerShortestYaw(ferry.vessel.root.rotation.y, ferry.islandDockYaw, 3.5);
+          const disembarked = ferry.stageTimer > 0.8 && ferry.stageTimer < 2.6;
+          ferry.onboardPassengers.visible = !disembarked;
+          ferry.islandPassengers.visible = disembarked;
+          if (ferry.stageTimer >= 3.8) {
+            ferry.onboardPassengers.visible = true;
+            ferry.islandPassengers.visible = false;
+            ferry.vessel.t = 0;
+            ferry.stage = 'crossing_to_mainland';
+          }
+        } else if (ferry.stage === 'crossing_to_mainland') {
+          ferry.onboardPassengers.visible = true;
+          ferry.islandPassengers.visible = false;
+          ferry.vessel.t = THREE.MathUtils.clamp((Number.isFinite(ferry.vessel.t) ? ferry.vessel.t : 0) + 0.145 * dt * ambientRate, 0, 1);
+          if (ferry.vessel.t >= 1) {
+            ferry.vessel.t = 1;
+            ferry.stage = 'docked_mainland';
+            ferry.stageTimer = 0;
+          }
+          const safeFerryIn = THREE.MathUtils.clamp(ferry.vessel.t, 0, 1);
+          ferry.islandToMainlandCurve.getPointAt(safeFerryIn, _fishPos);
+          ferry.islandToMainlandCurve.getTangentAt(safeFerryIn, _fishTan);
+          ferry.vessel.root.position.set(_fishPos.x, 0.055 + Math.sin(elapsed * 2.3) * 0.018, _fishPos.z);
+          ferry.vessel.root.rotation.y = steerShortestYaw(
+            ferry.vessel.root.rotation.y,
+            Math.atan2(_fishTan.x, _fishTan.z),
+            4.2,
+          );
+        }
+        ferry.vessel.root.rotation.z = Math.sin(elapsed * 1.7 + 2.2) * 0.025;
+
+        // ---- Mission E: Harbor Trap Skiff (rows purposefully from pier to Crab-Trap Buoy & hauls traps) ----
+        if (skiff.stage === 'rowing_out') {
+          skiff.vessel.t += 0.12 * dt * ambientRate;
+          if (skiff.vessel.t >= 1) {
+            skiff.vessel.t = 1;
+            skiff.stage = 'hauling_trap';
+            skiff.stageTimer = 0;
+          }
+          skiff.vessel.root.position.lerpVectors(skiff.dockPos, skiff.trapBuoyPos, skiff.vessel.t);
+          skiff.vessel.root.position.y = 0.052 + Math.sin(elapsed * 2.8) * 0.016;
+          skiff.vessel.root.rotation.y = Math.atan2(
+            skiff.trapBuoyPos.x - skiff.dockPos.x,
+            skiff.trapBuoyPos.z - skiff.dockPos.z,
+          );
+          if (skiff.vessel.paddler) animatePortActor(skiff.vessel.paddler);
+        } else if (skiff.stage === 'hauling_trap') {
+          skiff.stageTimer += dt * ambientRate;
+          skiff.vessel.root.position.y = 0.052 + Math.sin(elapsed * 3.2) * 0.02;
+          if (skiff.vessel.paddler) {
+            skiff.vessel.paddler.torso.rotation.x = 0.25 + Math.sin(elapsed * 3.0) * 0.18;
+            skiff.vessel.paddler.rightArm.rotation.x = -0.85 + Math.sin(elapsed * 3.0) * 0.35;
+          }
+          if (skiff.stageTimer >= 3.2) {
+            skiff.stage = 'returning_shore';
+          }
+        } else {
+          skiff.vessel.t -= 0.12 * dt * ambientRate;
+          if (skiff.vessel.t <= 0) {
+            skiff.vessel.t = 0;
+            skiff.stage = 'rowing_out';
+          }
+          skiff.vessel.root.position.lerpVectors(skiff.dockPos, skiff.trapBuoyPos, skiff.vessel.t);
+          skiff.vessel.root.position.y = 0.052 + Math.sin(elapsed * 2.8) * 0.016;
+          skiff.vessel.root.rotation.y = Math.atan2(
+            skiff.dockPos.x - skiff.trapBuoyPos.x,
+            skiff.dockPos.z - skiff.trapBuoyPos.z,
+          );
+          if (skiff.vessel.paddler) animatePortActor(skiff.vessel.paddler);
+        }
+      }
+
+      // Standard patrol routes for Royal Navy & outer horizon trade ships
       for (const v of world.ports.vessels) {
         if (v.era !== era || v.overrideControl) continue;
         if (!v.isBobbingOnly) {
+          if (!Number.isFinite(v.t)) v.t = v.tMin;
           v.t += v.direction * v.speed * dt * ambientRate;
           if (v.t >= v.tMax) {
             v.t = v.tMax;
@@ -2263,12 +2659,13 @@ export function VillageScene({
             v.direction = 1;
           }
           const vesselCurve = v.customCurve ?? world.streamCurve;
-          vesselCurve.getPointAt(v.t, _fishPos);
-          vesselCurve.getTangentAt(v.t, _fishTan);
+          const safeVesselT = THREE.MathUtils.clamp(v.t, 0, 1);
+          vesselCurve.getPointAt(safeVesselT, _fishPos);
+          vesselCurve.getTangentAt(safeVesselT, _fishTan);
           const nx = -_fishTan.z;
           const nz = _fishTan.x;
           const bob = Math.sin(elapsed * 2.2 + v.phase) * 0.018;
-          v.root.position.set(_fishPos.x + nx * v.lateralOffset, 0.05 + bob, _fishPos.z + nz * v.lateralOffset);
+          v.root.position.set(_fishPos.x + nx * v.lateralOffset, 0.055 + bob, _fishPos.z + nz * v.lateralOffset);
           v.root.rotation.y = Math.atan2(_fishTan.x * v.direction, _fishTan.z * v.direction);
           v.root.rotation.z = Math.sin(elapsed * 1.8 + v.phase) * 0.03;
           v.root.rotation.x = Math.cos(elapsed * 1.4 + v.phase) * 0.015;
@@ -2281,179 +2678,190 @@ export function VillageScene({
         if (v.paddler) animatePortActor(v.paddler);
       }
 
-      // 8. Render scene
+      // 8. Render scene (update shadows every 4th frame at rest, 2nd frame during active action)
+      shadowFrameCounter++;
+      const highActionShadows = Boolean(battleHud.activeBattle) || explorerState === 'riding';
+      const shadowMask = highActionShadows ? 1 : 3;
+      if (useShadows && (shadowFrameCounter & shadowMask) === 0) {
+        renderer.shadowMap.needsUpdate = true;
+      }
       renderer.render(scene, camera);
 
-      // 9. Project hut labels onto DOM buttons with 2D collision decluttering
-      const viewW = renderer.domElement.clientWidth || width;
-      const viewH = renderer.domElement.clientHeight || height;
-      const isLandscapePhone = viewW < 768 && viewH <= 500;
-      const topSafeY = usePovCamera
-        ? viewW < 640
-          ? 104
-          : 112
-        : isLandscapePhone
-          ? 56
-          : viewW < 640
-            ? 62
-            : 68;
-      const drawerOpen = Boolean(activeIdRef.current);
-      const drawerBottomSheet = drawerOpen && viewW < 640 && !isLandscapePhone;
-      const drawerRightPanel = drawerOpen && !drawerBottomSheet;
-      const bottomSafeY = usePovCamera
-        ? viewH - 96
-        : drawerBottomSheet
-          ? viewH * 0.36
-          : viewH - (isHudCollapsedRef.current ? 46 : viewW < 640 ? 128 : activeIdRef.current ? 110 : 94);
-      const rightDrawerWidth = isLandscapePhone
-        ? 332
-        : viewW >= 1024
-          ? 448
-          : viewW >= 768
-            ? 404
-            : 348;
+      // 9. Project hut labels onto DOM buttons with 2D collision decluttering (dirty-checked)
+      const viewW = liveViewW;
+      const viewH = liveViewH;
+      const labelProjKey = `${viewW}x${viewH}|${usePovCamera ? 1 : 0}|${isHudCollapsedRef.current ? 1 : 0}|${activeIdRef.current ?? ''}|${walkingIdRef.current ?? ''}|${hoveredStopId ?? ''}|${hoveredLabelIdRef.current ?? ''}|${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}|${camera.quaternion.x.toFixed(3)},${camera.quaternion.y.toFixed(3)},${camera.quaternion.z.toFixed(3)}|${camera.fov.toFixed(1)}`;
+      if (labelProjKey !== lastLabelProjKey) {
+        lastLabelProjKey = labelProjKey;
+        const isLandscapePhone = viewW < 768 && viewH <= 500;
+        const topSafeY = usePovCamera
+          ? viewW < 640
+            ? 104
+            : 112
+          : isLandscapePhone
+            ? 56
+            : viewW < 640
+              ? 62
+              : 68;
+        const drawerOpen = Boolean(activeIdRef.current);
+        const drawerBottomSheet = drawerOpen && viewW < 640 && !isLandscapePhone;
+        const drawerRightPanel = drawerOpen && !drawerBottomSheet;
+        const bottomSafeY = usePovCamera
+          ? viewH - 96
+          : drawerBottomSheet
+            ? viewH * 0.41
+            : viewH - (isHudCollapsedRef.current ? 46 : viewW < 640 ? 128 : activeIdRef.current ? 110 : 94);
+        const rightDrawerWidth = isLandscapePhone
+          ? 332
+          : viewW >= 1024
+            ? 448
+            : viewW >= 768
+              ? 404
+              : 348;
 
-      for (let i = 0; i < _pinEntries.length; i++) {
-        const entry = _pinEntries[i];
-        const stop = entry.stop;
-        const p = getStopPlacement(stop, era);
-        const isFocus =
-          activeIdRef.current === stop.id ||
-          walkingIdRef.current === stop.id ||
-          hoveredStopId === stop.id ||
-          hoveredLabelIdRef.current === stop.id;
-
-        if (usePovCamera && !isFocus) {
-          const distToCam = Math.hypot(
-            p.position[0] - camera.position.x,
-            p.position[1] - camera.position.z,
-          );
-          if (distToCam > 19) {
-            entry.visible = false;
-            continue;
-          }
-        }
-
-        _proj.set(p.position[0], stop.labelHeight, p.position[1]);
-        _proj.project(camera);
-
-        if (_proj.z > 1 || _proj.z < -1) {
-          entry.visible = false;
-          continue;
-        }
-
-        const rawSx = (_proj.x * 0.5 + 0.5) * viewW;
-        const rawSy = (-_proj.y * 0.5 + 0.5) * viewH;
-
-        const outOfView = usePovCamera
-          ? rawSx < 44 || rawSx > viewW - 44 || rawSy < topSafeY || rawSy > bottomSafeY
-          : rawSx < 14 || rawSx > viewW - 14 || rawSy < topSafeY || rawSy > bottomSafeY;
-
-        const hiddenBehindDrawer =
-          drawerBottomSheet
-            ? rawSy > viewH * 0.36
-            : drawerRightPanel
-              ? rawSx > viewW - rightDrawerWidth - 24 && rawSy > 54
-              : false;
-
-        if (outOfView || hiddenBehindDrawer) {
-          entry.visible = false;
-          continue;
-        }
-
-        entry.visible = true;
-        entry.dimmed = false;
-        const edgePad = viewW < 640 ? 60 : 50;
-        entry.sx = THREE.MathUtils.clamp(rawSx, edgePad, Math.max(edgePad + 1, viewW - edgePad));
-        entry.sy = THREE.MathUtils.clamp(rawSy, topSafeY, Math.max(topSafeY + 10, bottomSafeY));
-        entry.z = _proj.z;
-        entry.priority = isFocus ? 2 : 1;
-      }
-
-      // Sort copy-free via index ranking: higher priority pins claim anchor spots first
-      _placedPins.length = 0;
-      const minX = viewW < 640 ? 90 : 126;
-      const minY = viewW < 640 ? 28 : 38;
-      const candidateOffsets = [0, minY, -minY, minY * 2, -minY * 2, minY * 3, -minY * 3];
-
-      const overlapsPlaced = (cx: number, cy: number) => {
-        for (let k = 0; k < _placedPins.length; k++) {
-          const prev = _placedPins[k];
-          if (Math.abs(cx - prev.sx) < minX && Math.abs(cy - prev.sy) < minY) {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      for (let pass = 2; pass >= 1; pass--) {
         for (let i = 0; i < _pinEntries.length; i++) {
           const entry = _pinEntries[i];
-          if (!entry.visible || entry.priority !== pass) continue;
+          const stop = entry.stop;
+          const p = getStopPlacement(stop, era);
+          const isFocus =
+            activeIdRef.current === stop.id ||
+            walkingIdRef.current === stop.id ||
+            hoveredStopId === stop.id ||
+            hoveredLabelIdRef.current === stop.id;
 
-          const baseY = entry.sy;
-          let chosenY = baseY;
-          let foundClearSlot = false;
-
-          for (let o = 0; o < candidateOffsets.length; o++) {
-            const tryY = baseY + candidateOffsets[o];
-            if (tryY < topSafeY || tryY > bottomSafeY) continue;
-            if (!overlapsPlaced(entry.sx, tryY)) {
-              chosenY = tryY;
-              foundClearSlot = true;
-              break;
+          if (usePovCamera && !isFocus) {
+            const distToCam = Math.hypot(
+              p.position[0] - camera.position.x,
+              p.position[1] - camera.position.z,
+            );
+            if (distToCam > 19) {
+              entry.visible = false;
+              continue;
             }
           }
 
-          entry.sy = chosenY;
-          entry.dimmed = !foundClearSlot;
-          _placedPins.push({ sx: entry.sx, sy: entry.sy });
-        }
-      }
+          _proj.set(p.position[0], stop.labelHeight, p.position[1]);
+          _proj.project(camera);
 
-      for (let i = 0; i < _pinEntries.length; i++) {
-        const entry = _pinEntries[i];
-        const el = labelElsRef.current[entry.stop.id];
-        if (!el) continue;
-
-        let cached = _labelStyleCache.get(entry.stop.id);
-        if (!cached) {
-          cached = { t: '', o: '', pe: '', z: '' };
-          _labelStyleCache.set(entry.stop.id, cached);
-        }
-
-        if (!entry.visible) {
-          if (cached.o !== '0') {
-            el.style.opacity = '0';
-            cached.o = '0';
+          if (_proj.z > 1 || _proj.z < -1) {
+            entry.visible = false;
+            continue;
           }
-          if (cached.pe !== 'none') {
-            el.style.pointerEvents = 'none';
-            cached.pe = 'none';
+
+          const rawSx = (_proj.x * 0.5 + 0.5) * viewW;
+          const rawSy = (-_proj.y * 0.5 + 0.5) * viewH;
+
+          const outOfView = usePovCamera
+            ? rawSx < 44 || rawSx > viewW - 44 || rawSy < topSafeY || rawSy > bottomSafeY
+            : rawSx < 14 || rawSx > viewW - 14 || rawSy < topSafeY || rawSy > bottomSafeY;
+
+          const hiddenBehindDrawer =
+            drawerBottomSheet
+              ? rawSy > viewH * 0.41
+              : drawerRightPanel
+                ? rawSx > viewW - rightDrawerWidth - 24 && rawSy > 54
+                : false;
+
+          if (outOfView || hiddenBehindDrawer) {
+            entry.visible = false;
+            continue;
           }
-          continue;
+
+          entry.visible = true;
+          entry.dimmed = false;
+          const edgePad = viewW < 640 ? 60 : 50;
+          entry.sx = THREE.MathUtils.clamp(rawSx, edgePad, Math.max(edgePad + 1, viewW - edgePad));
+          entry.sy = THREE.MathUtils.clamp(rawSy, topSafeY, Math.max(topSafeY + 10, bottomSafeY));
+          entry.z = _proj.z;
+          entry.priority = isFocus ? 2 : 1;
         }
 
-        const isLabelHovered = hoveredLabelIdRef.current === entry.stop.id;
-        const nextTransform = `translate3d(${entry.sx.toFixed(1)}px, ${entry.sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-        const nextOpacity = entry.dimmed && !isLabelHovered ? '0.68' : '1';
-        const nextZ = isLabelHovered ? '20' : entry.priority === 2 ? '15' : '10';
+        _placedPins.length = 0;
+        const minX = viewW < 640 ? 90 : 126;
+        const minY = viewW < 640 ? 28 : 38;
+        const candidateOffsets = [0, minY, -minY, minY * 2, -minY * 2, minY * 3, -minY * 3];
 
-        if (cached.t !== nextTransform) {
-          el.style.transform = nextTransform;
-          cached.t = nextTransform;
+        const overlapsPlaced = (cx: number, cy: number) => {
+          for (let k = 0; k < _placedPins.length; k++) {
+            const prev = _placedPins[k];
+            if (Math.abs(cx - prev.sx) < minX && Math.abs(cy - prev.sy) < minY) {
+              return true;
+            }
+          }
+          return false;
+        };
+
+        for (let pass = 2; pass >= 1; pass--) {
+          for (let i = 0; i < _pinEntries.length; i++) {
+            const entry = _pinEntries[i];
+            if (!entry.visible || entry.priority !== pass) continue;
+
+            const baseY = entry.sy;
+            let chosenY = baseY;
+            let foundClearSlot = false;
+
+            for (let o = 0; o < candidateOffsets.length; o++) {
+              const tryY = baseY + candidateOffsets[o];
+              if (tryY < topSafeY || tryY > bottomSafeY) continue;
+              if (!overlapsPlaced(entry.sx, tryY)) {
+                chosenY = tryY;
+                foundClearSlot = true;
+                break;
+              }
+            }
+
+            entry.sy = chosenY;
+            entry.dimmed = !foundClearSlot;
+            _placedPins.push({ sx: entry.sx, sy: entry.sy });
+          }
         }
-        if (cached.o !== nextOpacity) {
-          el.style.opacity = nextOpacity;
-          cached.o = nextOpacity;
-        }
-        if (cached.pe !== 'auto') {
-          el.style.pointerEvents = 'auto';
-          cached.pe = 'auto';
-        }
-        if (cached.z !== nextZ) {
-          el.style.zIndex = nextZ;
-          cached.z = nextZ;
+
+        for (let i = 0; i < _pinEntries.length; i++) {
+          const entry = _pinEntries[i];
+          const el = labelElsRef.current[entry.stop.id];
+          if (!el) continue;
+
+          let cached = _labelStyleCache.get(entry.stop.id);
+          if (!cached) {
+            cached = { t: '', o: '', pe: '', z: '' };
+            _labelStyleCache.set(entry.stop.id, cached);
+          }
+
+          if (!entry.visible) {
+            if (cached.o !== '0') {
+              el.style.opacity = '0';
+              cached.o = '0';
+            }
+            if (cached.pe !== 'none') {
+              el.style.pointerEvents = 'none';
+              cached.pe = 'none';
+            }
+            continue;
+          }
+
+          const isLabelHovered = hoveredLabelIdRef.current === entry.stop.id;
+          const snapX = Math.round(entry.sx * 2) * 0.5;
+          const snapY = Math.round(entry.sy * 2) * 0.5;
+          const nextTransform = `translate3d(${snapX}px, ${snapY}px, 0) translate(-50%, -100%)`;
+          const nextOpacity = entry.dimmed && !isLabelHovered ? '0.68' : '1';
+          const nextZ = isLabelHovered ? '20' : entry.priority === 2 ? '15' : '10';
+
+          if (cached.t !== nextTransform) {
+            el.style.transform = nextTransform;
+            cached.t = nextTransform;
+          }
+          if (cached.o !== nextOpacity) {
+            el.style.opacity = nextOpacity;
+            cached.o = nextOpacity;
+          }
+          if (cached.pe !== 'auto') {
+            el.style.pointerEvents = 'auto';
+            cached.pe = 'auto';
+          }
+          if (cached.z !== nextZ) {
+            el.style.zIndex = nextZ;
+            cached.z = nextZ;
+          }
         }
       }
 

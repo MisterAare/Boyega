@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HutArchitecture } from '../data/villageData';
 import { VillageMaterials } from './materials';
+import { mergeStaticGroupByMaterial } from './meshBatching';
 
 function trackGeo<T extends THREE.BufferGeometry>(geo: T, d: THREE.BufferGeometry[]): T {
   d.push(geo);
@@ -628,6 +629,9 @@ export function buildCowMesh(
   addPart(headPivot, hornGeo, mats.sailCanvas, [-0.095, 0.16, 0.09], [0.2, 0, 0.62]);
   addPart(headPivot, hornGeo, mats.sailCanvas, [0.095, 0.16, 0.09], [0.2, 0, -0.62]);
   body.add(headPivot);
+  for (const leg of legs) mergeStaticGroupByMaterial(leg, d);
+  mergeStaticGroupByMaterial(headPivot, d);
+  mergeStaticGroupByMaterial(body, d, { skipObjects: new Set([...legs, headPivot]) });
 
   return { root, body, headPivot, legs };
 }
@@ -651,6 +655,7 @@ export function buildDuckMesh(
   tailPivot.position.set(0, 0.12, -0.18);
   addPart(tailPivot, trackGeo(new THREE.ConeGeometry(0.055, 0.14, 6), d), mats.duckBody, [0, 0.04, -0.04], [-0.92, 0, 0], [1.1, 1.0, 0.55]);
   root.add(tailPivot);
+  mergeStaticGroupByMaterial(root, d, { skipObjects: new Set([tailPivot]) });
   return { root, tailPivot };
 }
 
@@ -686,6 +691,10 @@ export function buildBirdMesh(
   addPart(rightWing, innerWingGeo, wingMat, [0.1 * s, 0.01 * s, 0], [0, -0.12, -Math.PI / 2 + 0.08], [0.22, 1.0, 1.0]);
   addPart(rightWing, outerWingGeo, tipMat, [0.28 * s, 0.025 * s, -0.04 * s], [0, -0.28, -Math.PI / 2 - 0.05], [0.18, 1.0, 1.0]);
   root.add(rightWing);
+
+  mergeStaticGroupByMaterial(leftWing, d);
+  mergeStaticGroupByMaterial(rightWing, d);
+  mergeStaticGroupByMaterial(root, d, { skipObjects: new Set([leftWing, rightWing]) });
 
   return { root, leftWing, rightWing };
 }

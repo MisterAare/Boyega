@@ -57,11 +57,87 @@ export interface PortCraneAnim {
   phase: number;
 }
 
+export interface MaritimeCargoMission {
+  vessel: RiverVesselAnim;
+  deckCargo: THREE.Group;
+  inboundCurve: THREE.CatmullRomCurve3;
+  outboundCurve: THREE.CatmullRomCurve3;
+  berthPos: THREE.Vector3;
+  berthYaw: number;
+  pilotMeetPos: THREE.Vector3;
+  stage: 'inbound_horizon' | 'awaiting_pilot' | 'guided_approach' | 'docked_cargo_ops' | 'departing' | 'sheltered';
+  stageTimer: number;
+}
+
+export interface MaritimeFishingMission {
+  vessel: RiverVesselAnim;
+  trawlBoom: THREE.Group;
+  catchPile: THREE.Group;
+  rippleRing: THREE.Mesh;
+  fishermen: PortFishermanAnim[];
+  groundsPoints: THREE.Vector3[];
+  channelWaypoints: THREE.Vector3[];
+  berthPos: THREE.Vector3;
+  berthYaw: number;
+  stage: 'sailing_out' | 'fishing' | 'returning' | 'unloading_dock' | 'sheltered';
+  stageTimer: number;
+  groundIdx: number;
+  catchRatio: number;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+export interface MaritimeFerryMission {
+  vessel: RiverVesselAnim;
+  onboardPassengers: THREE.Group;
+  mainlandPassengers: THREE.Group;
+  islandPassengers: THREE.Group;
+  mainlandToIslandCurve: THREE.CatmullRomCurve3;
+  islandToMainlandCurve: THREE.CatmullRomCurve3;
+  mainlandDockPos: THREE.Vector3;
+  mainlandDockYaw: number;
+  islandDockPos: THREE.Vector3;
+  islandDockYaw: number;
+  stage: 'docked_mainland' | 'crossing_to_island' | 'docked_island' | 'crossing_to_mainland';
+  stageTimer: number;
+}
+
+export interface MaritimePilotMission {
+  vessel: RiverVesselAnim;
+  beamMesh: THREE.Mesh;
+  beaconMesh: THREE.Mesh;
+  pilotActor: PortFishermanAnim;
+  stationPos: THREE.Vector3;
+  patrolCurve: THREE.CatmullRomCurve3;
+  stage: 'patrol_channel' | 'intercepting' | 'escorting_in' | 'returning_station';
+  patrolT: number;
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+export interface MaritimeSkiffMission {
+  vessel: RiverVesselAnim;
+  trapBuoyPos: THREE.Vector3;
+  dockPos: THREE.Vector3;
+  stage: 'rowing_out' | 'hauling_trap' | 'returning_shore';
+  stageTimer: number;
+}
+
 export interface BuiltRiverPorts {
   fishermen: PortFishermanAnim[];
   vessels: RiverVesselAnim[];
   cranes: PortCraneAnim[];
   piratePortGroup: THREE.Group;
+  channelBuoys: { root: THREE.Group; phase: number }[];
+  missions: {
+    cargo: MaritimeCargoMission;
+    fishing: MaritimeFishingMission;
+    ferry: MaritimeFerryMission;
+    pilot: MaritimePilotMission;
+    skiff: MaritimeSkiffMission;
+  };
   royalNavyVessels: {
     flagship: RiverVesselAnim;
     escort: RiverVesselAnim;
@@ -127,6 +203,11 @@ function buildArticulatedFisherman(
   addPart(rightArm, armGeo, style.jacket, [0, -0.13, 0]);
   torso.add(rightArm);
 
+  mergeStaticGroupByMaterial(leftArm, d);
+  mergeStaticGroupByMaterial(rightArm, d);
+  mergeStaticGroupByMaterial(torso, d, { skipObjects: new Set([leftArm, rightArm]) });
+  mergeStaticGroupByMaterial(root, d, { skipObjects: new Set([torso]) });
+
   return { root, torso, leftArm, rightArm };
 }
 
@@ -145,6 +226,7 @@ function buildWoodenCanoe(
   addPart(root, trackGeo(new THREE.CylinderGeometry(0.14, 0.11, 0.18, 8), d), mats.thatchRoof, [0, 0.24, 0.38]);
 
   let paddler: PortFishermanAnim | undefined;
+  let paddlerRoot: THREE.Group | null = null;
   if (withPaddler) {
     const f = buildArticulatedFisherman(
       mats,
@@ -154,11 +236,13 @@ function buildWoodenCanoe(
     );
     f.root.position.set(0, 0.08, -0.15);
     root.add(f.root);
+    paddlerRoot = f.root;
 
     const oarGroup = new THREE.Group();
     oarGroup.position.set(0.22, 0.28, 0.14);
     addPart(oarGroup, trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 6), d), mats.timberDark, [0, -0.08, 0.05], [0.42, 0, -0.2]);
     addPart(oarGroup, trackGeo(new THREE.BoxGeometry(0.11, 0.26, 0.02), d), mats.timberWarm, [0.08, -0.52, -0.16], [0.42, 0, -0.2]);
+    mergeStaticGroupByMaterial(oarGroup, d);
     f.torso.add(oarGroup);
 
     paddler = {
@@ -172,6 +256,7 @@ function buildWoodenCanoe(
     };
   }
 
+  mergeStaticGroupByMaterial(root, d, paddlerRoot ? { skipObjects: new Set([paddlerRoot]) } : undefined);
   return { root, paddler };
 }
 
@@ -180,7 +265,8 @@ function buildTradingShip(
   d: THREE.BufferGeometry[],
   variant: 'galleon' | 'merchant_cog',
   shipScale = 1.0,
-): THREE.Group {
+  withDynamicCargo = false,
+): { root: THREE.Group; deckCargo?: THREE.Group } {
   const ship = new THREE.Group();
   const baseScale = variant === 'galleon' ? 1.62 : 1.38;
   ship.scale.setScalar(baseScale * shipScale);
@@ -271,15 +357,260 @@ function buildTradingShip(
     addMastWithSails(0.95, 1.66, 0.84, 0.72, mats.brass, false);
   }
 
-  // 3. Deck Ship's Boat, Cargo Hatch & Stacked Ocean Trade Crates/Barrels
+  // 3. Deck Ship's Boat & Cargo Load Stack (optionally articulated separately for loading/unloading)
   addPart(ship, trackGeo(new THREE.BoxGeometry(0.38, 0.14, 0.62), d), mats.timberWarm, [0, 0.56, 0.56]);
-  addPart(ship, trackGeo(new THREE.BoxGeometry(0.34, 0.24, 0.34), d), mats.timberWarm, [-0.22, 0.62, -0.32], [0, 0.2, 0]);
-  addPart(ship, trackGeo(new THREE.CylinderGeometry(0.13, 0.12, 0.28, 8), d), mats.timberDark, [0.24, 0.62, -0.3], [0, 0, 0]);
-  addPart(ship, trackGeo(new THREE.SphereGeometry(0.15, 8, 6), d), mats.thatchRoof, [0.22, 0.58, 0.18], [0, 0, 0], [1.1, 0.78, 1.0]);
-  addPart(ship, trackGeo(new THREE.BoxGeometry(0.3, 0.22, 0.3), d), mats.terracottaRoof, [-0.22, 0.6, 0.16]);
+  const cargoParent = withDynamicCargo ? new THREE.Group() : ship;
+  addPart(cargoParent, trackGeo(new THREE.BoxGeometry(0.38, 0.28, 0.38), d), mats.timberWarm, [-0.22, 0.64, -0.32], [0, 0.2, 0]);
+  addPart(cargoParent, trackGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.32, 8), d), mats.timberDark, [0.24, 0.65, -0.3]);
+  addPart(cargoParent, trackGeo(new THREE.SphereGeometry(0.17, 8, 6), d), mats.thatchRoof, [0.22, 0.6, 0.18], [0, 0, 0], [1.1, 0.78, 1.0]);
+  addPart(cargoParent, trackGeo(new THREE.BoxGeometry(0.34, 0.26, 0.34), d), mats.terracottaRoof, [-0.22, 0.62, 0.16]);
+  addPart(cargoParent, trackGeo(new THREE.BoxGeometry(0.28, 0.22, 0.28), d), mats.brass, [0.02, 0.86, -0.14], [0, -0.3, 0]);
+
+  if (withDynamicCargo) {
+    mergeStaticGroupByMaterial(cargoParent, d);
+    ship.add(cargoParent);
+    mergeStaticGroupByMaterial(ship, d, { skipObjects: new Set([cargoParent]) });
+    return { root: ship, deckCargo: cargoParent };
+  }
 
   mergeStaticGroupByMaterial(ship, d);
-  return ship;
+  return { root: ship };
+}
+
+function buildFishingTrawler(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): {
+  root: THREE.Group;
+  trawlBoom: THREE.Group;
+  catchPile: THREE.Group;
+  fishermen: PortFishermanAnim[];
+} {
+  const root = new THREE.Group();
+  root.scale.setScalar(1.18);
+
+  // Sturdy wooden trawler hull, dark keel strake, raised foredeck & cozy aft cabin wheelhouse
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.92, 0.38, 2.05), d), mats.timberWarm, [0, 0.18, -0.02]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.76, 0.16, 1.94), d), mats.timberDark, [0, 0.04, -0.02]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.52, 0.88, 4), d), mats.timberWarm, [0, 0.22, 1.38], [Math.PI / 2, Math.PI / 4, 0], [0.92, 1, 0.62]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.48, 0.56, 4), d), mats.timberDark, [0, 0.2, -1.26], [-Math.PI / 2, Math.PI / 4, 0], [0.94, 1, 0.56]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.84, 0.05, 1.95), d), mats.sailCanvas, [0, 0.39, 0.0]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.98, 0.06, 1.96), d), mats.terracottaRoof, [0, 0.34, -0.02]);
+
+  // Aft wheelhouse cabin + glowing amber windows & fishing lantern mast
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.68, 0.56, 0.64), d), mats.warmOchreWall, [0, 0.68, -0.68]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.76, 0.08, 0.72), d), mats.terracottaRoof, [0, 0.99, -0.68]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.52, 0.2, 0.05), d), mats.windowGlow, [0, 0.74, -0.35]);
+  addPart(root, trackGeo(new THREE.CylinderGeometry(0.038, 0.055, 1.65, 7), d), mats.timberDark, [0, 1.22, 0.22]);
+  addPart(root, trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.95, 6), d), mats.timberWarm, [0, 1.56, 0.25], [0, 0, Math.PI / 2]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.32, 0.85, 3), d), mats.sailCanvas, [0, 1.44, -0.18], [0.22, Math.PI / 2, 0], [0.06, 1, 1.2]);
+  addPart(root, trackGeo(new THREE.OctahedronGeometry(0.085, 0), d), mats.windowGlow, [0, 2.08, 0.22]);
+
+  // Buoy floats hanging along bulwark
+  for (const bz of [-0.15, 0.35, 0.78]) {
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.075, 7, 6), d), mats.terracottaRoof, [-0.49, 0.34, bz]);
+    addPart(root, trackGeo(new THREE.SphereGeometry(0.075, 7, 6), d), mats.brass, [0.49, 0.34, bz]);
+  }
+
+  // Articulated Starboard Trawl Boom + Suspended Fishing Net (lowers into the ocean during 'fishing')
+  const trawlBoom = new THREE.Group();
+  trawlBoom.position.set(0.42, 0.56, 0.25);
+  addPart(trawlBoom, trackGeo(new THREE.CylinderGeometry(0.024, 0.032, 1.32, 6), d), mats.timberDark, [0.52, 0.24, 0], [0, 0, -1.12]);
+  addPart(trawlBoom, trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.92, 5), d), mats.sailCanvas, [1.02, -0.05, 0]);
+  addPart(trawlBoom, trackGeo(new THREE.ConeGeometry(0.34, 0.65, 8, 1, true), d), mats.thatchRoof, [1.02, -0.58, 0]);
+  mergeStaticGroupByMaterial(trawlBoom, d);
+  root.add(trawlBoom);
+
+  // Shimmering Silver Fish Catch Pile inside Deck Wicker Baskets (grows dynamically as catch fills!)
+  const catchPile = new THREE.Group();
+  catchPile.position.set(-0.14, 0.42, 0.28);
+  addPart(catchPile, trackGeo(new THREE.CylinderGeometry(0.22, 0.18, 0.2, 8), d), mats.thatchRoof, [0, 0.1, 0]);
+  addPart(catchPile, trackGeo(new THREE.CylinderGeometry(0.19, 0.15, 0.18, 8), d), mats.thatchRoof, [0.28, 0.09, -0.22]);
+  addPart(catchPile, trackGeo(new THREE.SphereGeometry(0.16, 7, 6), d), mats.fishSilver, [0, 0.22, 0], [0, 0, 0], [1.2, 0.72, 1.1]);
+  addPart(catchPile, trackGeo(new THREE.SphereGeometry(0.14, 7, 6), d), mats.fishOrange, [0.28, 0.2, -0.22], [0, 0, 0], [1.15, 0.72, 1.05]);
+  mergeStaticGroupByMaterial(catchPile, d);
+  root.add(catchPile);
+
+  // 2 Working Fishermen on deck (Net Hauler facing boom + Catch Sorter/Helmsman)
+  const netFisher = buildArticulatedFisherman(
+    mats,
+    d,
+    { jacket: mats.walkerJacket, pants: mats.walkerPants, hatMat: mats.thatchRoof, hasHat: true },
+    false,
+  );
+  netFisher.root.position.set(0.22, 0.4, 0.32);
+  netFisher.root.rotation.y = Math.PI * 0.48;
+  root.add(netFisher.root);
+
+  const deckSorter = buildArticulatedFisherman(
+    mats,
+    d,
+    { jacket: mats.warmOchreWall, pants: mats.walkerPants, hatMat: mats.brass, hasHat: true },
+    false,
+  );
+  deckSorter.root.position.set(-0.2, 0.4, -0.18);
+  deckSorter.root.rotation.y = 0.25;
+  root.add(deckSorter.root);
+
+  mergeStaticGroupByMaterial(root, d, {
+    skipObjects: new Set<THREE.Object3D>([trawlBoom, catchPile, netFisher.root, deckSorter.root]),
+  });
+
+  const fishermen: PortFishermanAnim[] = [
+    { era: 'day', kind: 'net', ...netFisher, phase: 0.4 },
+    { era: 'day', kind: 'sort', ...deckSorter, phase: 1.9 },
+  ];
+  return { root, trawlBoom, catchPile, fishermen };
+}
+
+function buildPilotGuideVessel(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): {
+  root: THREE.Group;
+  beamMesh: THREE.Mesh;
+  beaconMesh: THREE.Mesh;
+  pilotActor: PortFishermanAnim;
+} {
+  const root = new THREE.Group();
+  root.scale.setScalar(1.16);
+
+  // Crisp White-and-Brass High-Visibility Harbor Pilot Cutter
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.84, 0.36, 1.95), d), mats.plasterWall, [0, 0.18, -0.02]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.9, 0.08, 1.88), d), mats.terracottaRoof, [0, 0.32, -0.02]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.68, 0.16, 1.82), d), mats.timberDark, [0, 0.04, -0.02]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.48, 0.88, 4), d), mats.plasterWall, [0, 0.22, 1.32], [Math.PI / 2, Math.PI / 4, 0], [0.9, 1, 0.6]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.42, 0.5, 4), d), mats.navyHull, [0, 0.2, -1.2], [-Math.PI / 2, Math.PI / 4, 0], [0.92, 1, 0.56]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.76, 0.05, 1.86), d), mats.timberWarm, [0, 0.37, 0.0]);
+
+  // Pilot Wheelhouse + Brass Signal Bell + Tall Signal Flag Mast
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.62, 0.54, 0.68), d), mats.navyHull, [0, 0.65, -0.35]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.68, 0.08, 0.76), d), mats.brass, [0, 0.95, -0.35]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.48, 0.18, 0.05), d), mats.windowGlow, [0, 0.72, 0.0]);
+  addPart(root, trackGeo(new THREE.CylinderGeometry(0.032, 0.046, 1.55, 7), d), mats.timberDark, [0, 1.55, -0.35]);
+  // Crisp International Harbor Pilot Signal Flag (Red & White)
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.03, 0.28, 0.46), d), mats.terracottaRoof, [0, 2.15, -0.58]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.032, 0.14, 0.46), d), mats.plasterWall, [0, 2.22, -0.58]);
+
+  // Rotating Brass Harbor Beacon Lantern on Pilot Masthead
+  const beaconMesh = addPart(root, trackGeo(new THREE.OctahedronGeometry(0.12, 0), d), mats.windowGlow, [0, 2.38, -0.35]);
+
+  // Translucent Golden Harbor Guiding Light Beam pointing forward (+Z) when escorting ships
+  const beamGeo = trackGeo(new THREE.ConeGeometry(0.82, 4.4, 12, 1, true), d);
+  beamGeo.rotateX(-Math.PI / 2);
+  beamGeo.translate(0, 0, 2.2);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffd273,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  mats.materials.push(beamMat);
+  const beamMesh = new THREE.Mesh(beamGeo, beamMat);
+  beamMesh.position.set(0, 1.08, 0.05);
+  beamMesh.visible = false;
+  root.add(beamMesh);
+
+  // Bow Harbor Pilot Officer holding signal lantern
+  const pilotOfficer = buildArticulatedFisherman(
+    mats,
+    d,
+    { jacket: mats.navyHull, pants: mats.walkerPants, hatMat: mats.brass, hasHat: true },
+    false,
+  );
+  pilotOfficer.root.position.set(0, 0.39, 0.45);
+  const lanternProp = new THREE.Group();
+  lanternProp.position.set(0.04, -0.18, 0.14);
+  addPart(lanternProp, trackGeo(new THREE.OctahedronGeometry(0.075, 0), d), mats.windowGlow, [0, -0.05, 0]);
+  pilotOfficer.rightArm.add(lanternProp);
+  root.add(pilotOfficer.root);
+
+  mergeStaticGroupByMaterial(root, d, {
+    skipObjects: new Set<THREE.Object3D>([beaconMesh, beamMesh, pilotOfficer.root]),
+  });
+
+  const pilotActor: PortFishermanAnim = {
+    era: 'day',
+    kind: 'rod',
+    ...pilotOfficer,
+    prop: lanternProp,
+    phase: 0.8,
+  };
+  return { root, beamMesh, beaconMesh, pilotActor };
+}
+
+function buildPassengerFerry(
+  mats: VillageMaterials,
+  d: THREE.BufferGeometry[],
+): {
+  root: THREE.Group;
+  onboardPassengers: THREE.Group;
+} {
+  const root = new THREE.Group();
+  root.scale.setScalar(1.22);
+
+  // Double-ended Coastal Passenger Packet Hull with Cream Trim & Striped Canopy Deck
+  addPart(root, trackGeo(new THREE.BoxGeometry(1.06, 0.38, 2.38), d), mats.warmOchreWall, [0, 0.19, 0]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.84, 0.16, 2.24), d), mats.timberDark, [0, 0.05, 0]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(1.12, 0.07, 2.3), d), mats.navySailAccent, [0, 0.35, 0]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.56, 0.85, 4), d), mats.warmOchreWall, [0, 0.22, 1.56], [Math.PI / 2, Math.PI / 4, 0], [0.95, 1, 0.62]);
+  addPart(root, trackGeo(new THREE.ConeGeometry(0.56, 0.85, 4), d), mats.warmOchreWall, [0, 0.22, -1.56], [-Math.PI / 2, Math.PI / 4, 0], [0.95, 1, 0.62]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.98, 0.05, 2.3), d), mats.timberWarm, [0, 0.39, 0]);
+
+  // Sun-shaded Passenger Canopy Pillars & Roof
+  for (const [px, pz] of [
+    [-0.44, -0.78],
+    [0.44, -0.78],
+    [-0.44, 0.0],
+    [0.44, 0.0],
+    [-0.44, 0.78],
+    [0.44, 0.78],
+  ]) {
+    addPart(root, trackGeo(new THREE.CylinderGeometry(0.025, 0.028, 0.74, 6), d), mats.timberDark, [px, 0.76, pz]);
+  }
+  addPart(root, trackGeo(new THREE.BoxGeometry(1.02, 0.07, 1.78), d), mats.sailCanvas, [0, 1.15, 0]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(1.04, 0.05, 0.42), d), mats.terracottaRoof, [0, 1.17, 0.45]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(1.04, 0.05, 0.42), d), mats.terracottaRoof, [0, 1.17, -0.45]);
+  addPart(root, trackGeo(new THREE.OctahedronGeometry(0.075, 0), d), mats.windowGlow, [0, 1.12, 0.92]);
+  addPart(root, trackGeo(new THREE.OctahedronGeometry(0.075, 0), d), mats.windowGlow, [0, 1.12, -0.92]);
+  // Bench seats inside passenger cabin
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.18, 0.14, 1.5), d), mats.timberDark, [-0.34, 0.48, 0]);
+  addPart(root, trackGeo(new THREE.BoxGeometry(0.18, 0.14, 1.5), d), mats.timberDark, [0.34, 0.48, 0]);
+
+  // Visible Passenger Crowd standing/sitting aboard deck (toggles clearly on dock transfer!)
+  const onboardPassengers = new THREE.Group();
+  const coatMats = [mats.terracottaRoof, mats.walkerJacket, mats.brass, mats.navySailAccent, mats.modernPoleGreen];
+  const passCoords: [number, number, boolean][] = [
+    [-0.26, -0.56, true],
+    [0.26, -0.52, true],
+    [-0.26, 0.02, true],
+    [0.26, 0.08, true],
+    [-0.24, 0.56, false],
+    [0.22, 0.62, false],
+    [0.0, 1.06, false],
+  ];
+  passCoords.forEach(([px, pz, seated], i) => {
+    const pax = buildArticulatedFisherman(
+      mats,
+      d,
+      {
+        jacket: coatMats[i % coatMats.length],
+        pants: mats.walkerPants,
+        hatMat: i % 2 === 0 ? mats.thatchRoof : mats.sailCanvas,
+        hasHat: i % 3 !== 0,
+      },
+      seated,
+    );
+    pax.root.position.set(px, 0.42, pz);
+    pax.root.rotation.y = seated ? (px < 0 ? Math.PI / 2 : -Math.PI / 2) : 0;
+    onboardPassengers.add(pax.root);
+  });
+  mergeStaticGroupByMaterial(onboardPassengers, d);
+  root.add(onboardPassengers);
+
+  mergeStaticGroupByMaterial(root, d, { skipObjects: new Set([onboardPassengers]) });
+  return { root, onboardPassengers };
 }
 
 function buildNavyWarship(
@@ -745,12 +1076,12 @@ export function buildRiverPorts(
 
   // Giant Moored Ocean Trading Galleon berthed at the deep-water outer wharf
   const mooredGalleon = buildTradingShip(mats, d, 'galleon', 1.05);
-  mooredGalleon.position.set(-0.05, 0.055, 3.65);
-  mooredGalleon.rotation.y = Math.PI / 2 - 0.06;
-  dayPort.add(mooredGalleon);
+  mooredGalleon.root.position.set(-0.05, 0.055, 3.65);
+  mooredGalleon.root.rotation.y = Math.PI / 2 - 0.06;
+  dayPort.add(mooredGalleon.root);
   vessels.push({
     era: 'day',
-    root: mooredGalleon,
+    root: mooredGalleon.root,
     t: portT,
     tMin: portT,
     tMax: portT,
@@ -760,6 +1091,39 @@ export function buildRiverPorts(
     phase: 0.6,
     isBobbingOnly: true,
   });
+
+  // Helper transforming dock local (lx, lz) into exact world coordinates
+  const cosQ = Math.cos(quayAngle);
+  const sinQ = Math.sin(quayAngle);
+  const quayToWorld = (lx: number, lz: number): THREE.Vector3 =>
+    new THREE.Vector3(quayX + lx * cosQ + lz * sinQ, 0.055, quayZ - lx * sinQ + lz * cosQ);
+
+  // Mainland Ferry Boarding Apron + Waiting Crowd on West Wharf Quay
+  const ferrySlipWall = new THREE.Group();
+  addPart(ferrySlipWall, trackGeo(new THREE.BoxGeometry(2.5, 0.22, 1.5), d), mats.timberWarm, [-5.65, 0.26, 0.85]);
+  addPart(ferrySlipWall, trackGeo(new THREE.CylinderGeometry(0.08, 0.09, 0.75, 6), d), mats.timberDark, [-6.5, 0.45, 1.35]);
+  addPart(ferrySlipWall, trackGeo(new THREE.CylinderGeometry(0.08, 0.09, 0.75, 6), d), mats.timberDark, [-4.8, 0.45, 1.35]);
+  mergeStaticGroupByMaterial(ferrySlipWall, d);
+  dayPort.add(ferrySlipWall);
+
+  const mainlandPassengers = new THREE.Group();
+  mainlandPassengers.position.set(-5.65, 0.37, 1.05);
+  [
+    [-0.45, 0.08, mats.terracottaRoof],
+    [0.05, -0.04, mats.walkerJacket],
+    [0.52, 0.1, mats.navySailAccent],
+  ].forEach(([px, pz, mat], i) => {
+    const p = buildArticulatedFisherman(mats, d, {
+      jacket: mat as THREE.Material,
+      pants: mats.walkerPants,
+      hatMat: mats.thatchRoof,
+      hasHat: i !== 1,
+    });
+    p.root.position.set(px as number, 0, pz as number);
+    mainlandPassengers.add(p.root);
+  });
+  mergeStaticGroupByMaterial(mainlandPassengers, d);
+  dayPort.add(mainlandPassengers);
 
   // Pirate Harbor Occupation Overlay (Jolly Rogers, rum casks, treasure chests & pier skull torches)
   const piratePortGroup = new THREE.Group();
@@ -772,7 +1136,6 @@ export function buildRiverPorts(
   addPortJollyFlag(-2.35, 2.95, -0.72, 1.25); // Customs House peak
   addPortJollyFlag(3.25, 4.7, 4.75, 1.15);   // Sea Lighthouse top
   addPortJollyFlag(-3.1, 0.36, 4.7, 0.95);   // West Pier head
-  addPortJollyFlag(0.1, 4.5, 3.8, 1.2);      // Moored Galleon masthead
   // Stacked pirate rum barrels & overflowing gold chests on wharf
   addPart(piratePortGroup, trackGeo(new THREE.BoxGeometry(0.62, 0.34, 0.42), d), mats.pirateHull, [0.65, 0.54, 1.05], [0, 0.35, 0]);
   addPart(piratePortGroup, trackGeo(new THREE.BoxGeometry(0.54, 0.08, 0.34), d), mats.brass, [0.65, 0.72, 1.05], [0, 0.35, 0]);
@@ -783,113 +1146,288 @@ export function buildRiverPorts(
 
   attachRoot(dayPort, 'day');
 
-  // 1. Giant Cruising Ocean Flagship Galleon sailing wide South-East Open Sea shipping lane
-  const eastOpenSeaCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(11.5, 0.05, 20.6),
-    new THREE.Vector3(21.5, 0.05, 17.8),
-    new THREE.Vector3(33.5, 0.05, 20.2),
-    new THREE.Vector3(37.5, 0.05, 29.5),
-    new THREE.Vector3(27.5, 0.05, 34.8),
-    new THREE.Vector3(17.5, 0.05, 34.2),
-  ]);
-  const eastOceanGalleon = buildTradingShip(mats, d, 'galleon', 1.15);
-  eastOceanGalleon.visible = true;
-  eastOceanGalleon.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = useShadows;
+  // Southern Harbor Island Ferry Landing Pier (x=7.8, z=20.9 facing mainland harbor sound)
+  const islandPierGroup = new THREE.Group();
+  islandPierGroup.position.set(7.8, 0, 21.0);
+  addPart(islandPierGroup, trackGeo(new THREE.BoxGeometry(2.1, 0.24, 2.2), d), mats.cobbleStone, [0, 0.14, -0.4]);
+  addPart(islandPierGroup, trackGeo(new THREE.BoxGeometry(1.75, 0.14, 1.95), d), mats.timberWarm, [0, 0.28, -1.65]);
+  addPart(islandPierGroup, trackGeo(new THREE.CylinderGeometry(0.085, 0.1, 0.8, 7), d), mats.timberDark, [-0.72, 0.18, -2.35]);
+  addPart(islandPierGroup, trackGeo(new THREE.CylinderGeometry(0.085, 0.1, 0.8, 7), d), mats.timberDark, [0.72, 0.18, -2.35]);
+  addPart(islandPierGroup, trackGeo(new THREE.CylinderGeometry(0.04, 0.05, 1.25, 6), d), mats.timberDark, [0.72, 0.86, -2.35]);
+  addPart(islandPierGroup, trackGeo(new THREE.OctahedronGeometry(0.11, 0), d), mats.windowGlow, [0.72, 1.54, -2.35]);
+  addPart(islandPierGroup, trackGeo(new THREE.BoxGeometry(0.55, 0.2, 0.35), d), mats.timberWarm, [-0.5, 0.44, -0.6]);
+
+  const islandPassengers = new THREE.Group();
+  islandPassengers.position.set(0, 0.35, -1.45);
+  islandPassengers.visible = false; // starts ashore on mainland until first ferry crosses
+  [
+    [-0.36, 0.12, mats.brass],
+    [0.14, -0.08, mats.terracottaRoof],
+    [0.48, 0.18, mats.modernPoleGreen],
+  ].forEach(([px, pz, mat], i) => {
+    const p = buildArticulatedFisherman(mats, d, {
+      jacket: mat as THREE.Material,
+      pants: mats.walkerPants,
+      hatMat: mats.sailCanvas,
+      hasHat: i % 2 === 0,
+    });
+    p.root.position.set(px as number, 0, pz as number);
+    p.root.rotation.y = Math.PI;
+    islandPassengers.add(p.root);
   });
-  scene.add(eastOceanGalleon);
-  eraContainers.day.push(eastOceanGalleon);
-  vessels.push({
-    era: 'day',
-    root: eastOceanGalleon,
-    t: 0.25,
-    tMin: 0.04,
-    tMax: 0.96,
-    speed: 0.015,
-    direction: 1,
-    lateralOffset: 0,
-    phase: 0.9,
-    customCurve: eastOpenSeaCurve,
+  mergeStaticGroupByMaterial(islandPassengers, d);
+  islandPierGroup.add(islandPassengers);
+  mergeStaticGroupByMaterial(islandPierGroup, d, { skipObjects: new Set([islandPassengers]) });
+  islandPierGroup.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = useShadows;
+      o.receiveShadow = useShadows;
+    }
+  });
+  scene.add(islandPierGroup);
+  eraContainers.day.push(islandPierGroup);
+
+  // Channel Navigation Buoys & Crab-Trap Fishing Buoy
+  const channelBuoys: { root: THREE.Group; phase: number }[] = [];
+  const buoySpecs: [number, number, THREE.Material, number][] = [
+    [22.4, 15.8, mats.terracottaRoof, 0.0],   // Port-hand channel fairway buoy outside Lighthouse
+    [23.8, 18.6, mats.modernPoleGreen, 1.3],  // Starboard-hand fairway buoy
+    [27.8, 17.0, mats.brass, 2.4],            // Outer Pilot Rendezvous Station Buoy
+    [10.8, 17.2, mats.terracottaRoof, 3.6],   // Harbor Trap Skiff crab/net buoy
+  ];
+  buoySpecs.forEach(([bx, bz, topMat, phase]) => {
+    const buoy = new THREE.Group();
+    buoy.position.set(bx, 0.05, bz);
+    addPart(buoy, trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 0.22, 10), d), mats.timberDark, [0, 0.06, 0]);
+    addPart(buoy, trackGeo(new THREE.ConeGeometry(0.16, 0.42, 8), d), topMat, [0, 0.32, 0]);
+    addPart(buoy, trackGeo(new THREE.OctahedronGeometry(0.075, 0), d), mats.windowGlow, [0, 0.56, 0]);
+    mergeStaticGroupByMaterial(buoy, d);
+    scene.add(buoy);
+    eraContainers.day.push(buoy);
+    channelBuoys.push({ root: buoy, phase });
   });
 
-  // 2. Second Large Ocean Galleon cruising the Southern Open Horizon South of Harbor Island
-  const southHorizonCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-34, 0.05, 36.8),
-    new THREE.Vector3(-16, 0.05, 39.4),
-    new THREE.Vector3(2, 0.05, 40.8),
-    new THREE.Vector3(20, 0.05, 38.8),
-    new THREE.Vector3(35, 0.05, 35.2),
+  // =========================================================================
+  // PURPOSEFUL MARITIME FLEET: CARGO, PILOT GUIDE, FISHING, PASSENGER FERRY, NAVY
+  // =========================================================================
+
+  // 1. Purposeful Harbor Cargo Merchant Cog (inbound horizon -> Pilot escort -> Crane Berth unload/load -> outbound)
+  const cargoBerthPos = quayToWorld(-0.05, 3.35);
+  const cargoBerthYaw = quayAngle + Math.PI / 2;
+  const pilotMeetPos = new THREE.Vector3(27.2, 0.055, 17.0);
+  const cargoInboundCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(46.0, 0.055, 13.8),
+    new THREE.Vector3(36.5, 0.055, 15.5),
+    pilotMeetPos.clone(),
+    new THREE.Vector3(22.2, 0.055, 17.0),
+    cargoBerthPos.clone(),
   ]);
-  const southHorizonShip = buildTradingShip(mats, d, 'galleon', 1.18);
-  southHorizonShip.visible = true;
-  southHorizonShip.traverse((o) => {
+  const cargoOutboundCurve = new THREE.CatmullRomCurve3([
+    cargoBerthPos.clone(),
+    quayToWorld(4.8, 6.2),
+    new THREE.Vector3(25.2, 0.055, 18.2),
+    new THREE.Vector3(35.0, 0.055, 17.2),
+    new THREE.Vector3(46.0, 0.055, 14.2),
+  ]);
+
+  const builtCargoShip = buildTradingShip(mats, d, 'merchant_cog', 1.02, true);
+  builtCargoShip.root.visible = true;
+  builtCargoShip.root.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = useShadows;
   });
-  scene.add(southHorizonShip);
-  eraContainers.day.push(southHorizonShip);
+  builtCargoShip.root.position.copy(cargoInboundCurve.getPointAt(0.45));
+  scene.add(builtCargoShip.root);
+  eraContainers.day.push(builtCargoShip.root);
+  const cargoAnim: RiverVesselAnim = {
+    era: 'day',
+    root: builtCargoShip.root,
+    t: 0.45,
+    tMin: 0,
+    tMax: 1,
+    speed: 0.036,
+    direction: 1,
+    lateralOffset: 0,
+    phase: 0.6,
+    overrideControl: true,
+    customCurve: cargoInboundCurve,
+  };
+  vessels.push(cargoAnim);
+
+  // 2. Ocean Trade Galleon cruising Deep Southern Shipping Horizon (carrying export crates)
+  const southHorizonCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-36, 0.055, 42.5),
+    new THREE.Vector3(-16, 0.055, 45.8),
+    new THREE.Vector3(4, 0.055, 47.0),
+    new THREE.Vector3(24, 0.055, 45.4),
+    new THREE.Vector3(42, 0.055, 42.2),
+  ]);
+  const southHorizonShip = buildTradingShip(mats, d, 'galleon', 1.15, false);
+  southHorizonShip.root.visible = true;
+  southHorizonShip.root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.castShadow = useShadows;
+  });
+  scene.add(southHorizonShip.root);
+  eraContainers.day.push(southHorizonShip.root);
   vessels.push({
     era: 'day',
-    root: southHorizonShip,
-    t: 0.62,
+    root: southHorizonShip.root,
+    t: 0.38,
     tMin: 0.04,
     tMax: 0.96,
-    speed: 0.013,
-    direction: -1,
+    speed: 0.011,
+    direction: 1,
     lateralOffset: 0,
     phase: 2.1,
     customCurve: southHorizonCurve,
   });
 
-  // 3. Large Western Sea-Channel Trading Frigate cruising the North side of West Strait
-  const westTradingShip = buildTradingShip(mats, d, 'merchant_cog', 1.06);
-  westTradingShip.visible = true;
-  westTradingShip.traverse((o) => {
+  // 3. Port Pilot Guide Cutter ("the one guiding port should guide port")
+  const pilotStationPos = new THREE.Vector3(24.0, 0.055, 16.4);
+  const pilotPatrolCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(22.6, 0.055, 16.8),
+    new THREE.Vector3(26.2, 0.055, 16.0),
+    new THREE.Vector3(28.5, 0.055, 18.0),
+    new THREE.Vector3(24.8, 0.055, 19.2),
+    new THREE.Vector3(21.4, 0.055, 18.2),
+  ], true);
+  const pilotBuilt = buildPilotGuideVessel(mats, d);
+  pilotBuilt.root.position.copy(pilotStationPos);
+  pilotBuilt.root.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = useShadows;
   });
-  scene.add(westTradingShip);
-  eraContainers.day.push(westTradingShip);
-  vessels.push({
+  scene.add(pilotBuilt.root);
+  eraContainers.day.push(pilotBuilt.root);
+  const pilotAnim: RiverVesselAnim = {
     era: 'day',
-    root: westTradingShip,
-    t: 0.22,
-    tMin: 0.05,
-    tMax: 0.37,
-    speed: 0.014,
+    root: pilotBuilt.root,
+    t: 0,
+    tMin: 0,
+    tMax: 1,
+    speed: 0,
     direction: 1,
-    lateralOffset: -0.45,
-    phase: 2.4,
-  });
+    lateralOffset: 0,
+    phase: 0.3,
+    overrideControl: true,
+    customCurve: pilotPatrolCurve,
+  };
+  vessels.push(pilotAnim);
 
-  // 4. Harbor Wooden Supply Skiff with Paddler running cargo between anchorage & quay
+  // 4. Offshore Fishing Trawler ("the one fishing should fish")
+  const fishingBerthPos = quayToWorld(-4.6, 4.15);
+  const fishingBerthYaw = quayAngle - Math.PI / 2;
+  const fishingBuilt = buildFishingTrawler(mats, d);
+  fishingBuilt.root.position.copy(fishingBerthPos);
+  fishingBuilt.root.rotation.y = fishingBerthYaw;
+  fishingBuilt.root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.castShadow = useShadows;
+  });
+  scene.add(fishingBuilt.root);
+  eraContainers.day.push(fishingBuilt.root);
+
+  const netRippleMat = new THREE.MeshBasicMaterial({
+    color: 0xe3f6ff,
+    transparent: true,
+    opacity: 0.0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  mats.materials.push(netRippleMat);
+  const netRippleGeo = trackGeo(new THREE.RingGeometry(0.42, 0.72, 18), d);
+  netRippleGeo.rotateX(-Math.PI / 2);
+  const netRippleRing = new THREE.Mesh(netRippleGeo, netRippleMat);
+  netRippleRing.visible = false;
+  scene.add(netRippleRing);
+  eraContainers.day.push(netRippleRing);
+
+  const fishingAnim: RiverVesselAnim = {
+    era: 'day',
+    root: fishingBuilt.root,
+    t: 0,
+    tMin: 0,
+    tMax: 1,
+    speed: 0,
+    direction: 1,
+    lateralOffset: 0,
+    phase: 1.4,
+    overrideControl: true,
+  };
+  vessels.push(fishingAnim);
+
+  // 5. Harbor Crab-Trap Rowing Skiff (rows purposefully to buoy #4 & hauls traps)
   const harborCanoe = buildWoodenCanoe(mats, d, true);
+  const skiffDockPos = quayToWorld(-6.8, 4.2);
+  const skiffBuoyPos = new THREE.Vector3(10.8, 0.055, 17.2);
+  harborCanoe.root.position.copy(skiffDockPos);
   harborCanoe.root.visible = true;
   harborCanoe.root.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = useShadows;
   });
   scene.add(harborCanoe.root);
   eraContainers.day.push(harborCanoe.root);
-  vessels.push({
+  const skiffAnim: RiverVesselAnim = {
     era: 'day',
     root: harborCanoe.root,
-    t: 0.59,
-    tMin: 0.54,
-    tMax: 0.9,
-    speed: 0.022,
+    t: 0.15,
+    tMin: 0,
+    tMax: 1,
+    speed: 0.11,
     direction: 1,
-    lateralOffset: 0.72,
+    lateralOffset: 0,
     phase: 1.5,
+    overrideControl: true,
     paddler: harborCanoe.paddler,
-  });
+  };
+  vessels.push(skiffAnim);
 
-  // 5. Royal Navy Flagship Man-of-War patrolling the Outer Coastal Defense Lane
+  // 6. Coastal Passenger Ferry Liner ("the one carrying people should do so with purpose")
+  const mainlandDockPos = quayToWorld(-5.65, 2.55);
+  const mainlandDockYaw = quayAngle + Math.PI / 2;
+  const islandDockPos = new THREE.Vector3(7.8, 0.055, 18.45);
+  const islandDockYaw = -Math.PI / 2;
+  const ferryMainlandToIslandCurve = new THREE.CatmullRomCurve3([
+    mainlandDockPos.clone(),
+    quayToWorld(-5.2, 4.8),
+    new THREE.Vector3(9.4, 0.055, 17.6),
+    islandDockPos.clone(),
+  ]);
+  const ferryIslandToMainlandCurve = new THREE.CatmullRomCurve3([
+    islandDockPos.clone(),
+    new THREE.Vector3(9.0, 0.055, 17.2),
+    quayToWorld(-5.0, 4.4),
+    mainlandDockPos.clone(),
+  ]);
+
+  const ferryBuilt = buildPassengerFerry(mats, d);
+  ferryBuilt.root.position.copy(mainlandDockPos);
+  ferryBuilt.root.rotation.y = mainlandDockYaw;
+  ferryBuilt.root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.castShadow = useShadows;
+  });
+  scene.add(ferryBuilt.root);
+  eraContainers.day.push(ferryBuilt.root);
+  const ferryAnim: RiverVesselAnim = {
+    era: 'day',
+    root: ferryBuilt.root,
+    t: 0,
+    tMin: 0,
+    tMax: 1,
+    speed: 0.16,
+    direction: 1,
+    lateralOffset: 0,
+    phase: 2.2,
+    overrideControl: true,
+    customCurve: ferryMainlandToIslandCurve,
+  };
+  vessels.push(ferryAnim);
+
+  // 7. Royal Navy Fleet (clear of bridge & shores; rallies for wide Open-Sea battles)
   const navyFlagshipCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-34.0, 0.05, 29.0),
-    new THREE.Vector3(-24.0, 0.05, 36.8),
-    new THREE.Vector3(-5.0, 0.05, 42.6),
-    new THREE.Vector3(16.0, 0.05, 42.2),
-    new THREE.Vector3(32.0, 0.05, 35.8),
-    new THREE.Vector3(39.5, 0.05, 24.5),
-    new THREE.Vector3(35.5, 0.05, 13.5),
+    new THREE.Vector3(-34.0, 0.055, 34.0),
+    new THREE.Vector3(-22.0, 0.055, 39.2),
+    new THREE.Vector3(2.0, 0.055, 41.2),
+    new THREE.Vector3(24.0, 0.055, 38.4),
+    new THREE.Vector3(38.0, 0.055, 29.0),
+    new THREE.Vector3(34.5, 0.055, 18.0),
   ]);
   const navyFlagship = buildNavyWarship(mats, d, 'man_of_war', 1.16);
   navyFlagship.visible = true;
@@ -904,7 +1442,7 @@ export function buildRiverPorts(
     t: 0.36,
     tMin: 0.04,
     tMax: 0.96,
-    speed: 0.012,
+    speed: 0.011,
     direction: 1,
     lateralOffset: 0,
     phase: 1.3,
@@ -912,12 +1450,11 @@ export function buildRiverPorts(
   };
   vessels.push(flagshipAnim);
 
-  // 6. Royal Navy Escort Frigate patrolling the Western Sea Strait
   const navyEscortCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-38.0, 0.05, 22.8),
-    new THREE.Vector3(-26.5, 0.05, 22.2),
-    new THREE.Vector3(-16.0, 0.05, 21.4),
-    new THREE.Vector3(-9.0, 0.05, 19.8),
+    new THREE.Vector3(-38.0, 0.055, 24.5),
+    new THREE.Vector3(-28.0, 0.055, 23.2),
+    new THREE.Vector3(-16.0, 0.055, 21.8),
+    new THREE.Vector3(-8.5, 0.055, 20.6),
   ]);
   const navyEscort = buildNavyWarship(mats, d, 'frigate', 1.04);
   navyEscort.visible = true;
@@ -929,10 +1466,10 @@ export function buildRiverPorts(
   const escortAnim: RiverVesselAnim = {
     era: 'day',
     root: navyEscort,
-    t: 0.68,
+    t: 0.62,
     tMin: 0.05,
     tMax: 0.95,
-    speed: 0.017,
+    speed: 0.015,
     direction: -1,
     lateralOffset: 0,
     phase: 2.9,
@@ -940,10 +1477,10 @@ export function buildRiverPorts(
   };
   vessels.push(escortAnim);
 
-  // 7. Anchored Royal Navy Guard Corvette stationed at the East Harbor Channel Entrance
+  // Navy Guard Frigate standing watch off Harbor Approach East
   const navyGuardShip = buildNavyWarship(mats, d, 'frigate', 1.0);
-  navyGuardShip.position.set(10.4, 0.055, 19.8);
-  navyGuardShip.rotation.y = Math.PI * 0.68;
+  navyGuardShip.position.set(17.5, 0.055, 19.6);
+  navyGuardShip.rotation.y = Math.PI * 0.65;
   navyGuardShip.visible = true;
   navyGuardShip.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = useShadows;
@@ -969,6 +1506,75 @@ export function buildRiverPorts(
     vessels,
     cranes,
     piratePortGroup,
+    channelBuoys,
+    missions: {
+      cargo: {
+        vessel: cargoAnim,
+        deckCargo: builtCargoShip.deckCargo!,
+        inboundCurve: cargoInboundCurve,
+        outboundCurve: cargoOutboundCurve,
+        berthPos: cargoBerthPos,
+        berthYaw: cargoBerthYaw,
+        pilotMeetPos,
+        stage: 'inbound_horizon',
+        stageTimer: 0,
+      },
+      fishing: {
+        vessel: fishingAnim,
+        trawlBoom: fishingBuilt.trawlBoom,
+        catchPile: fishingBuilt.catchPile,
+        rippleRing: netRippleRing,
+        fishermen: fishingBuilt.fishermen,
+        groundsPoints: [
+          new THREE.Vector3(28.5, 0.055, 19.2),
+          new THREE.Vector3(33.2, 0.055, 24.4),
+        ],
+        channelWaypoints: [quayToWorld(-4.2, 6.2), new THREE.Vector3(24.0, 0.055, 17.6)],
+        berthPos: fishingBerthPos,
+        berthYaw: fishingBerthYaw,
+        stage: 'sailing_out',
+        stageTimer: 0,
+        groundIdx: 0,
+        catchRatio: 0.15,
+        x: fishingBerthPos.x,
+        z: fishingBerthPos.z,
+        yaw: fishingBerthYaw,
+      },
+      ferry: {
+        vessel: ferryAnim,
+        onboardPassengers: ferryBuilt.onboardPassengers,
+        mainlandPassengers,
+        islandPassengers,
+        mainlandToIslandCurve: ferryMainlandToIslandCurve,
+        islandToMainlandCurve: ferryIslandToMainlandCurve,
+        mainlandDockPos,
+        mainlandDockYaw,
+        islandDockPos,
+        islandDockYaw,
+        stage: 'docked_mainland',
+        stageTimer: 1.5,
+      },
+      pilot: {
+        vessel: pilotAnim,
+        beamMesh: pilotBuilt.beamMesh,
+        beaconMesh: pilotBuilt.beaconMesh,
+        pilotActor: pilotBuilt.pilotActor,
+        stationPos: pilotStationPos,
+        patrolCurve: pilotPatrolCurve,
+        stage: 'patrol_channel',
+        patrolT: 0.0,
+        x: pilotStationPos.x,
+        z: pilotStationPos.z,
+        yaw: Math.PI * 0.4,
+      },
+      skiff: {
+        vessel: skiffAnim,
+        trapBuoyPos: skiffBuoyPos,
+        dockPos: skiffDockPos,
+        stage: 'rowing_out',
+        stageTimer: 0,
+      },
+    },
     royalNavyVessels: {
       flagship: flagshipAnim,
       escort: escortAnim,

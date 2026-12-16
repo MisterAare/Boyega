@@ -222,6 +222,12 @@ function buildTownPerson(
     addPart(torso, trackGeo(new THREE.ConeGeometry(0.026, 0.055, 5), d), mats.terracottaRoof, [0.04, 0.46, -0.14], [0, 0, 0.42]);
   }
 
+  mergeStaticGroupByMaterial(leftLeg, d);
+  mergeStaticGroupByMaterial(rightLeg, d);
+  mergeStaticGroupByMaterial(leftArm, d);
+  mergeStaticGroupByMaterial(rightArm, d);
+  mergeStaticGroupByMaterial(torso, d, { skipObjects: new Set([leftArm, rightArm]) });
+
   return { root, torso, leftArm, rightArm, leftLeg, rightLeg };
 }
 
@@ -443,6 +449,10 @@ export function buildArticulatedEquine(
   addPart(tailPivot, trackGeo(new THREE.CylinderGeometry(0.046, 0.016, 0.46, 7), d), mats.horseMane, [0, -0.19, -0.08], [0.44, 0, 0]);
   root.add(tailPivot);
 
+  for (const leg of legs) mergeStaticGroupByMaterial(leg, d);
+  mergeStaticGroupByMaterial(neckPivot, d);
+  mergeStaticGroupByMaterial(root, d, { skipObjects: new Set([...legs, neckPivot, tailPivot]) });
+
   return { root, neckPivot, tailPivot, legs };
 }
 
@@ -454,6 +464,7 @@ function buildTownCarriageRig(
   const root = new THREE.Group();
   const wheels: { mesh: THREE.Group; radius: number }[] = [];
   const horses: ArticulatedHorseRig[] = [];
+  const dynamicSkips = new Set<THREE.Object3D>();
 
   const addWheel = (wx: number, wy: number, wz: number, radius: number) => {
     const w = new THREE.Group();
@@ -464,8 +475,10 @@ function buildTownCarriageRig(
     for (let s = 0; s < 4; s++) {
       addPart(w, spokeGeo, mats.timberWarm, [0, 0, 0], [(s * Math.PI) / 4, 0, 0]);
     }
+    mergeStaticGroupByMaterial(w, d);
     root.add(w);
     wheels.push({ mesh: w, radius });
+    dynamicSkips.add(w);
   };
 
   if (variant === 'royal_coach') {
@@ -494,6 +507,7 @@ function buildTownCarriageRig(
     const driver = buildTownPerson(mats, d, { tunic: mats.navyCrimson, pants: mats.modernCharcoal, hat: mats.modernCharcoal }, true);
     driver.root.position.set(0, 0.96, 0.22);
     root.add(driver.root);
+    dynamicSkips.add(driver.root);
 
     // Center hitch pole + twin white horses
     addPart(root, trackGeo(new THREE.CylinderGeometry(0.028, 0.032, 1.65, 6), d), mats.timberDark, [0, 0.48, 1.2], [Math.PI / 2, 0, 0]);
@@ -503,6 +517,7 @@ function buildTownCarriageRig(
       h.root.position.set(hx, 0, 1.48);
       root.add(h.root);
       horses.push(h);
+      dynamicSkips.add(h.root);
     }
   } else if (variant === 'merchant_wagon') {
     // Covered Supply Wagon pulled by heavy chestnut draft horse
@@ -522,6 +537,7 @@ function buildTownCarriageRig(
     const driver = buildTownPerson(mats, d, { tunic: mats.warmOchreWall, pants: mats.walkerPants, hat: mats.thatchRoof }, true);
     driver.root.position.set(0, 0.72, 0.36);
     root.add(driver.root);
+    dynamicSkips.add(driver.root);
 
     // Dual shafts & chestnut horse
     addPart(root, trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 1.12, 5), d), mats.timberDark, [-0.24, 0.5, 1.04], [Math.PI / 2, 0, 0]);
@@ -530,6 +546,7 @@ function buildTownCarriageRig(
     h.root.position.set(0, 0, 1.42);
     root.add(h.root);
     horses.push(h);
+    dynamicSkips.add(h.root);
   } else {
     // Sleek Open Promenade Phaeton Carriage pulled by dark bay horse
     addWheel(-0.52, 0.22, 0.22, 0.22);
@@ -548,10 +565,12 @@ function buildTownCarriageRig(
     const driver = buildTownPerson(mats, d, { tunic: mats.walkerJacket, pants: mats.walkerPants, hat: mats.timberDark }, true);
     driver.root.position.set(-0.18, 0.62, 0.06);
     root.add(driver.root);
+    dynamicSkips.add(driver.root);
 
     const passenger = buildTownPerson(mats, d, { tunic: mats.brass, pants: mats.walkerPants }, true);
     passenger.root.position.set(0.18, 0.62, -0.35);
     root.add(passenger.root);
+    dynamicSkips.add(passenger.root);
 
     addPart(root, trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 1.05, 5), d), mats.timberDark, [-0.23, 0.48, 0.9], [Math.PI / 2, 0, 0]);
     addPart(root, trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 1.05, 5), d), mats.timberDark, [0.23, 0.48, 0.9], [Math.PI / 2, 0, 0]);
@@ -559,8 +578,10 @@ function buildTownCarriageRig(
     h.root.position.set(0, 0, 1.26);
     root.add(h.root);
     horses.push(h);
+    dynamicSkips.add(h.root);
   }
 
+  mergeStaticGroupByMaterial(root, d, { skipObjects: dynamicSkips });
   root.scale.setScalar(0.88);
   return { root, wheels, horses };
 }

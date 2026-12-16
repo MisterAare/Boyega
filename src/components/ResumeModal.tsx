@@ -305,7 +305,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               type="button"
               onClick={handleCopyResume}
               aria-label="Copy resume text"
-              className={`inline-flex items-center justify-center gap-1.5 min-w-[36px] px-2.5 sm:px-3 min-h-[36px] sm:min-h-[34px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center justify-center gap-1.5 min-w-[38px] px-2.5 sm:px-3 min-h-[38px] sm:min-h-[34px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               {copiedCv ? <Check className={`w-3.5 h-3.5 ${theme.accentText}`} /> : <Copy className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{copiedCv ? 'Copied CV' : 'Copy Text'}</span>
@@ -315,7 +315,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               type="button"
               onClick={() => window.print()}
               aria-label="Print resume"
-              className={`inline-flex items-center justify-center gap-1.5 min-w-[36px] px-2.5 sm:px-3 min-h-[36px] sm:min-h-[34px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center justify-center gap-1.5 min-w-[38px] px-2.5 sm:px-3 min-h-[38px] sm:min-h-[34px] rounded-lg text-xs font-medium border ${theme.border} ${theme.softBg} ${theme.softHover} ${theme.ink} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Print</span>
@@ -324,7 +324,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             <a
               href={RESUME_PDF_URL}
               download={RESUME_PDF_FILENAME}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 min-h-[36px] sm:min-h-[34px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 min-h-[38px] sm:min-h-[34px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <Download className="w-3.5 h-3.5" />
               <span className="sm:hidden">PDF</span>
@@ -335,7 +335,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               type="button"
               onClick={onClose}
               aria-label="Close resume view"
-              className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -575,9 +575,9 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                   href="https://github.com/MisterAare/Data_Visualization_Projects"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline"
+                  className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline min-w-0"
                 >
-                  <span>
+                  <span className="min-w-0 break-words">
                     <strong className="font-medium text-neutral-900">Power BI &amp; Tableau Portfolio</strong> · Sales, Crypto, Supply Chain, Tour de France &amp; HR
                   </span>
                   <ExternalLink className="w-3 h-3 shrink-0" />
@@ -595,12 +595,12 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                       onClose();
                       onJumpToStop('ml-projects');
                     }}
-                    className="no-print text-[11px] font-medium text-neutral-500 hover:text-neutral-900 hover:underline"
+                    className="no-print text-[11px] font-medium text-neutral-500 hover:text-neutral-900 hover:underline shrink-0"
                   >
                     View projects →
                   </button>
                 </div>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   {[
                     {
                       label: 'Telecom Churn Prediction (Scikit-learn · Flask)',
@@ -624,9 +624,9 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                       href={repo.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline"
+                      className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline min-w-0"
                     >
-                      <span>{repo.label}</span>
+                      <span className="min-w-0 break-words">{repo.label}</span>
                       <ExternalLink className="w-3 h-3 shrink-0" />
                     </a>
                   ))}
@@ -644,9 +644,9 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline py-0.5"
+                      className="flex items-center justify-between gap-2 text-xs text-neutral-700 hover:underline py-0.5 min-w-0"
                     >
-                      <span>
+                      <span className="min-w-0 break-words">
                         <strong className="font-medium text-neutral-900">{item.title}</strong> · {item.subtitle}
                       </span>
                       <ExternalLink className="w-3 h-3 shrink-0" />

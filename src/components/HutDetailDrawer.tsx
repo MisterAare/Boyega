@@ -115,7 +115,7 @@ export function HutDetailDrawer({
   return (
     <aside
       aria-label={`${showCombinedExperience ? 'All Experience' : stop.title} details`}
-      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[58dvh] sm:left-auto sm:top-[4.55rem] sm:right-4 sm:bottom-4 sm:w-[336px] md:w-[392px] lg:w-[436px] sm:max-h-none max-sm:[@media(max-height:500px)]:left-auto max-sm:[@media(max-height:500px)]:top-14 max-sm:[@media(max-height:500px)]:right-2 max-sm:[@media(max-height:500px)]:bottom-2 max-sm:[@media(max-height:500px)]:w-[320px] max-sm:[@media(max-height:500px)]:max-h-none max-sm:[@media(max-height:500px)]:rounded-2xl max-sm:[@media(max-height:500px)]:border flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden`}
+      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[55dvh] sm:left-auto sm:top-[4.35rem] sm:right-3 md:right-4 sm:bottom-3 md:bottom-4 sm:w-[348px] md:w-[392px] lg:w-[436px] sm:max-h-none max-sm:[@media(max-height:500px)]:left-auto max-sm:[@media(max-height:500px)]:top-[3.3rem] max-sm:[@media(max-height:500px)]:right-2 max-sm:[@media(max-height:500px)]:bottom-2 max-sm:[@media(max-height:500px)]:w-[min(336px,52vw)] max-sm:[@media(max-height:500px)]:max-h-none max-sm:[@media(max-height:500px)]:rounded-2xl max-sm:[@media(max-height:500px)]:border flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden`}
     >
       {/* Mobile Sheet Handle */}
       <div className={`sm:hidden max-sm:[@media(max-height:500px)]:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
@@ -157,7 +157,7 @@ export function HutDetailDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close stop details"
-            className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -245,7 +245,7 @@ export function HutDetailDrawer({
             className={`rounded-lg ${theme.panelBg} border ${theme.border} px-2.5 py-1.5 flex items-center justify-between gap-2`}
           >
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="w-4 h-4 rounded-full bg-[#A3E635] text-[#111518] inline-flex items-center justify-center shrink-0">
+              <span className="w-4 h-4 rounded-md bg-[#A3E635] text-[#111518] inline-flex items-center justify-center shrink-0">
                 <Check className="w-2.5 h-2.5 stroke-[3]" />
               </span>
               <span className={`text-[11px] font-medium ${theme.ink} truncate`}>
@@ -571,7 +571,7 @@ export function HutDetailDrawer({
                     href={proj.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`inline-flex items-center gap-1.5 px-3 min-h-[32px] rounded-lg ${theme.accentBg} ${theme.accentHoverBg} text-white text-xs font-medium transition-colors`}
+                    className={`inline-flex items-center gap-1.5 px-3 min-h-[38px] sm:min-h-[34px] rounded-lg ${theme.accentBg} ${theme.accentHoverBg} text-white text-xs font-medium transition-colors`}
                   >
                     <span>{proj.ctaLabel}</span>
                     <ExternalLink className="w-3 h-3" />
@@ -645,7 +645,7 @@ export function HutDetailDrawer({
           className={`inline-flex items-center gap-1.5 px-2.5 min-h-[40px] sm:min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
           <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate max-w-[80px] sm:max-w-[105px]">{prevHut.shortLabel}</span>
+          <span className="truncate max-w-[70px] min-[375px]:max-w-[96px] sm:max-w-[116px]">{prevHut.shortLabel}</span>
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -654,11 +654,11 @@ export function HutDetailDrawer({
             onClick={onToggleTour}
             title={isTourActive ? 'Pause guided tour' : 'Start auto-tour'}
             aria-label={isTourActive ? 'Pause guided tour' : 'Start guided tour'}
-            className={`w-8 h-8 sm:w-7 sm:h-7 rounded-md inline-flex items-center justify-center border ${theme.border} ${
+            className={`w-9 h-9 sm:w-8 sm:h-8 rounded-md inline-flex items-center justify-center border ${theme.border} ${
               isTourActive ? `${theme.accentBg} text-white` : `${theme.softBg} ${theme.ink} ${theme.softHover}`
             } transition-colors`}
           >
-            {isTourActive ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            {isTourActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
           </button>
           <span className={`text-[11px] font-mono ${theme.mutedInk} tabular-nums`}>
             {showCombinedExperience
@@ -675,7 +675,7 @@ export function HutDetailDrawer({
           title={`Next: ${nextHut.title} (Right Arrow)`}
           className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 min-h-[40px] sm:min-h-[38px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softBg} ${theme.softHover} transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
-          <span className="truncate max-w-[92px] sm:max-w-[120px]">Next: {nextHut.shortLabel}</span>
+          <span className="truncate max-w-[78px] min-[375px]:max-w-[104px] sm:max-w-[126px]">Next: {nextHut.shortLabel}</span>
           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </div>

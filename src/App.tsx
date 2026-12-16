@@ -325,7 +325,7 @@ export function App() {
           type="button"
           onClick={handleResetView}
           title="Return to central town overview"
-          className={`pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-2.5 sm:pr-3 py-1 sm:py-1.5 min-h-[40px] shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[42vw] min-[375px]:max-w-[47vw] sm:max-w-[290px] lg:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+          className={`pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-2 sm:pr-3 py-1 sm:py-1.5 min-h-[40px] shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[calc(100vw-11.5rem)] min-[420px]:max-w-[46vw] sm:max-w-[290px] lg:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
           <span
             className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${theme.accentBg} text-white font-display text-[11px] sm:text-xs font-bold inline-flex items-center justify-center shrink-0`}
@@ -357,9 +357,9 @@ export function App() {
               <MapPin className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
               <span>Stops</span>
               <span
-                className={`hidden min-[420px]:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded ${theme.softBg} ${theme.accentText} tabular-nums`}
+                className={`hidden min-[420px]:inline font-mono text-[10px] ${theme.mutedInk} tabular-nums`}
               >
-                {visitedIds.size}/{VILLAGE_STOPS.length}
+                · {visitedIds.size}/{VILLAGE_STOPS.length}
               </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`}
@@ -458,19 +458,19 @@ export function App() {
           {/* Organized Town Directory Dropdown */}
           {isMenuOpen && (
             <div
-              className={`fixed top-[calc(3.45rem+env(safe-area-inset-top))] inset-x-2 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-80 max-h-[calc(100dvh-5rem)] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-2 z-40 space-y-1`}
+              className={`fixed top-[calc(3.45rem+env(safe-area-inset-top))] inset-x-2 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-80 md:w-[356px] max-h-[calc(100dvh-4.75rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-3.75rem)] [@media(max-height:500px)]:sm:w-[460px] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-2 z-40 space-y-1.5`}
             >
               {/* Exploration Progress & Auto-Tour CTA */}
-              <div className={`px-2.5 py-2 rounded-xl ${theme.softBg} border ${theme.border} mb-1.5`}>
+              <div className={`px-2.5 py-2 rounded-xl ${theme.softBg} border ${theme.border}`}>
                 <div className="flex items-center justify-between text-[11px] mb-1.5">
                   <span className={`font-medium ${theme.ink}`}>Town Exploration</span>
                   <span className={`font-mono font-semibold ${theme.accentText} tabular-nums`}>
                     {visitedIds.size} / {VILLAGE_STOPS.length} ({progressPct}%)
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                <div className="h-1.5 w-full rounded-sm bg-white overflow-hidden">
                   <div
-                    className={`h-full rounded-full ${theme.accentBg} transition-all duration-300`}
+                    className={`h-full rounded-sm ${theme.accentBg} transition-all duration-300`}
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -478,7 +478,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleToggleTour}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors`}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors whitespace-nowrap`}
                   >
                     {isTourActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                     <span>{isTourActive ? 'Pause Tour' : 'Start Guided Tour'}</span>
@@ -489,7 +489,7 @@ export function App() {
                       setIsMenuOpen(false);
                       setIsResumeOpen(true);
                     }}
-                    className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors`}
+                    className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap`}
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Print CV</span>
@@ -497,6 +497,7 @@ export function App() {
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-2 gap-1">
               {OUTER_HUTS.map((hut) => {
                 const isSelected = activeStopId === hut.id || walkingTargetId === hut.id;
                 const isVisited = visitedIds.has(hut.id);
@@ -533,6 +534,7 @@ export function App() {
                   </button>
                 );
               })}
+              </div>
 
               <div className={`my-1 border-t ${theme.border}`} />
               <button
@@ -585,7 +587,7 @@ export function App() {
         <div
           className={`no-print pointer-events-none fixed z-20 bottom-[max(0.5rem,env(safe-area-inset-bottom))] inset-x-2 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-all ${
             activeStop
-              ? 'hidden md:flex md:pr-[404px] lg:pr-[448px] [@media(max-height:500px)]:hidden'
+              ? 'hidden md:flex md:pr-[416px] lg:pr-[458px] [@media(max-height:500px)]:hidden'
               : 'flex'
           }`}
         >
@@ -621,7 +623,7 @@ export function App() {
             !activeStop &&
             !isHudCollapsed && (
               <div
-                className={`hidden sm:block pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.mutedInk} rounded-lg px-2.5 py-1 shadow-sm text-[11px] font-medium text-center max-w-[94vw]`}
+                className={`hidden sm:block [@media(max-height:500px)]:hidden pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.mutedInk} rounded-lg px-2.5 py-1 shadow-sm text-[11px] font-medium text-center max-w-[94vw]`}
               >
                 <span className="whitespace-nowrap">
                   Click any stop to explore · Switch to Rider View to ride town streets
@@ -636,7 +638,7 @@ export function App() {
               {battleState.announcement && (
                 <div
                   role="status"
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold shadow-md text-center ${
+                  className={`[@media(max-height:500px)]:hidden px-2.5 py-1 rounded-lg border text-[11px] font-semibold shadow-md text-center ${
                     battleState.isPirateTown
                       ? 'bg-[#1b191d] border-[#9e1c24] text-[#fce7e9]'
                       : `${theme.panelBg} ${theme.border} ${theme.ink}`
@@ -647,7 +649,7 @@ export function App() {
               )}
 
               <div
-                className={`flex flex-wrap items-center justify-center gap-1.5 rounded-xl border px-2 py-1 shadow-md text-[11px] ${
+                className={`flex flex-wrap items-center justify-center gap-1.5 rounded-xl border px-2 py-1 [@media(max-height:500px)]:py-0.5 shadow-md text-[11px] ${
                   battleState.isPirateTown
                     ? 'bg-[#1b191d] border-[#9e1c24]/70 text-stone-100'
                     : `${theme.panelBg} ${theme.border} ${theme.ink}`
@@ -700,7 +702,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => sceneControlsRef.current?.focusBattle()}
-                      className="px-2 min-h-[24px] rounded-md bg-amber-500 text-stone-950 hover:bg-amber-400 font-semibold transition-colors whitespace-nowrap"
+                      className="px-2.5 min-h-[30px] sm:min-h-[26px] rounded-md bg-amber-500 text-stone-950 hover:bg-amber-400 font-semibold transition-colors whitespace-nowrap"
                     >
                       Watch
                     </button>
@@ -711,7 +713,7 @@ export function App() {
                       type="button"
                       onClick={() => sceneControlsRef.current?.triggerNavalBattle()}
                       title="Start Pirates vs Navy sea battle"
-                      className={`inline-flex items-center gap-1 px-2 min-h-[24px] rounded-md font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 px-2.5 min-h-[30px] sm:min-h-[26px] rounded-md font-medium transition-colors whitespace-nowrap ${
                         battleState.isPirateTown
                           ? 'bg-[#9e1c24] text-white hover:bg-[#b8252e]'
                           : `${theme.softBg} ${theme.ink} ${theme.softHover}`
@@ -724,7 +726,7 @@ export function App() {
                       type="button"
                       onClick={() => sceneControlsRef.current?.triggerLandBattle()}
                       title="Start Tribal Battalion land battle"
-                      className={`inline-flex items-center gap-1 px-2 min-h-[24px] rounded-md font-medium transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 px-2.5 min-h-[30px] sm:min-h-[26px] rounded-md font-medium transition-colors whitespace-nowrap ${
                         battleState.isPirateTown
                           ? 'bg-stone-800 text-stone-100 hover:bg-stone-700'
                           : `${theme.softBg} ${theme.ink} ${theme.softHover}`
@@ -746,7 +748,7 @@ export function App() {
               onClick={() => setIsHudCollapsed(false)}
               aria-expanded={false}
               title="Show town controls (H)"
-              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-xl border ${theme.border} ${theme.panelBg} ${theme.ink} ${theme.softHover} text-[11px] font-medium shadow-md transition-colors`}
+              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 min-h-[38px] sm:min-h-[34px] rounded-xl border ${theme.border} ${theme.panelBg} ${theme.ink} ${theme.softHover} text-[11px] font-medium shadow-md transition-colors`}
             >
               <ChevronUp className="w-3.5 h-3.5" />
               <span>Controls</span>

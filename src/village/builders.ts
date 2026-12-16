@@ -970,6 +970,24 @@ function buildHorseRider(mats: VillageMaterials, d: THREE.BufferGeometry[]): Hor
   const capBrim = trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 12, 1, false, -Math.PI * 0.45, Math.PI * 0.9), d);
   addPart(riderMounted, capBrim, mats.timberDark, [0, 0.655, 0.1], [0.08, 0, 0]);
 
+  for (const leg of [frontLeftLeg, frontRightLeg, backLeftLeg, backRightLeg]) {
+    mergeStaticGroupByMaterial(leg, d);
+  }
+  mergeStaticGroupByMaterial(neckPivot, d);
+  mergeStaticGroupByMaterial(tailPivot, d);
+  mergeStaticGroupByMaterial(riderMounted, d);
+  mergeStaticGroupByMaterial(horseBody, d, {
+    skipObjects: new Set([
+      frontLeftLeg,
+      frontRightLeg,
+      backLeftLeg,
+      backRightLeg,
+      neckPivot,
+      tailPivot,
+      riderMounted,
+    ]),
+  });
+
   return {
     root,
     horseBody,
@@ -1058,6 +1076,15 @@ function buildManOnFoot(mats: VillageMaterials, d: THREE.BufferGeometry[]): ManO
   const capBrim = trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.025, 12, 1, false, -Math.PI * 0.45, Math.PI * 0.9), d);
   addPart(head, capBrim, mats.timberDark, [0, 0.195, 0.085], [0.08, 0, 0]);
   body.add(head);
+
+  mergeStaticGroupByMaterial(leftLeg, d);
+  mergeStaticGroupByMaterial(rightLeg, d);
+  mergeStaticGroupByMaterial(leftArm, d);
+  mergeStaticGroupByMaterial(rightArm, d, { skipObjects: new Set([spoon]) });
+  mergeStaticGroupByMaterial(head, d);
+  mergeStaticGroupByMaterial(body, d, {
+    skipObjects: new Set([leftLeg, rightLeg, leftArm, rightArm, head]),
+  });
 
   return { root, body, leftLeg, rightLeg, leftArm, rightArm, head, spoon };
 }
@@ -1243,6 +1270,10 @@ function buildSheepMesh(
   addPart(headPivot, earGeo, mats.horseMane, [0.095, 0.02, 0.02], [0, 0, -0.72]);
   body.add(headPivot);
 
+  for (const leg of legs) mergeStaticGroupByMaterial(leg, d);
+  mergeStaticGroupByMaterial(headPivot, d);
+  mergeStaticGroupByMaterial(body, d, { skipObjects: new Set([...legs, headPivot]) });
+
   return { root, body, headPivot, legs };
 }
 
@@ -1311,6 +1342,10 @@ function buildDeerMesh(
   }
 
   body.add(headPivot);
+  for (const leg of legs) mergeStaticGroupByMaterial(leg, d);
+  mergeStaticGroupByMaterial(headPivot, d);
+  mergeStaticGroupByMaterial(body, d, { skipObjects: new Set([...legs, headPivot]) });
+
   return { root, body, headPivot, legs };
 }
 
@@ -1390,6 +1425,11 @@ function buildWolfMesh(
   addPart(headPivot, eyeGeo, mats.windowGlow, [0.062 * s, 0.065 * s, 0.17 * s]);
 
   body.add(headPivot);
+  for (const leg of legs) mergeStaticGroupByMaterial(leg, d);
+  mergeStaticGroupByMaterial(tailPivot, d);
+  mergeStaticGroupByMaterial(headPivot, d);
+  mergeStaticGroupByMaterial(body, d, { skipObjects: new Set([...legs, tailPivot, headPivot]) });
+
   return { root, body, headPivot, legs, tailPivot };
 }
 
@@ -2093,18 +2133,18 @@ function buildForestAndProps(
   }
 
   // 3. Balanced 3D grass tufts across mainland & southern island lawns
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 3200; i++) {
     const angle = rand() * Math.PI * 2;
     const r = 2.2 + Math.pow(rand(), 0.8) * 42.0;
     const x = Math.cos(angle) * r * 1.12;
     const z = Math.sin(angle) * r * 0.96;
     if (!isClearOfVillage(x, z, pathSegments, 2.2, 0.72, extraExclusions)) continue;
-    if (grassTufts.length >= 1600) break;
+    if (grassTufts.length >= 950) break;
     grassTufts.push({
       x,
       y: getTerrainHeight(x, z),
       z,
-      scale: 0.9 + rand() * 0.85,
+      scale: 1.0 + rand() * 0.9,
       rot: rand() * Math.PI * 2,
       shade: rand(),
     });
@@ -2115,7 +2155,7 @@ function buildForestAndProps(
 
   const pineTrunkGeo = trackGeo(buildRealisticPineTrunkGeo(), d);
   const pineCanopyGeo = trackGeo(buildRealisticPineCanopyGeo(), d);
-  const buildPineGroup = (list: ScatterTransform[], eras: TownEra[]) => {
+  const buildPineGroup = (list: ScatterTransform[], eras: TownEra[], castTreeShadows: boolean) => {
     if (list.length === 0) return;
     const trunks = new THREE.InstancedMesh(pineTrunkGeo, mats.trunk, list.length);
     const canopies = new THREE.InstancedMesh(pineCanopyGeo, mats.pineFoliage, list.length);
@@ -2132,19 +2172,19 @@ function buildForestAndProps(
     for (const m of [trunks, canopies]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      m.castShadow = useShadows;
-      m.receiveShadow = useShadows;
+      m.castShadow = useShadows && castTreeShadows;
+      m.receiveShadow = useShadows && castTreeShadows;
       m.computeBoundingSphere();
       scene.add(m);
       for (const e of eras) eraContainers[e].push(m);
     }
   };
-  buildPineGroup(interiorPines, ['day']);
-  buildPineGroup(outerPines, ['day']);
+  buildPineGroup(interiorPines, ['day'], true);
+  buildPineGroup(outerPines, ['day'], false);
 
   const oakTrunkGeo = trackGeo(buildRealisticOakTrunkGeo(), d);
   const oakCrownGeo = trackGeo(buildRealisticOakCanopyGeo(), d);
-  const buildOakGroup = (list: ScatterTransform[], eras: TownEra[]) => {
+  const buildOakGroup = (list: ScatterTransform[], eras: TownEra[], castTreeShadows: boolean) => {
     if (list.length === 0) return;
     const oakTrunks = new THREE.InstancedMesh(oakTrunkGeo, mats.trunk, list.length);
     const oakCrowns = new THREE.InstancedMesh(oakCrownGeo, mats.broadleafFoliage, list.length);
@@ -2169,15 +2209,15 @@ function buildForestAndProps(
     for (const m of [oakTrunks, oakCrowns]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
-      m.castShadow = useShadows;
-      m.receiveShadow = useShadows;
+      m.castShadow = useShadows && castTreeShadows;
+      m.receiveShadow = useShadows && castTreeShadows;
       m.computeBoundingSphere();
       scene.add(m);
       for (const e of eras) eraContainers[e].push(m);
     }
   };
-  buildOakGroup(interiorOaks, ['day']);
-  buildOakGroup(outerOaks, ['day']);
+  buildOakGroup(interiorOaks, ['day'], true);
+  buildOakGroup(outerOaks, ['day'], false);
 
   // Build 3D Swaying Grass Tufts across the Day meadow
   if (grassTufts.length > 0) {
@@ -2198,7 +2238,7 @@ function buildForestAndProps(
     grassInst.instanceMatrix.needsUpdate = true;
     if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
     grassInst.castShadow = false;
-    grassInst.receiveShadow = useShadows;
+    grassInst.receiveShadow = false;
     grassInst.computeBoundingSphere();
     scene.add(grassInst);
     eraContainers.day.push(grassInst);
@@ -2282,7 +2322,7 @@ export function buildVillageWorld(
   const disposables: THREE.BufferGeometry[] = [];
 
   // Contoured coastal terrain (expansive flat town grounds, southern island, sandy seabed & rolling outer hills)
-  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 80, 80), disposables);
+  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 64, 64), disposables);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
