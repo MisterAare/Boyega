@@ -44,7 +44,7 @@ export function RideTopNavBanner({ telemetry }: RideTopNavBannerProps) {
   const { banner } = telemetry;
 
   return (
-    <div className="no-print pointer-events-none fixed top-[calc(3.45rem+env(safe-area-inset-top))] [@media(max-height:500px)]:top-[3.1rem] sm:top-[4.3rem] inset-x-2 sm:inset-x-3 z-20 flex justify-center">
+    <div className="no-print pointer-events-none fixed top-[calc(3.55rem+env(safe-area-inset-top))] [@media(max-height:500px)]:top-[3.2rem] sm:top-[4.45rem] inset-x-2.5 sm:inset-x-4 z-20 flex justify-center">
       <div className="pointer-events-auto flex items-center gap-2 w-full max-w-sm sm:max-w-md bg-[#16191D] text-white border border-white/15 rounded-xl px-2.5 py-1 shadow-lg">
         <div className="w-6 h-6 rounded-lg bg-[#A3E635] inline-flex items-center justify-center shrink-0">
           <TurnIcon direction={banner.direction} />
@@ -269,7 +269,7 @@ export function RideTelemetryDock({
         {/* Slim Route Progress Bar */}
         <div className="relative h-1 w-full rounded-full bg-neutral-100 overflow-hidden">
           <div
-            className="h-full rounded-full bg-[#65A30D] transition-all duration-150"
+            className="h-full rounded-full bg-[#65A30D] transition-[width] duration-150"
             style={{ width: `${Math.max(4, telemetry.progressPct)}%` }}
           />
         </div>

@@ -281,7 +281,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[94dvh] flex flex-col ${theme.surfaceBg} border-0 sm:border ${theme.border} rounded-none sm:rounded-2xl shadow-2xl overflow-hidden print-sheet`}
+        className={`w-full max-w-4xl h-[100dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col ${theme.surfaceBg} border-0 sm:border ${theme.border} rounded-none sm:rounded-2xl shadow-xl overflow-hidden print-sheet`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Action Toolbar (hidden when printing) */}
@@ -434,8 +434,8 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
 
           {/* Full Experience Section */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between border-b border-neutral-200 pb-1.5">
-              <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+            <div className="flex items-center justify-between border-b border-neutral-200 pb-2">
+              <h2 className="font-display text-sm sm:text-base font-semibold text-neutral-900">
                 Experience
               </h2>
               {query && (
@@ -453,19 +453,19 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             </div>
 
             {filteredExperience.length === 0 ? (
-              <p className="text-xs sm:text-sm text-neutral-500 py-4 text-center border border-dashed border-neutral-200 rounded-xl">
+              <p className="text-xs sm:text-sm text-neutral-500 py-6 text-center border border-dashed border-neutral-200 rounded-xl">
                 No roles matched &ldquo;{query}&rdquo;. Try clearing the search filter.
               </p>
             ) : (
-              <div className="space-y-4">
+              <div className="divide-y divide-neutral-200">
                 {filteredExperience.map((exp) => (
-                  <article key={exp.id} className="rounded-xl border border-neutral-200 px-4 py-3.5 space-y-2.5">
+                  <article key={exp.id} className="py-4 first:pt-1 last:pb-1 space-y-2.5">
                     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1">
                       <div>
-                        <h3 className="font-display text-sm sm:text-[15px] font-bold text-neutral-900">
+                        <h3 className="font-display text-sm sm:text-[15px] font-semibold text-neutral-900">
                           {exp.role}, {exp.company}
                         </h3>
-                        <p className="text-xs italic text-neutral-600 mt-0.5">{exp.period}</p>
+                        <p className="text-xs text-neutral-500 mt-0.5 tabular-nums">{exp.period}</p>
                       </div>
                       <button
                         type="button"
@@ -486,8 +486,8 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                     </ul>
 
                     {exp.clientEngagements && exp.clientEngagements.length > 0 && (
-                      <div className="pt-2 border-t border-neutral-100 space-y-1.5">
-                        <h4 className="font-display text-xs font-bold text-neutral-900">
+                      <div className="pt-2.5 mt-2 border-t border-neutral-100 space-y-1.5">
+                        <h4 className="font-display text-xs font-semibold text-neutral-900">
                           Selected Client Engagements
                         </h4>
                         <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-[13px] text-neutral-700 leading-relaxed">
@@ -508,12 +508,12 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
 
           {/* Full Skills Section */}
           <section className="space-y-3">
-            <div className="border-b border-neutral-200 pb-1.5">
-              <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+            <div className="border-b border-neutral-200 pb-2">
+              <h2 className="font-display text-sm sm:text-base font-semibold text-neutral-900">
                 Skills
               </h2>
             </div>
-            <div className="rounded-xl border border-neutral-200 px-4 py-3.5 space-y-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3">
               {FULL_CV_SKILLS.map((group) => (
                 <p key={group.category} className="text-xs sm:text-[13px] text-neutral-700 leading-relaxed">
                   <strong className="font-semibold text-neutral-900">{group.category}:</strong> {group.items}
@@ -523,31 +523,29 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
           </section>
 
           {/* Certifications & Education Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <section className="space-y-2.5">
-              <div className="border-b border-neutral-200 pb-1.5">
-                <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+            <section className="space-y-3">
+              <div className="border-b border-neutral-200 pb-2">
+                <h2 className="font-display text-sm sm:text-base font-semibold text-neutral-900">
                   Certifications
                 </h2>
               </div>
-              <div className="rounded-xl border border-neutral-200 px-4 py-3">
-                <ul className="space-y-1.5 text-xs sm:text-[13px] text-neutral-800">
-                  {FULL_CV_CERTIFICATIONS.map((cert) => (
-                    <li key={cert} className="border-b border-neutral-100 last:border-0 pb-1.5 last:pb-0">
-                      {cert}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ul className="divide-y divide-neutral-100 text-xs sm:text-[13px] text-neutral-800">
+                {FULL_CV_CERTIFICATIONS.map((cert) => (
+                  <li key={cert} className="py-2 first:pt-0.5 last:pb-0.5">
+                    {cert}
+                  </li>
+                ))}
+              </ul>
             </section>
 
-            <section className="space-y-2.5">
-              <div className="border-b border-neutral-200 pb-1.5">
-                <h2 className="font-mono text-xs uppercase tracking-wider text-neutral-800 font-bold">
+            <section className="space-y-4">
+              <div className="border-b border-neutral-200 pb-2">
+                <h2 className="font-display text-sm sm:text-base font-semibold text-neutral-900">
                   Education
                 </h2>
               </div>
-              <div className="rounded-xl border border-neutral-200 px-4 py-3 space-y-2">
+              <div className="space-y-2 pb-2 border-b border-neutral-100">
                 {FULL_CV_EDUCATION.map((edu) => (
                   <p key={edu} className="text-xs sm:text-[13px] text-neutral-800 leading-relaxed">
                     {edu}

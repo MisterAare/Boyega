@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  BattleHudState,
   ERA_CAMPS,
   ERA_PLAZA_EDGES,
   ERA_ROAD_EDGES,
@@ -16,8 +15,16 @@ import {
   VillageStop,
 } from '../data/villageData';
 import { BuiltVillage, buildVillageWorld, getStreamZ, getTerrainHeight, isDryLand } from '../village/builders';
-import { BattleDirector } from '../village/battleSystem';
 import { createVillageMaterials, VillageMaterials } from '../village/materials';
+import {
+  createAtmosphericParticleSystem,
+  createPlanarFlowWater,
+  createPostProcessingPipeline,
+  createVolumetricLightingRig,
+  installPCSSShadowPatch,
+  PostProcessingPipeline,
+} from '../village/graphicsEnhancements';
+import { createAtmosphericSkyDome } from '../village/skyDome';
 import { townAudio } from '../utils/ambientAudio';
 import { ATMOSPHERE_PRESETS, ERA_THEMES } from '../utils/townTheme';
 import {
@@ -37,9 +44,7 @@ export interface SceneControlsHandle {
   resetView: () => void;
   walkTo: (stopId: string) => void;
   returnToStable: () => void;
-  triggerNavalBattle: () => void;
-  triggerLandBattle: () => void;
-  focusBattle: () => void;
+  focusStop: (stopId: string) => void;
 }
 
 interface VillageSceneProps {
@@ -56,7 +61,7 @@ interface VillageSceneProps {
   onControlsReady: (handle: SceneControlsHandle) => void;
   onTelemetryUpdate?: (snapshot: RideTelemetrySnapshot | null) => void;
   onRideCompleted?: (summary: RideSummaryRecord) => void;
-  onBattleStateChange?: (state: BattleHudState) => void;
+  onSceneReady?: () => void;
   isHudCollapsed?: boolean;
 }
 
@@ -278,7 +283,7 @@ export function VillageScene({
   onControlsReady,
   onTelemetryUpdate,
   onRideCompleted,
-  onBattleStateChange,
+  onSceneReady,
   isHudCollapsed = false,
 }: VillageSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -292,7 +297,7 @@ export function VillageScene({
     onControlsReady,
     onTelemetryUpdate,
     onRideCompleted,
-    onBattleStateChange,
+    onSceneReady,
   });
   callbacksRef.current = {
     onSelectStop,
@@ -300,7 +305,7 @@ export function VillageScene({
     onControlsReady,
     onTelemetryUpdate,
     onRideCompleted,
-    onBattleStateChange,
+    onSceneReady,
   };
 
   const activeIdRef = useRef<string | null>(activeStopId);
@@ -373,7 +378,7 @@ export function VillageScene({
     let liveViewW = width;
     let liveViewH = height;
     const getTargetPixelRatio = (w: number) =>
-      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, w < 768 ? 1.05 : 1.25);
+      isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, w < 900 ? 1.0 : w >= 1600 ? 1.05 : 1.15);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -393,7 +398,9 @@ export function VillageScene({
     renderer.toneMappingExposure = initAtmo.exposure;
     renderer.shadowMap.enabled = useShadows;
     if (useShadows) {
-      renderer.shadowMap.type = THREE.PCFShadowMap;
+      installPCSSShadowPatch();
+      // BasicShadowMap uses a non-comparison DepthTexture so our PCSS blocker search runs in GLSL.
+      renderer.shadowMap.type = THREE.BasicShadowMap;
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = true;
     }
@@ -408,7 +415,7 @@ export function VillageScene({
     scene.background = bgColor;
     const initialScale = getResponsiveCamScale(width, height);
     const initialFov = getOverviewFov(width, height);
-    const sceneFog = new THREE.Fog(initAtmo.overviewFogHex, 56 * initialScale, 158 * initialScale);
+    const sceneFog = new THREE.Fog(initAtmo.overviewFogHex, 72 * initialScale, 190 * initialScale);
     scene.fog = sceneFog;
 
     let pmremGenerator: THREE.PMREMGenerator | null = null;
@@ -427,13 +434,13 @@ export function VillageScene({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(DEFAULT_TARGET);
     controls.enableDamping = true;
-    controls.dampingFactor = 0.11;
+    controls.dampingFactor = 0.12;
     controls.screenSpacePanning = false;
     controls.minDistance = 12.0;
     controls.maxDistance = 128;
     controls.minPolarAngle = 0.42;
     controls.maxPolarAngle = 1.08;
-    controls.panSpeed = 1.9;
+    controls.panSpeed = 2.0;
     controls.rotateSpeed = 1.15;
     controls.zoomSpeed = 1.35;
     controls.mouseButtons = {
@@ -458,7 +465,9 @@ export function VillageScene({
     sunLight.position.set(initAtmo.sunPos[0], initAtmo.sunPos[1], initAtmo.sunPos[2]);
     if (useShadows) {
       sunLight.castShadow = true;
-      sunLight.shadow.mapSize.set(768, 768);
+      const shadowRes = width >= 1024 ? 1024 : 768;
+      sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+      sunLight.shadow.radius = 2.4;
       sunLight.shadow.camera.near = 2;
       sunLight.shadow.camera.far = 120;
       const d = 38;
@@ -479,6 +488,7 @@ export function VillageScene({
       emissiveIntensity: 1.6,
       roughness: 0.4,
       fog: false,
+      toneMapped: false,
     });
     const celestialMesh = new THREE.Mesh(celestialGeo, celestialMat);
     celestialMesh.position.copy(sunLight.position).normalize().multiplyScalar(98);
@@ -531,25 +541,45 @@ export function VillageScene({
     mats.water.color.setHex(initAtmo.waterHex);
     mats.windowGlow.emissiveIntensity = initAtmo.windowEmissive;
     mats.fireFlame.emissiveIntensity = initAtmo.flameEmissive;
+    const skyDome = createAtmosphericSkyDome(scene, atmosphereRef.current);
+    celestialMesh.visible = false;
     const world: BuiltVillage = buildVillageWorld(scene, mats, useShadows);
-    const battleDirector = new BattleDirector({
+    const usePlanarReflector = !isSoftwareGl;
+    const reflectionSize = width >= 1280 ? 320 : 256;
+    const planarWater = createPlanarFlowWater(
       scene,
-      mats,
-      ports: world.ports,
-      pirateTownGroups: world.pirateTownGroups,
-      royalGuardObjects: world.royalGuardObjects,
-      useShadows,
-      audio: {
-        onHorn: (isPirate) => townAudio.playBattleHorn(isPirate),
-        onExplosion: () => townAudio.playCannonBlast(),
-        onClash: () => townAudio.playSwordClash(),
-      },
-    });
+      mats.waterNormalA,
+      mats.waterNormalB,
+      usePlanarReflector,
+      reflectionSize,
+      world.disposables,
+    );
+    const particleSystem = createAtmosphericParticleSystem(
+      scene,
+      ERA_CAMPS.day.firePos,
+      world.chimneyWorldPositions,
+    );
+    const volumetricRig = createVolumetricLightingRig(
+      scene,
+      world.ports.lighthouseWorldPos,
+      ERA_CAMPS.day.firePos,
+    );
+    planarWater.setHideDuringReflection([volumetricRig.group, particleSystem.group]);
+    const postPipeline: PostProcessingPipeline | null = !isSoftwareGl
+      ? createPostProcessingPipeline(
+          renderer,
+          scene,
+          camera,
+          width,
+          height,
+          [volumetricRig.group, particleSystem.group],
+          planarWater.setGtaoSkip,
+        )
+      : null;
+
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
-    let lastBattleEmitKey = '';
-    let lastBattleEmitTime = 0;
 
     // Dynamic glowing road route ribbon & destination ring (matches live navigation path)
     const MAX_ROUTE_PTS = 64;
@@ -646,6 +676,7 @@ export function VillageScene({
     const _atmoFogTarget = new THREE.Color();
     const _atmoColorTmp = new THREE.Color();
     const _atmoVecTmp = new THREE.Vector3();
+    const _sunDirTmp = new THREE.Vector3();
 
     // Pre-allocated pool for zero-GC label collision decluttering
     const _pinEntries = VILLAGE_STOPS.map((stop) => ({
@@ -721,10 +752,20 @@ export function VillageScene({
       return true;
     };
 
+    let isUserOrbiting = false;
+    let lastAtmoSeen: TownAtmosphere = atmosphereRef.current;
+
     const onControlStart = () => {
       cameraAutoGlide = false;
+      isUserOrbiting = true;
+      planarWater.setReflectionInterval(6);
+    };
+    const onControlEnd = () => {
+      isUserOrbiting = false;
+      planarWater.setReflectionInterval(adaptiveLowTier ? 6 : 3);
     };
     controls.addEventListener('start', onControlStart);
+    controls.addEventListener('end', onControlEnd);
 
     const pushRideRoute = (
       fromX: number,
@@ -743,7 +784,7 @@ export function VillageScene({
       const p = getStopPlacement(stop, era);
       const vw = container.clientWidth || window.innerWidth;
       const vh = container.clientHeight || window.innerHeight;
-      const isLandscapePhone = vw < 768 && vh <= 500;
+      const isLandscapePhone = vw < 960 && vh <= 500;
       if (isLandscapePhone) {
         _camDesiredTarget.set(
           THREE.MathUtils.clamp(p.position[0] + 3.0, -28.5, 28.5),
@@ -1023,44 +1064,11 @@ export function VillageScene({
       },
       walkTo: startRideTo,
       returnToStable,
-      triggerNavalBattle: () => {
-        if (battleDirector.triggerNavalBattle()) {
-          const center = battleDirector.getActiveArenaCenter();
-          if (center && cameraModeRef.current === 'overview') {
-            _camDesiredTarget.set(center[0], 0.4, center[1]);
-            const offset = camera.position.clone().sub(controls.target);
-            if (offset.length() < 34 || offset.length() > 46) {
-              offset.setLength(38);
-              camera.position.copy(controls.target).add(offset);
-            }
-            cameraAutoGlide = true;
-          }
-          callbacksRef.current.onBattleStateChange?.(battleDirector.getHudState());
-        }
-      },
-      triggerLandBattle: () => {
-        if (battleDirector.triggerLandBattle()) {
-          const center = battleDirector.getActiveArenaCenter();
-          if (center && cameraModeRef.current === 'overview') {
-            _camDesiredTarget.set(center[0], 0.4, center[1]);
-            cameraAutoGlide = true;
-          }
-          callbacksRef.current.onBattleStateChange?.(battleDirector.getHudState());
-        }
-      },
-      focusBattle: () => {
-        const center = battleDirector.getActiveArenaCenter();
-        if (center && cameraModeRef.current === 'overview') {
-          _camDesiredTarget.set(center[0], 0.4, center[1]);
-          const offset = camera.position.clone().sub(controls.target);
-          const isNaval = battleDirector.getHudState().activeBattle === 'naval';
-          const maxDist = isNaval ? 44 : 28;
-          const targetDist = isNaval ? 38 : 25;
-          if (offset.length() > maxDist || (isNaval && offset.length() < 32)) {
-            offset.setLength(targetDist);
-            camera.position.copy(controls.target).add(offset);
-          }
-          cameraAutoGlide = true;
+      focusStop: (stopId: string) => {
+        const stop = stopMap.get(stopId);
+        if (!stop) return;
+        if (cameraModeRef.current === 'overview') {
+          frameStopCamera(stop, activeEraRef.current);
         }
       },
     });
@@ -1158,6 +1166,7 @@ export function VillageScene({
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(getTargetPixelRatio(w));
       renderer.setSize(w, h, false);
+      postPipeline?.setSize(w, h, getTargetPixelRatio(w));
     });
     ro.observe(container);
 
@@ -1166,6 +1175,12 @@ export function VillageScene({
     let shadowFrameCounter = 0;
     let lastLabelProjKey = '';
     let disposed = false;
+    let emaFrameMs = 16.6;
+    let slowFrames = 0;
+    let fastFrames = 0;
+    let adaptiveLowTier = false;
+    let warmupFrames = 0;
+    let emittedSceneReady = false;
 
     const gl2Ctx = renderer.getContext() as WebGL2RenderingContext;
 
@@ -1202,25 +1217,16 @@ export function VillageScene({
           explorerState === 'at_hut' ||
           explorerState === 'returning_to_stable');
 
-      battleDirector.tick(dt, elapsed, camera.quaternion);
-      const battleHud = battleDirector.getHudState();
-      const battleKey = `${battleHud.activeBattle ?? ''}|${battleHud.battleStage ?? ''}|${battleHud.waterWinner}|${battleHud.landRulerTribe}|${battleHud.announcement ?? ''}|${Math.floor(battleHud.progressPct / 4)}`;
-      if (battleKey !== lastBattleEmitKey || now - lastBattleEmitTime > 320) {
-        lastBattleEmitKey = battleKey;
-        lastBattleEmitTime = now;
-        callbacksRef.current.onBattleStateChange?.(battleHud);
-      }
-
       // 1. Smoothly blend Morning / Afternoon / Night atmosphere lighting, sky, sea & stars
       const preset = ATMOSPHERE_PRESETS[atmosphereRef.current];
+      const atmoChanged = lastAtmoSeen !== atmosphereRef.current;
+      if (atmoChanged) {
+        lastAtmoSeen = atmosphereRef.current;
+        if (useShadows) renderer.shadowMap.needsUpdate = true;
+      }
       const atmoLerp = 1 - Math.exp(-3.4 * dt);
       _atmoSkyTarget.setHex(usePovCamera ? preset.riderSkyHex : preset.overviewSkyHex);
       _atmoFogTarget.setHex(usePovCamera ? preset.riderFogHex : preset.overviewFogHex);
-      if (battleHud.isPirateTown) {
-        _atmoColorTmp.setHex(0x282f3a);
-        _atmoSkyTarget.lerp(_atmoColorTmp, 0.24);
-        _atmoFogTarget.lerp(_atmoColorTmp, 0.24);
-      }
       bgColor.lerp(_atmoSkyTarget, atmoLerp);
       sceneFog.color.lerp(_atmoFogTarget, atmoLerp);
 
@@ -1228,7 +1234,7 @@ export function VillageScene({
       sunLight.color.lerp(_atmoColorTmp, atmoLerp);
       sunLight.intensity = THREE.MathUtils.damp(
         sunLight.intensity,
-        battleHud.isPirateTown ? preset.sunIntensity * 0.85 : preset.sunIntensity,
+        preset.sunIntensity,
         3.4,
         dt,
       );
@@ -1295,8 +1301,8 @@ export function VillageScene({
         const viewWNow = liveViewW;
         const viewHNow = liveViewH;
         const camScaleNow = getResponsiveCamScale(viewWNow, viewHNow);
-        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 56 * camScaleNow, 5.5, dt);
-        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 158 * camScaleNow, 5.5, dt);
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 72 * camScaleNow, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 190 * camScaleNow, 5.5, dt);
 
         controls.enabled = true;
         controls.target.x = THREE.MathUtils.clamp(controls.target.x, -34.0, 50.0);
@@ -1321,8 +1327,8 @@ export function VillageScene({
       } else {
         wasInPov = true;
         controls.enabled = false;
-        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 32, 5.5, dt);
-        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 86, 5.5, dt);
+        sceneFog.near = THREE.MathUtils.damp(sceneFog.near, 42, 5.5, dt);
+        sceneFog.far = THREE.MathUtils.damp(sceneFog.far, 108, 5.5, dt);
       }
 
       // 3. Ambient village & nature animations
@@ -1337,6 +1343,25 @@ export function VillageScene({
       if (mats.water.map) {
         mats.water.map.offset.x = (elapsed * 0.14 * ambientRate) % 1;
       }
+
+      const activeAtmo = atmosphereRef.current;
+      const isNightNow = activeAtmo === 'night';
+      const isMorningNow = activeAtmo === 'morning';
+      const reflectionStrength = isNightNow ? 0.56 : isMorningNow ? 0.72 : 0.68;
+      _sunDirTmp.copy(sunLight.position).normalize();
+      skyDome.update(elapsed * ambientRate, _sunDirTmp, activeAtmo, dt);
+      planarWater.update(
+        elapsed * ambientRate,
+        mats.water.color,
+        _sunDirTmp,
+        sunLight.color,
+        sceneFog.color,
+        sceneFog.near,
+        sceneFog.far,
+        reflectionStrength,
+      );
+      particleSystem.update(elapsed * ambientRate, isNightNow, isMorningNow);
+      volumetricRig.update(elapsed * ambientRate, sunLight.position, sunLight.color, activeAtmo);
 
       // Campfire & stew flicker
       world.campfire.flameOuter.scale.set(
@@ -2224,7 +2249,6 @@ export function VillageScene({
       }
 
       // 7c. Animate Port Cranes, Channel Buoys & Purposeful Harbor Missions (Cargo, Pilot, Fishing, Ferry)
-      const isNavalWar = battleHud.activeBattle === 'naval';
       const { cargo, fishing, ferry, pilot, skiff } = world.ports.missions;
       const cargoAtBerth = cargo.stage === 'docked_cargo_ops';
 
@@ -2302,11 +2326,7 @@ export function VillageScene({
         };
 
         // ---- Mission A: Heavy Cargo Freighter (Inbound -> Pilot Escort -> Crane Unload/Load -> Outbound) ----
-        if (isNavalWar && cargo.stage !== 'docked_cargo_ops') {
-          cargo.vessel.root.position.lerp(cargo.berthPos, Math.min(1, dt * 1.8));
-          cargo.vessel.root.rotation.y = steerShortestYaw(cargo.vessel.root.rotation.y, cargo.berthYaw, 2.2);
-          cargo.stage = 'sheltered';
-        } else if (!isNavalWar && cargo.stage === 'sheltered') {
+        if (cargo.stage === 'sheltered') {
           cargo.vessel.t = 0.96;
           cargo.stage = 'docked_cargo_ops';
           cargo.stageTimer = 2.0;
@@ -2407,7 +2427,7 @@ export function VillageScene({
         pilot.beaconMesh.rotation.y += dt * 3.8;
         animatePortActor(pilot.pilotActor);
         const needEscort =
-          !isNavalWar && (cargo.stage === 'awaiting_pilot' || (cargo.stage === 'guided_approach' && cargo.vessel.t < 0.88));
+          cargo.stage === 'awaiting_pilot' || (cargo.stage === 'guided_approach' && cargo.vessel.t < 0.88);
         if (needEscort) {
           pilot.beamMesh.visible = true;
           const leadT = THREE.MathUtils.clamp((Number.isFinite(cargo.vessel.t) ? cargo.vessel.t : 0.45) + 0.085, 0, 0.95);
@@ -2453,10 +2473,6 @@ export function VillageScene({
         pilot.vessel.root.rotation.set(Math.cos(elapsed * 1.7) * 0.018, pilot.yaw, Math.sin(elapsed * 2.0) * 0.032);
 
         // ---- Mission C: Offshore Fishing Trawler ("the one fishing should fish") ----
-        if (isNavalWar && fishing.stage !== 'unloading_dock' && fishing.stage !== 'returning') {
-          fishing.stage = 'returning';
-          fishing.stageTimer = 0;
-        }
         const steerFishShipTo = (tx: number, tz: number, speed: number): boolean => {
           const dx = tx - fishing.x;
           const dz = tz - fishing.z;
@@ -2529,7 +2545,7 @@ export function VillageScene({
           fishing.yaw = steerShortestYaw(fishing.yaw, fishing.berthYaw, 3.2);
           fishing.catchRatio = Math.max(0.15, 1.0 - (fishing.stageTimer / 4.2) * 0.85);
           animatePortActor(fishing.fishermen[1]);
-          if (fishing.stageTimer >= 4.4 && !isNavalWar) {
+          if (fishing.stageTimer >= 4.4) {
             fishing.groundIdx = (fishing.groundIdx + 1) % fishing.groundsPoints.length;
             fishing.stage = 'sailing_out';
             fishing.stageTimer = 0;
@@ -2678,14 +2694,62 @@ export function VillageScene({
         if (v.paddler) animatePortActor(v.paddler);
       }
 
-      // 8. Render scene (update shadows every 4th frame at rest, 2nd frame during active action)
+      // 8. Adaptive GPU pacing governor + render scene
+      if (!isSoftwareGl && postPipeline) {
+        warmupFrames++;
+        const rawMs = dt * 1000;
+        emaFrameMs = emaFrameMs * 0.88 + rawMs * 0.12;
+        if (warmupFrames > 20) {
+          if (emaFrameMs > 26) {
+            slowFrames++;
+            fastFrames = 0;
+            if (slowFrames > 10 && !adaptiveLowTier) {
+              adaptiveLowTier = true;
+              planarWater.setReflectionInterval(6);
+              postPipeline.setGtaoEnabled(false);
+              renderer.setPixelRatio(1);
+              postPipeline.setSize(liveViewW, liveViewH, 1);
+            }
+          } else if (emaFrameMs < 18) {
+            fastFrames++;
+            slowFrames = 0;
+            if (fastFrames > 80 && adaptiveLowTier) {
+              adaptiveLowTier = false;
+              const targetPr = getTargetPixelRatio(liveViewW);
+              planarWater.setReflectionInterval(isUserOrbiting ? 6 : 3);
+              postPipeline.setGtaoEnabled(true);
+              renderer.setPixelRatio(targetPr);
+              postPipeline.setSize(liveViewW, liveViewH, targetPr);
+            }
+          } else {
+            slowFrames = Math.max(0, slowFrames - 1);
+            fastFrames = Math.max(0, fastFrames - 1);
+          }
+        }
+      }
+
       shadowFrameCounter++;
-      const highActionShadows = Boolean(battleHud.activeBattle) || explorerState === 'riding';
-      const shadowMask = highActionShadows ? 1 : 3;
-      if (useShadows && (shadowFrameCounter & shadowMask) === 0) {
+      const highActionShadows = explorerState === 'riding' || explorerState === 'walking_to_horse';
+      const sunSettling = sunLight.position.distanceToSquared(_atmoVecTmp) > 0.04;
+      const shadowInterval = adaptiveLowTier ? 24 : highActionShadows || sunSettling ? 6 : 18;
+      if (useShadows && !isUserOrbiting && shadowFrameCounter % shadowInterval === 0) {
         renderer.shadowMap.needsUpdate = true;
       }
-      renderer.render(scene, camera);
+      if (postPipeline) {
+        const bloomTarget =
+          atmosphereRef.current === 'night'
+            ? 0.5
+            : atmosphereRef.current === 'morning'
+              ? 0.28
+              : 0.16;
+        postPipeline.render(bloomTarget);
+      } else {
+        renderer.render(scene, camera);
+      }
+      if (!emittedSceneReady) {
+        emittedSceneReady = true;
+        callbacksRef.current.onSceneReady?.();
+      }
 
       // 9. Project hut labels onto DOM buttons with 2D collision decluttering (dirty-checked)
       const viewW = liveViewW;
@@ -2693,7 +2757,7 @@ export function VillageScene({
       const labelProjKey = `${viewW}x${viewH}|${usePovCamera ? 1 : 0}|${isHudCollapsedRef.current ? 1 : 0}|${activeIdRef.current ?? ''}|${walkingIdRef.current ?? ''}|${hoveredStopId ?? ''}|${hoveredLabelIdRef.current ?? ''}|${camera.position.x.toFixed(2)},${camera.position.y.toFixed(2)},${camera.position.z.toFixed(2)}|${camera.quaternion.x.toFixed(3)},${camera.quaternion.y.toFixed(3)},${camera.quaternion.z.toFixed(3)}|${camera.fov.toFixed(1)}`;
       if (labelProjKey !== lastLabelProjKey) {
         lastLabelProjKey = labelProjKey;
-        const isLandscapePhone = viewW < 768 && viewH <= 500;
+        const isLandscapePhone = viewW < 960 && viewH <= 500;
         const topSafeY = usePovCamera
           ? viewW < 640
             ? 104
@@ -2710,7 +2774,7 @@ export function VillageScene({
           ? viewH - 96
           : drawerBottomSheet
             ? viewH * 0.41
-            : viewH - (isHudCollapsedRef.current ? 46 : viewW < 640 ? 128 : activeIdRef.current ? 110 : 94);
+            : viewH - (isHudCollapsedRef.current ? 46 : viewW < 640 ? 96 : 68);
         const rightDrawerWidth = isLandscapePhone
           ? 332
           : viewW >= 1024
@@ -2840,8 +2904,8 @@ export function VillageScene({
           }
 
           const isLabelHovered = hoveredLabelIdRef.current === entry.stop.id;
-          const snapX = Math.round(entry.sx * 2) * 0.5;
-          const snapY = Math.round(entry.sy * 2) * 0.5;
+          const snapX = Math.round(entry.sx);
+          const snapY = Math.round(entry.sy);
           const nextTransform = `translate3d(${snapX}px, ${snapY}px, 0) translate(-50%, -100%)`;
           const nextOpacity = entry.dimmed && !isLabelHovered ? '0.68' : '1';
           const nextZ = isLabelHovered ? '20' : entry.priority === 2 ? '15' : '10';
@@ -2876,6 +2940,7 @@ export function VillageScene({
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('end', onControlEnd);
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
@@ -2885,7 +2950,11 @@ export function VillageScene({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
-      battleDirector.dispose();
+      postPipeline?.dispose();
+      skyDome.dispose();
+      volumetricRig.dispose();
+      particleSystem.dispose();
+      planarWater.dispose();
       for (const g of world.disposables) g.dispose();
       celestialGeo.dispose();
       celestialMat.dispose();
@@ -2957,9 +3026,9 @@ export function VillageScene({
               }}
               aria-label={`Travel to ${stop.title}`}
               style={{ opacity: 0, willChange: 'transform' }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg min-h-[26px] pl-1 pr-1.5 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[10px] sm:text-xs font-medium shadow-md border transition-[color,background-color,border-color,box-shadow] hover:ring-2 hover:shadow-lg ${theme.ringFocus} whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 rounded-lg min-h-[26px] pl-1 pr-1.5 py-0.5 sm:pl-1.5 sm:pr-2.5 sm:py-1 text-[10px] sm:text-xs font-medium shadow-sm border transition-colors duration-150 hover:ring-2 ${theme.ringFocus} whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${
                 isActive || isRidingHere
-                  ? `${theme.accentBg} text-white border-transparent shadow-lg`
+                  ? `${theme.accentBg} text-white border-transparent`
                   : `${theme.panelBg} ${theme.ink} ${theme.border} ${theme.softHover}`
               }`}
             >

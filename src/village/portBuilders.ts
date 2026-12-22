@@ -143,6 +143,7 @@ export interface BuiltRiverPorts {
     escort: RiverVesselAnim;
     guard: RiverVesselAnim;
   };
+  lighthouseWorldPos: [number, number, number];
 }
 
 interface FishermanStyle {
@@ -888,13 +889,13 @@ export function buildRiverPorts(
   const quayX = pt.x + landNx * 2.48;
   const quayZ = pt.z + landNz * 2.48;
 
-  // Dredged Deep-Sea Harbor Basin overlay ensuring crisp water depth around piers
-  const coveWater = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(5.6, 32), d), mats.water);
-  coveWater.rotation.x = -Math.PI / 2;
-  coveWater.position.set(pt.x + waterNx * 1.45, 0.052, pt.z + waterNz * 1.45);
-  coveWater.scale.set(1.75, 1.0, 1.28);
-  coveWater.rotation.z = Math.atan2(tan.x, tan.z) - Math.PI / 2;
-  scene.add(coveWater);
+  const sinQ = Math.sin(quayAngle);
+  const cosQ = Math.cos(quayAngle);
+  const lighthouseWorldPos: [number, number, number] = [
+    quayX + 3.25 * cosQ + 4.75 * sinQ,
+    3.92,
+    quayZ - 3.25 * sinQ + 4.75 * cosQ,
+  ];
 
   const attachRoot = (grp: THREE.Group, era: TownEra) => {
     grp.position.set(quayX, 0, quayZ);
@@ -1093,8 +1094,6 @@ export function buildRiverPorts(
   });
 
   // Helper transforming dock local (lx, lz) into exact world coordinates
-  const cosQ = Math.cos(quayAngle);
-  const sinQ = Math.sin(quayAngle);
   const quayToWorld = (lx: number, lz: number): THREE.Vector3 =>
     new THREE.Vector3(quayX + lx * cosQ + lz * sinQ, 0.055, quayZ - lx * sinQ + lz * cosQ);
 
@@ -1125,24 +1124,9 @@ export function buildRiverPorts(
   mergeStaticGroupByMaterial(mainlandPassengers, d);
   dayPort.add(mainlandPassengers);
 
-  // Pirate Harbor Occupation Overlay (Jolly Rogers, rum casks, treasure chests & pier skull torches)
+  // Peaceful harbor: no pirate flags, loot crates, or battle overlays
   const piratePortGroup = new THREE.Group();
   piratePortGroup.visible = false;
-  const addPortJollyFlag = (px: number, py: number, pz: number, sc = 1) => {
-    addPart(piratePortGroup, trackGeo(new THREE.CylinderGeometry(0.032 * sc, 0.04 * sc, 1.15 * sc, 6), d), mats.pirateHull, [px, py + 0.58 * sc, pz]);
-    addPart(piratePortGroup, trackGeo(new THREE.BoxGeometry(0.04 * sc, 0.46 * sc, 0.68 * sc), d), mats.pirateFlagMat, [px, py + 0.96 * sc, pz + 0.34 * sc]);
-    addPart(piratePortGroup, trackGeo(new THREE.SphereGeometry(0.075 * sc, 6, 6), d), mats.sailCanvas, [px, py + 1.18 * sc, pz]);
-  };
-  addPortJollyFlag(-2.35, 2.95, -0.72, 1.25); // Customs House peak
-  addPortJollyFlag(3.25, 4.7, 4.75, 1.15);   // Sea Lighthouse top
-  addPortJollyFlag(-3.1, 0.36, 4.7, 0.95);   // West Pier head
-  // Stacked pirate rum barrels & overflowing gold chests on wharf
-  addPart(piratePortGroup, trackGeo(new THREE.BoxGeometry(0.62, 0.34, 0.42), d), mats.pirateHull, [0.65, 0.54, 1.05], [0, 0.35, 0]);
-  addPart(piratePortGroup, trackGeo(new THREE.BoxGeometry(0.54, 0.08, 0.34), d), mats.brass, [0.65, 0.72, 1.05], [0, 0.35, 0]);
-  addPart(piratePortGroup, trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.48, 8), d), mats.pirateCrimson, [-1.55, 0.6, 0.65]);
-  addPart(piratePortGroup, trackGeo(new THREE.CylinderGeometry(0.22, 0.2, 0.48, 8), d), mats.pirateHull, [-1.15, 0.6, 0.85]);
-  mergeStaticGroupByMaterial(piratePortGroup, d);
-  dayPort.add(piratePortGroup);
 
   attachRoot(dayPort, 'day');
 
@@ -1580,5 +1564,6 @@ export function buildRiverPorts(
       escort: escortAnim,
       guard: guardAnim,
     },
+    lighthouseWorldPos,
   };
 }

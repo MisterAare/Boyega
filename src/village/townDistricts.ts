@@ -1512,90 +1512,14 @@ export function buildTownDistricts(
   // Clear flat meadow reserve for Land Tribal Battalion battles, cavalry flanks & siege camps
   exclusionZones.push({ x: 17.2, z: -8.8, radius: 5.4 });
 
-  // =========================================================================
-  // 11. PIRATE TOWN OCCUPATION OVERLAY (visible only when Pirates rule water)
-  // =========================================================================
-  const pirateTownGroup = new THREE.Group();
-  pirateTownGroup.visible = false;
-
-  const addTownJollyFlag = (px: number, py: number, pz: number, sc = 1, rotY = 0) => {
-    const fg = new THREE.Group();
-    fg.position.set(px, py, pz);
-    fg.rotation.y = rotY;
-    addPart(fg, trackGeo(new THREE.CylinderGeometry(0.036 * sc, 0.048 * sc, 1.75 * sc, 6), d), mats.pirateHull, [0, 0.88 * sc, 0]);
-    addPart(fg, trackGeo(new THREE.BoxGeometry(0.045 * sc, 0.54 * sc, 0.84 * sc), d), mats.pirateFlagMat, [0, 1.44 * sc, 0.42 * sc]);
-    addPart(fg, trackGeo(new THREE.SphereGeometry(0.08 * sc, 6, 6), d), mats.sailCanvas, [0, 1.78 * sc, 0]);
-    addPart(fg, trackGeo(new THREE.BoxGeometry(0.24 * sc, 0.05 * sc, 0.24 * sc), d), mats.pirateCrimson, [0, 1.12 * sc, 0]);
-    pirateTownGroup.add(fg);
-  };
-
-  // Landmark Pirate Banners & Skull Standards across the whole town
-  addTownJollyFlag(1.35, 0, -1.35, 1.05, 0.6);    // Central Plaza East
-  addTownJollyFlag(-1.35, 0, 1.35, 1.05, -0.6);   // Central Plaza West
-  addTownJollyFlag(6.4, 2.15, -4.6, 1.25, 0.2);   // Grand Market Obelisk
-  addTownJollyFlag(2.15, 0, -1.25, 1.0, 0.8);     // Grand Market Entrance
-  addTownJollyFlag(-25.8, 4.9, -3.45, 1.4, 0.0);  // Western Royal Palace Dome
-  addTownJollyFlag(-21.6, 0, -6.4, 1.05, 0.4);    // Royal Palace Courtyard
-  addTownJollyFlag(-6.6, 4.8, -18.75, 1.35, 0.1); // Governor's Palace Dome
-  addTownJollyFlag(23.2, 4.2, -16.8, 1.3, -0.5);  // Barracks Garrison Tower
-  addTownJollyFlag(20.6, 0, -14.2, 1.0, -0.4);    // Barracks Gate
-  addTownJollyFlag(0.1, 3.55, -6.5, 1.05, 0);     // North Gate Archway
-  addTownJollyFlag(-18.2, 3.55, -4.4, 1.05, 1.57); // West Royal Gate Archway
-  addTownJollyFlag(-12.6, 4.85, 25.0, 1.35, 0);   // Island Castle Keep
-
-  // Pirate Loot Caches (Treasure Chests, Rum Barrels & Skull Pikes)
-  const addLootCache = (lx: number, lz: number, rotY = 0) => {
-    const lc = new THREE.Group();
-    lc.position.set(lx, 0, lz);
-    lc.rotation.y = rotY;
-    addPart(lc, trackGeo(new THREE.BoxGeometry(0.56, 0.34, 0.38), d), mats.pirateHull, [0, 0.17, 0]);
-    addPart(lc, trackGeo(new THREE.BoxGeometry(0.58, 0.09, 0.4), d), mats.brass, [0, 0.34, 0]);
-    addPart(lc, trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 8), d), mats.pirateCrimson, [-0.48, 0.21, 0.1]);
-    addPart(lc, trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 8), d), mats.timberDark, [0.46, 0.21, -0.08]);
-    addPart(lc, trackGeo(new THREE.CylinderGeometry(0.024, 0.03, 0.95, 5), d), mats.timberDark, [0.35, 0.48, 0.26]);
-    addPart(lc, trackGeo(new THREE.SphereGeometry(0.085, 7, 7), d), mats.sailCanvas, [0.35, 0.98, 0.26]);
-    pirateTownGroup.add(lc);
-  };
-  addLootCache(1.6, 1.4, 0.5);      // Central Plaza loot
-  addLootCache(5.4, -2.3, -0.4);    // Market loot
-  addLootCache(-22.2, -3.2, 0.8);   // Royal Palace loot
-  addLootCache(19.6, -13.4, -0.6);  // Barracks gate loot
-
-  // Batch static pirate skull banners, crates & treasure chests before adding animated buccaneers
-  mergeStaticGroupByMaterial(pirateTownGroup, d);
-  setShadow(pirateTownGroup, useShadows, useShadows);
-
   // Batch district spur roads into a single dirt surface draw call
   mergeStaticGroupByMaterial(roadSpurGroup, d, { castShadow: false, receiveShadow: useShadows });
   scene.add(roadSpurGroup);
   eraContainers.day.push(roadSpurGroup);
 
-  // 8 Animated Pirate Buccaneer Enforcers stationed at key town posts
-  const pirateGuardPosts: { x: number; z: number; rot: number; phase: number }[] = [
-    { x: -1.15, z: -1.15, rot: 0.75, phase: 0.2 },
-    { x: 1.15, z: 1.15, rot: -2.4, phase: 1.4 },
-    { x: 4.8, z: -3.2, rot: 0.35, phase: 2.1 },
-    { x: -0.65, z: -5.8, rot: 0.1, phase: 0.9 },
-    { x: 0.85, z: -5.8, rot: -0.1, phase: 2.8 },
-    { x: -17.4, z: -3.7, rot: 1.55, phase: 1.7 },
-    { x: 20.1, z: -14.8, rot: -0.7, phase: 3.1 },
-    { x: -5.4, z: -16.8, rot: 0.2, phase: 2.5 },
-  ];
-  pirateGuardPosts.forEach((pg, idx) => {
-    const buccaneer = buildTownPerson(mats, d, {
-      tunic: idx % 2 === 0 ? mats.pirateHull : mats.pirateCrimson,
-      pants: mats.modernCharcoal,
-      hat: idx % 2 === 0 ? mats.pirateHull : mats.pirateCrimson,
-      spear: true,
-    });
-    buccaneer.root.position.set(pg.x, 0, pg.z);
-    buccaneer.root.rotation.y = pg.rot;
-    pirateTownGroup.add(buccaneer.root);
-    npcs.push({ kind: 'guard', ...buccaneer, phase: pg.phase });
-  });
-
-  scene.add(pirateTownGroup);
-  eraContainers.day.push(pirateTownGroup);
+  // Peaceful village: keep an empty hidden group placeholder so no pirate flags or battles appear
+  const pirateTownGroup = new THREE.Group();
+  pirateTownGroup.visible = false;
 
   return {
     npcs,

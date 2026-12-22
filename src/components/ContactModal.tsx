@@ -77,10 +77,10 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
       onClick={onClose}
     >
       <div
-        className={`w-full max-w-md max-h-[94dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6`}
+        className={`w-full max-w-md max-h-[92dvh] overflow-y-auto drawer-scroll ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-xl px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sm:hidden [@media(max-height:500px)]:hidden flex justify-center pb-2">
+        <div className="sm:hidden [@media(max-height:500px)]:hidden flex justify-center pb-2.5">
           <span className="w-9 h-1 rounded-full bg-neutral-300" />
         </div>
         <div className={`flex items-start justify-between gap-4 pb-3.5 border-b ${theme.border}`}>

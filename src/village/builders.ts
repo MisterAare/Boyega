@@ -14,6 +14,11 @@ import {
   buildCowMesh,
   buildDuckMesh,
 } from './eraBuilders';
+import {
+  buildDisplacedCoastalRockGeo,
+  buildFractalTreeTemplate,
+  buildReedClusterGeo,
+} from './fractalTrees';
 import { VillageMaterials } from './materials';
 import { mergeStaticGroupByMaterial } from './meshBatching';
 import { buildRiverPorts, BuiltRiverPorts } from './portBuilders';
@@ -120,8 +125,7 @@ export interface BuiltVillage {
   windmillBlades: THREE.Group[];
   waterwheels: THREE.Group[];
   selectionRing: THREE.Mesh;
-  pirateTownGroups: THREE.Group[];
-  royalGuardObjects: THREE.Object3D[];
+  chimneyWorldPositions: [number, number, number][];
   disposables: THREE.BufferGeometry[];
 }
 
@@ -1521,50 +1525,8 @@ function buildStreamAndBridge(
   islandSand.receiveShadow = useShadows;
   scene.add(islandSand);
 
-  // 2. Expansive Open Sea Surface stretching from mainland shoreline to southern & eastern horizon
-  const cols = 76;
-  const rows = 32;
-  const seaPositions: number[] = [];
-  const seaUvs: number[] = [];
-  const seaIndices: number[] = [];
-
-  for (let r = 0; r <= rows; r++) {
-    const v = r / rows;
-    const vPow = Math.pow(v, 1.35);
-    for (let c = 0; c <= cols; c++) {
-      const u = c / cols;
-      const vx = -115 + u * 230;
-      const zStart = getStreamZ(vx) - 2.15;
-      const zEnd = 128;
-      const vz = zStart + (zEnd - zStart) * vPow;
-
-      const iDist = getIslandDist(vx, vz);
-      // Submerge water cleanly inside the dry Southern Harbor Island interior
-      const vy = iDist < 0.91 ? -0.52 : iDist < 0.94 ? THREE.MathUtils.lerp(-0.52, 0.056, (iDist - 0.91) / 0.03) : 0.056;
-
-      seaPositions.push(vx, vy, vz);
-      seaUvs.push(vx * 0.048, vz * 0.048);
-    }
-  }
-  const stride = cols + 1;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const a = r * stride + c;
-      const b = a + 1;
-      const cIdx = a + stride;
-      const dIdx = cIdx + 1;
-      seaIndices.push(a, cIdx, b, b, cIdx, dIdx);
-    }
-  }
-  const seaGeo = trackGeo(new THREE.BufferGeometry(), d);
-  seaGeo.setAttribute('position', new THREE.Float32BufferAttribute(seaPositions, 3));
-  seaGeo.setAttribute('uv', new THREE.Float32BufferAttribute(seaUvs, 2));
-  seaGeo.setIndex(seaIndices);
-  seaGeo.computeVertexNormals();
-
-  const seaMesh = new THREE.Mesh(seaGeo, mats.water);
-  seaMesh.receiveShadow = false;
-  scene.add(seaMesh);
+  // 2. Sea surface is mounted by `createPlanarFlowWater` (Planar Reflection + RG Flow Map + Gerstner waves)
+  // in VillageScene.tsx so it integrates seamlessly with oblique clipping & GTAO pass skipping.
 
   // 3. Grand Stone & Timber Sea-Channel Bridge (-2.5, 17.8) spanning 6.8m across the harbor channel
   const bridge = new THREE.Group();
@@ -2216,7 +2178,51 @@ function buildForestAndProps(
       for (const e of eras) eraContainers[e].push(m);
     }
   };
-  buildOakGroup(interiorOaks, ['day'], true);
+  // Recursive 3D Fractal Trees with alpha-masked botanical leaf cards for hero interior groves
+  if (interiorOaks.length > 0) {
+    const fractalA = buildFractalTreeTemplate(4093, 3);
+    const fractalB = buildFractalTreeTemplate(8171, 3);
+    trackGeo(fractalA.woodGeo, d);
+    trackGeo(fractalA.leafGeo, d);
+    trackGeo(fractalB.woodGeo, d);
+    trackGeo(fractalB.leafGeo, d);
+
+    const groupA = interiorOaks.filter((_, idx) => idx % 2 === 0);
+    const groupB = interiorOaks.filter((_, idx) => idx % 2 === 1);
+    const mountFractalBatch = (list: ScatterTransform[], tpl: { woodGeo: THREE.BufferGeometry; leafGeo: THREE.BufferGeometry }) => {
+      if (list.length === 0) return;
+      const woodInst = new THREE.InstancedMesh(tpl.woodGeo, mats.trunk, list.length);
+      const leafInst = new THREE.InstancedMesh(tpl.leafGeo, mats.leafCardFoliage, list.length);
+      list.forEach((b, i) => {
+        dummy.position.set(b.x, b.y - 0.06, b.z);
+        dummy.rotation.set((b.shade - 0.5) * 0.04, b.rot, (0.5 - b.shade) * 0.04);
+        const s = b.scale * (0.94 + b.shade * 0.18);
+        dummy.scale.set(s, s * (0.96 + b.shade * 0.12), s);
+        dummy.updateMatrix();
+        woodInst.setMatrixAt(i, dummy.matrix);
+        leafInst.setMatrixAt(i, dummy.matrix);
+        if (b.shade > 0.86) {
+          color.setHSL(0.11 + b.shade * 0.04, 0.72, 0.52);
+        } else {
+          color.setHSL(0.24 + b.shade * 0.07, 0.58 + b.shade * 0.12, 0.42 + b.shade * 0.14);
+        }
+        leafInst.setColorAt(i, color);
+      });
+      woodInst.castShadow = useShadows;
+      woodInst.receiveShadow = useShadows;
+      leafInst.castShadow = useShadows;
+      leafInst.receiveShadow = false;
+      for (const m of [woodInst, leafInst]) {
+        m.instanceMatrix.needsUpdate = true;
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        m.computeBoundingSphere();
+        scene.add(m);
+        eraContainers.day.push(m);
+      }
+    };
+    mountFractalBatch(groupA, fractalA);
+    mountFractalBatch(groupB, fractalB);
+  }
   buildOakGroup(outerOaks, ['day'], false);
 
   // Build 3D Swaying Grass Tufts across the Day meadow
@@ -2292,23 +2298,67 @@ function buildForestAndProps(
     }
   }
 
-  // Meadow Boulders (Day meadow)
+  // Displacement-mapped rocky outcrops & boulders (real vertex height displacement + normal/roughness PBR)
   if (rocks.length > 0) {
-    const rockGeo = trackGeo(new THREE.DodecahedronGeometry(0.45, 0), d);
-    const rockInst = new THREE.InstancedMesh(rockGeo, mats.darkStone, rocks.length);
+    const rockGeo = trackGeo(buildDisplacedCoastalRockGeo(), d);
+    const rockInst = new THREE.InstancedMesh(rockGeo, mats.displacedRock, rocks.length);
     rocks.forEach((r, i) => {
-      dummy.position.set(r.x, r.y + 0.14 * r.scale, r.z);
-      dummy.rotation.set(r.shade * 0.6, r.rot, r.shade * 0.4);
-      dummy.scale.set(r.scale * 1.2, r.scale * 0.72, r.scale * 0.95);
+      dummy.position.set(r.x, r.y + 0.04 * r.scale, r.z);
+      dummy.rotation.set(r.shade * 0.25, r.rot, r.shade * 0.2);
+      dummy.scale.set(r.scale * 0.82, r.scale * 0.62, r.scale * 0.78);
       dummy.updateMatrix();
       rockInst.setMatrixAt(i, dummy.matrix);
     });
     rockInst.instanceMatrix.needsUpdate = true;
-    rockInst.castShadow = false;
+    rockInst.castShadow = useShadows;
     rockInst.receiveShadow = useShadows;
     rockInst.computeBoundingSphere();
     scene.add(rockInst);
     eraContainers.day.push(rockInst);
+  }
+
+  // Alpha-masked coastal reeds & cattails lining mainland shoreline & Southern Harbor Island bank
+  const reedPositions: { x: number; z: number; scale: number; rot: number }[] = [];
+  for (let wx = -32; wx <= 32; wx += 2.3) {
+    // Skip central bridge & harbor seawall quay zone
+    if (Math.abs(wx + 2.5) < 3.0) continue;
+    if (wx > 10.5 && wx < 22.5) continue;
+    const sz = getStreamZ(wx) - 2.35 + (rand() - 0.5) * 0.65;
+    reedPositions.push({
+      x: wx + (rand() - 0.5) * 0.9,
+      z: sz,
+      scale: 0.72 + rand() * 0.56,
+      rot: rand() * Math.PI * 2,
+    });
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const rx = 0.8 + Math.cos(a) * 21.8 * 0.96;
+    const rz = 27.8 + Math.sin(a) * 7.2 * 0.96;
+    if (rz < 22.5 && Math.abs(rx + 2.5) < 3.5) continue; // keep island ferry/bridge landing open
+    reedPositions.push({
+      x: rx,
+      z: rz,
+      scale: 0.68 + rand() * 0.48,
+      rot: rand() * Math.PI * 2,
+    });
+  }
+  if (reedPositions.length > 0) {
+    const reedGeo = trackGeo(buildReedClusterGeo(), d);
+    const reedInst = new THREE.InstancedMesh(reedGeo, mats.coastalReed, reedPositions.length);
+    reedPositions.forEach((rp, i) => {
+      dummy.position.set(rp.x, -0.02, rp.z);
+      dummy.rotation.set(0, rp.rot, 0);
+      dummy.scale.setScalar(rp.scale);
+      dummy.updateMatrix();
+      reedInst.setMatrixAt(i, dummy.matrix);
+    });
+    reedInst.instanceMatrix.needsUpdate = true;
+    reedInst.castShadow = false;
+    reedInst.receiveShadow = useShadows;
+    reedInst.computeBoundingSphere();
+    scene.add(reedInst);
+    eraContainers.day.push(reedInst);
   }
 }
 
@@ -2321,8 +2371,8 @@ export function buildVillageWorld(
 ): BuiltVillage {
   const disposables: THREE.BufferGeometry[] = [];
 
-  // Contoured coastal terrain (expansive flat town grounds, southern island, sandy seabed & rolling outer hills)
-  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 64, 64), disposables);
+  // Contoured coastal terrain with procedural vertex height displacement outside the flat town square
+  const groundGeo = trackGeo(new THREE.PlaneGeometry(210, 210, 72, 72), disposables);
   groundGeo.rotateX(-Math.PI / 2);
   const gPos = groundGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
@@ -2331,6 +2381,26 @@ export function buildVillageWorld(
     gPos.setY(i, getTerrainHeight(vx, vz));
   }
   groundGeo.computeVertexNormals();
+
+  // Subtle GPU displacement-map relief on rolling hills beyond the flat coastal village & island
+  mats.grass.customProgramCacheKey = () => 'terrain-displace-v1';
+  mats.grass.onBeforeCompile = (shader) => {
+    shader.uniforms.uDispMap = { value: mats.rockDisplacementMap };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D uDispMap;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float distCenter = length(transformed.xz);
+        float hillMask = smoothstep(31.5, 46.0, distCenter) * step(0.05, transformed.y);
+        float dSample = texture2D(uDispMap, transformed.xz * 0.032).r - 0.5;
+        transformed.y += dSample * 1.15 * hillMask;`,
+      );
+  };
 
   const ground = new THREE.Mesh(groundGeo, mats.grass);
   ground.receiveShadow = useShadows;
@@ -2677,6 +2747,28 @@ export function buildVillageWorld(
     });
   });
 
+  // Collect exact world chimney positions for animated smoke particle plumes
+  const chimneyWorldPositions: [number, number, number][] = [];
+  for (const stop of VILLAGE_STOPS) {
+    const p = getStopPlacement(stop, 'day');
+    let lx = 0;
+    let ly = 0;
+    let lz = 0;
+    if (stop.architecture === 'cottage') { lx = -0.65; ly = 2.8; lz = -0.45; }
+    else if (stop.architecture === 'workshop') { lx = 0.72; ly = 2.9; lz = -0.3; }
+    else if (stop.architecture === 'lodge') { lx = -0.88; ly = 3.3; lz = -0.45; }
+    else if (stop.architecture === 'watermill') { lx = -0.68; ly = 2.9; lz = -0.25; }
+    else if (stop.architecture === 'shiremound') { lx = 0.35; ly = 1.95; lz = -0.2; }
+    else continue;
+    const s = Math.sin(p.rotationY);
+    const c = Math.cos(p.rotationY);
+    chimneyWorldPositions.push([
+      p.position[0] + lx * c + lz * s,
+      ly,
+      p.position[1] - lx * s + lz * c,
+    ]);
+  }
+
   return {
     hutGroups,
     interactiveMeshes,
@@ -2698,8 +2790,7 @@ export function buildVillageWorld(
     windmillBlades,
     waterwheels,
     selectionRing,
-    pirateTownGroups: [districts.pirateTownGroup, ports.piratePortGroup],
-    royalGuardObjects: districts.royalGuardObjects,
+    chimneyWorldPositions,
     disposables,
   };
 }

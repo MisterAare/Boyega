@@ -9,7 +9,9 @@ import {
   ExternalLink,
   FileText,
   FolderGit2,
+  Link2,
   Mail,
+  MessageCircle,
   MessageSquare,
   Pause,
   Phone,
@@ -65,6 +67,7 @@ export function HutDetailDrawer({
   onOpenResumeModal,
 }: HutDetailDrawerProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const currentIdx = stop ? OUTER_HUTS.findIndex((h) => h.id === stop.id) : -1;
   const prevHut =
@@ -112,13 +115,23 @@ export function HutDetailDrawer({
     setTimeout(() => setCopiedEmail(false), 1800);
   };
 
+  const handleCopyStopLink = () => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const url = `${base}#stop=${encodeURIComponent(stop.id)}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
+
   return (
     <aside
       aria-label={`${showCombinedExperience ? 'All Experience' : stop.title} details`}
-      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[55dvh] sm:left-auto sm:top-[4.35rem] sm:right-3 md:right-4 sm:bottom-3 md:bottom-4 sm:w-[348px] md:w-[392px] lg:w-[436px] sm:max-h-none max-sm:[@media(max-height:500px)]:left-auto max-sm:[@media(max-height:500px)]:top-[3.3rem] max-sm:[@media(max-height:500px)]:right-2 max-sm:[@media(max-height:500px)]:bottom-2 max-sm:[@media(max-height:500px)]:w-[min(336px,52vw)] max-sm:[@media(max-height:500px)]:max-h-none max-sm:[@media(max-height:500px)]:rounded-2xl max-sm:[@media(max-height:500px)]:border flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden`}
+      className={`no-print fixed z-30 left-0 right-0 bottom-0 max-h-[58dvh] sm:left-auto sm:top-[4.45rem] sm:right-4 sm:bottom-4 sm:w-[368px] md:w-[404px] lg:w-[440px] sm:max-h-none [@media(max-height:500px)]:left-auto [@media(max-height:500px)]:top-[3.45rem] [@media(max-height:500px)]:right-2.5 [@media(max-height:500px)]:bottom-2.5 [@media(max-height:500px)]:w-[min(360px,48vw)] [@media(max-height:500px)]:max-h-none [@media(max-height:500px)]:rounded-2xl [@media(max-height:500px)]:border flex flex-col ${theme.surfaceBg} border-t sm:border ${theme.border} rounded-t-2xl sm:rounded-2xl shadow-xl overflow-hidden`}
     >
       {/* Mobile Sheet Handle */}
-      <div className={`sm:hidden max-sm:[@media(max-height:500px)]:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
+      <div className={`sm:hidden [@media(max-height:500px)]:hidden pt-2 pb-0.5 flex justify-center ${theme.panelBg} shrink-0`}>
         <span className="w-9 h-1 rounded-full bg-neutral-300" />
       </div>
 
@@ -153,14 +166,27 @@ export function HutDetailDrawer({
             </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close stop details"
-            className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyStopLink}
+              title={copiedLink ? 'Link copied!' : 'Copy direct link to this stop'}
+              aria-label="Copy direct link to this stop"
+              className={`w-9 h-9 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${
+                copiedLink ? `${theme.accentBg} text-white border-transparent` : `${theme.ink} ${theme.softHover}`
+              } transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            >
+              {copiedLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close stop details"
+              className={`w-9 h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Auto-Tour slim status strip when active */}
@@ -267,7 +293,7 @@ export function HutDetailDrawer({
                 type="button"
                 onClick={onDismissRideSummary}
                 aria-label="Dismiss arrival notice"
-                className={`${theme.mutedInk} hover:${theme.ink} p-0.5 rounded`}
+                className={`${theme.mutedInk} hover:text-[#172114] p-0.5 rounded transition-colors`}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -329,7 +355,7 @@ export function HutDetailDrawer({
               <button
                 type="button"
                 onClick={handleCopyEmail}
-                className={`inline-flex items-center gap-1 text-xs font-medium ${theme.mutedInk} hover:${theme.ink} shrink-0 px-2 py-1 rounded-md ${theme.softHover}`}
+                className={`inline-flex items-center gap-1 text-xs font-medium ${theme.mutedInk} hover:text-[#172114] shrink-0 px-2 py-1 rounded-md ${theme.softHover} transition-colors`}
               >
                 {copiedEmail ? (
                   <>
@@ -344,6 +370,22 @@ export function HutDetailDrawer({
                 )}
               </button>
             </div>
+
+            <a
+              href={`https://wa.me/${PROFILE.phone.replace(/[^0-9]/g, '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex items-center justify-between gap-3 rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-2.5 transition-colors hover:border-emerald-600/50 ${theme.ink}`}
+            >
+              <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium min-w-0">
+                <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">Chat on WhatsApp</span>
+              </span>
+              <span className="text-xs text-emerald-700 font-medium inline-flex items-center gap-1 shrink-0">
+                Open
+                <ExternalLink className="w-3 h-3" />
+              </span>
+            </a>
           </div>
         )}
 
@@ -444,7 +486,7 @@ export function HutDetailDrawer({
                   className={`mt-2 h-2 w-full rounded-full ${theme.softBg} overflow-hidden`}
                 >
                   <div
-                    className={`h-full rounded-full ${theme.accentBg} transition-all duration-300`}
+                    className={`h-full rounded-full ${theme.accentBg} transition-[width] duration-200`}
                     style={{ width: `${bar.percent}%` }}
                   />
                 </div>
@@ -461,7 +503,7 @@ export function HutDetailDrawer({
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`group block rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-3 shadow-sm hover:shadow-md transition-all`}
+                className={`group block rounded-xl ${theme.panelBg} border ${theme.border} px-3.5 py-3 shadow-sm hover:shadow-md transition-shadow duration-150`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-2.5 min-w-0">
@@ -505,7 +547,7 @@ export function HutDetailDrawer({
             href={stop.repoUrl.url}
             target="_blank"
             rel="noopener noreferrer"
-            className={`group flex items-center justify-between gap-2.5 rounded-xl ${theme.softBg} border ${theme.border} px-3.5 py-2.5 hover:shadow-sm transition-all`}
+            className={`group flex items-center justify-between gap-2.5 rounded-xl ${theme.softBg} border ${theme.border} px-3.5 py-2.5 hover:bg-[#E4EEDD] transition-colors duration-150`}
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <span className={`w-8 h-8 rounded-lg ${theme.accentBg} text-white inline-flex items-center justify-center shrink-0`}>

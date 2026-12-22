@@ -81,6 +81,13 @@ export interface VillageMaterials {
   tribeVanguardMat: THREE.MeshStandardMaterial;
   tribeVerdantMat: THREE.MeshStandardMaterial;
   tribeCobaltMat: THREE.MeshStandardMaterial;
+  // Enhanced PBR, alpha-masked botanical & displaced rock materials
+  leafCardFoliage: THREE.MeshStandardMaterial;
+  coastalReed: THREE.MeshStandardMaterial;
+  displacedRock: THREE.MeshStandardMaterial;
+  rockDisplacementMap: THREE.DataTexture;
+  waterNormalA: THREE.DataTexture;
+  waterNormalB: THREE.DataTexture;
   windTime: { value: number };
   textures: THREE.Texture[];
   materials: THREE.Material[];
@@ -154,7 +161,7 @@ function makeMeadowTextures(maxAniso: number): {
   bumpCanvas.height = size;
   const bCtx = bumpCanvas.getContext('2d')!;
 
-  ctx.fillStyle = '#6B992C';
+  ctx.fillStyle = '#567F28';
   ctx.fillRect(0, 0, size, size);
 
   bCtx.fillStyle = '#787878';
@@ -575,6 +582,445 @@ function makePirateFlagTexture(maxAniso: number): THREE.CanvasTexture {
   return tex;
 }
 
+// ---------- PROCEDURAL PBR NORMAL / ROUGHNESS / DISPLACEMENT / ALPHA MASK GENERATORS ----------
+
+function hash2D(x: number, y: number, seed: number): number {
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function tileableValueNoise(x: number, y: number, period: number, seed: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const x0 = ((xi % period) + period) % period;
+  const y0 = ((yi % period) + period) % period;
+  const x1 = (x0 + 1) % period;
+  const y1 = (y0 + 1) % period;
+  const a = hash2D(x0, y0, seed);
+  const b = hash2D(x1, y0, seed);
+  const c = hash2D(x0, y1, seed);
+  const d = hash2D(x1, y1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function tileableFbm(u: number, v: number, baseFreq: number, octaves: number, seed: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let freq = baseFreq;
+  for (let o = 0; o < octaves; o++) {
+    sum += amp * tileableValueNoise(u * freq, v * freq, freq, seed + o * 71);
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+function heightToNormalDataTexture(
+  heights: Float32Array,
+  size: number,
+  strength: number,
+  repeat: number,
+  maxAniso: number,
+): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const hL = heights[y * size + xm];
+      const hR = heights[y * size + xp];
+      const hD = heights[ym * size + x];
+      const hU = heights[yp * size + x];
+      const nx = (hL - hR) * strength;
+      const ny = (hD - hU) * strength;
+      const nz = 1.0;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const i = (y * size + x) * 4;
+      data[i] = Math.round(((nx / len) * 0.5 + 0.5) * 255);
+      data[i + 1] = Math.round(((ny / len) * 0.5 + 0.5) * 255);
+      data[i + 2] = Math.round(((nz / len) * 0.5 + 0.5) * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeRockDisplacementMap(maxAniso: number): {
+  displacementMap: THREE.DataTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  const dispData = new Uint8Array(size * size * 4);
+  const roughData = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const strata = Math.sin((u * 3 + tileableFbm(u, v, 4, 3, 211) * 1.6) * Math.PI * 2) * 0.14;
+      const crag = tileableFbm(u, v, 4, 4, 137);
+      const ridge = 1.0 - Math.abs(tileableFbm(u, v, 8, 3, 313) * 2 - 1);
+      const h = THREE.MathUtils.clamp(crag * 0.62 + ridge * 0.28 + strata + 0.1, 0, 1);
+      const idx = y * size + x;
+      heights[idx] = h;
+      const byte = Math.round(h * 255);
+      const p = idx * 4;
+      dispData[p] = byte;
+      dispData[p + 1] = byte;
+      dispData[p + 2] = byte;
+      dispData[p + 3] = 255;
+
+      const rByte = Math.round(THREE.MathUtils.lerp(240, 165, h));
+      roughData[p] = rByte;
+      roughData[p + 1] = rByte;
+      roughData[p + 2] = rByte;
+      roughData[p + 3] = 255;
+    }
+  }
+  const displacementMap = new THREE.DataTexture(dispData, size, size, THREE.RGBAFormat);
+  displacementMap.colorSpace = THREE.NoColorSpace;
+  displacementMap.wrapS = THREE.RepeatWrapping;
+  displacementMap.wrapT = THREE.RepeatWrapping;
+  displacementMap.needsUpdate = true;
+  displacementMap.anisotropy = maxAniso;
+
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.needsUpdate = true;
+
+  const normalMap = heightToNormalDataTexture(heights, size, 4.8, 1, maxAniso);
+  return { displacementMap, normalMap, roughnessMap };
+}
+
+function makeWaterNormalMap(maxAniso: number, seed: number, repeat: number): THREE.DataTexture {
+  const size = 128;
+  const heights = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const w1 = tileableFbm(u, v, 4, 4, seed);
+      const w2 = Math.sin((u * 6 + v * 2 + w1 * 0.5) * Math.PI * 2) * 0.08;
+      const w3 = Math.cos((u * 3 - v * 5 + w1 * 0.4) * Math.PI * 2) * 0.06;
+      heights[y * size + x] = w1 * 0.78 + w2 + w3;
+    }
+  }
+  return heightToNormalDataTexture(heights, size, 5.4, repeat, maxAniso);
+}
+
+function makeCobblePBR(maxAniso: number): {
+  colorMap: THREE.CanvasTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const heights = new Float32Array(size * size);
+  const roughData = new Uint8Array(size * size * 4);
+
+  const cells = 6;
+  const pts: { x: number; y: number; tone: number; moss: number }[] = [];
+  for (let cy = 0; cy < cells; cy++) {
+    for (let cx = 0; cx < cells; cx++) {
+      const jx = (hash2D(cx, cy, 17) - 0.5) * 0.55;
+      const jy = (hash2D(cx, cy, 53) - 0.5) * 0.55;
+      pts.push({
+        x: cx + 0.5 + jx,
+        y: cy + 0.5 + jy,
+        tone: hash2D(cx, cy, 97),
+        moss: hash2D(cx, cy, 131),
+      });
+    }
+  }
+
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    const gy = (y / size) * cells;
+    for (let x = 0; x < size; x++) {
+      const gx = (x / size) * cells;
+      let d1 = 99;
+      let d2 = 99;
+      let tone = 0.5;
+      let moss = 0;
+      const cx0 = Math.floor(gx);
+      const cy0 = Math.floor(gy);
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const wcx = ((cx0 + ox) % cells + cells) % cells;
+          const wcy = ((cy0 + oy) % cells + cells) % cells;
+          const p = pts[wcy * cells + wcx];
+          const px = p.x + Math.floor((cx0 + ox) / cells) * cells;
+          const py = p.y + Math.floor((cy0 + oy) / cells) * cells;
+          const dist = Math.hypot(gx - px, gy - py);
+          if (dist < d1) {
+            d2 = d1;
+            d1 = dist;
+            tone = p.tone;
+            moss = p.moss;
+          } else if (dist < d2) {
+            d2 = dist;
+          }
+        }
+      }
+      const edge = THREE.MathUtils.clamp((d2 - d1) * 5.2, 0, 1);
+      const stoneProfile = THREE.MathUtils.smoothstep(edge, 0.08, 0.58);
+      const grit = (tileableFbm(x / size, y / size, 16, 2, 701) - 0.5) * 0.16;
+      const h = THREE.MathUtils.clamp(stoneProfile * 0.85 + grit * stoneProfile + 0.08, 0, 1);
+      const idx = y * size + x;
+      heights[idx] = h;
+      const p4 = idx * 4;
+      if (stoneProfile < 0.28 && moss > 0.45) {
+        d[p4] = 88;
+        d[p4 + 1] = 108;
+        d[p4 + 2] = 66;
+      } else {
+        const base = THREE.MathUtils.lerp(116, 174 + (tone - 0.5) * 44, stoneProfile) + grit * 45;
+        d[p4] = THREE.MathUtils.clamp(Math.round(base * 1.02), 0, 255);
+        d[p4 + 1] = THREE.MathUtils.clamp(Math.round(base * 1.0), 0, 255);
+        d[p4 + 2] = THREE.MathUtils.clamp(Math.round(base * 0.93), 0, 255);
+      }
+      d[p4 + 3] = 255;
+
+      const rByte = Math.round(THREE.MathUtils.lerp(245, 168 + (tone - 0.5) * 32, stoneProfile));
+      roughData[p4] = rByte;
+      roughData[p4 + 1] = rByte;
+      roughData[p4 + 2] = rByte;
+      roughData[p4 + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const colorMap = new THREE.CanvasTexture(canvas);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.repeat.set(2, 2);
+  colorMap.anisotropy = maxAniso;
+  colorMap.needsUpdate = true;
+
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 2);
+  roughnessMap.needsUpdate = true;
+
+  const normalMap = heightToNormalDataTexture(heights, size, 5.2, 2, maxAniso);
+  return { colorMap, normalMap, roughnessMap };
+}
+
+function makeTerracottaTilePBR(maxAniso: number): {
+  colorMap: THREE.CanvasTexture;
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const heights = new Float32Array(size * size);
+  const roughData = new Uint8Array(size * size * 4);
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+
+  const cols = 8;
+  const rows = 6;
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    const rowF = v * rows;
+    const rowIdx = Math.floor(rowF);
+    const rowFrac = rowF - rowIdx;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const colF = u * cols + (rowIdx % 2 === 1 ? 0.5 : 0);
+      const colIdx = Math.floor(colF);
+      const colFrac = colF - colIdx;
+      const arch = Math.sin(colFrac * Math.PI);
+      const overlapLip = rowFrac < 0.14 ? rowFrac / 0.14 : 1.0;
+      const tileTint = hash2D(colIdx % cols, rowIdx, 409);
+      const grit = (tileableFbm(u, v, 12, 2, 503) - 0.5) * 0.12;
+      const h = THREE.MathUtils.clamp(arch * 0.65 * overlapLip + (1 - rowFrac) * 0.25 + grit, 0, 1);
+      const idx = y * size + x;
+      heights[idx] = h;
+      const p4 = idx * 4;
+      const shade = THREE.MathUtils.lerp(0.62, 1.12, h) * (0.9 + tileTint * 0.22);
+      d[p4] = THREE.MathUtils.clamp(Math.round(188 * shade), 0, 255);
+      d[p4 + 1] = THREE.MathUtils.clamp(Math.round(92 * shade), 0, 255);
+      d[p4 + 2] = THREE.MathUtils.clamp(Math.round(58 * shade), 0, 255);
+      d[p4 + 3] = 255;
+
+      const rVal = Math.round(THREE.MathUtils.lerp(220, 138, arch * overlapLip));
+      roughData[p4] = rVal;
+      roughData[p4 + 1] = rVal;
+      roughData[p4 + 2] = rVal;
+      roughData[p4 + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const colorMap = new THREE.CanvasTexture(canvas);
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
+  colorMap.repeat.set(2, 2);
+  colorMap.anisotropy = maxAniso;
+  colorMap.needsUpdate = true;
+
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 2);
+  roughnessMap.needsUpdate = true;
+
+  const normalMap = heightToNormalDataTexture(heights, size, 4.4, 2, maxAniso);
+  return { colorMap, normalMap, roughnessMap };
+}
+
+function makeAlphaLeafClusterTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  let seed = 51477;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Subtle branching twig stem radiating from bottom-center
+  ctx.strokeStyle = 'rgba(72, 52, 34, 0.96)';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(size * 0.5, size * 0.92);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.54, size * 0.5, size * 0.16);
+  ctx.stroke();
+
+  // Layered botanical serrated leaf silhouettes (dense core ~68%, crisp lacy alpha mask edges)
+  for (let i = 0; i < 68; i++) {
+    const t = rand();
+    const angle = (rand() - 0.5) * Math.PI * 1.9;
+    const dist = 6 + Math.pow(rand(), 0.78) * 92;
+    const lx = size * 0.5 + Math.cos(angle - Math.PI / 2) * dist * 0.95;
+    const ly = size * 0.51 + Math.sin(angle - Math.PI / 2) * dist * 0.9;
+    const rx = 24 + rand() * 20;
+    const ry = 13 + rand() * 10;
+    const rot = angle + (rand() - 0.5) * 1.1;
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(rot);
+
+    // Rich botanical emerald / olive / sunlit moss palette (preserves vertex color shading)
+    const radialShade = 1.0 - (dist / 115) * 0.14;
+    const rCol = Math.round((86 + t * 54) * radialShade);
+    const gCol = Math.round((128 + t * 62) * radialShade);
+    const bCol = Math.round((52 + t * 30) * radialShade);
+    ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, 1.0)`;
+    ctx.beginPath();
+    ctx.moveTo(-rx, 0);
+    ctx.quadraticCurveTo(-rx * 0.25, -ry * 1.28, rx * 0.85, -ry * 0.18);
+    ctx.lineTo(rx, 0);
+    ctx.lineTo(rx * 0.85, ry * 0.18);
+    ctx.quadraticCurveTo(-rx * 0.25, ry * 1.28, -rx, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Central leaf vein & subtle highlight
+    ctx.strokeStyle = 'rgba(156, 188, 102, 0.42)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-rx * 0.78, 0);
+    ctx.lineTo(rx * 0.72, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeAlphaReedTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  let seed = 88421;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Graceful tapered coastal reeds & cattail fronds
+  for (let i = 0; i < 11; i++) {
+    const baseX = size * (0.14 + (i / 10) * 0.72) + (rand() - 0.5) * 14;
+    const h = size * (0.58 + rand() * 0.36);
+    const lean = (rand() - 0.5) * 56;
+    const w = 6 + rand() * 5;
+    const bright = rand();
+
+    ctx.fillStyle = bright > 0.5 ? '#88ab3f' : bright > 0.2 ? '#5e882b' : '#4a6e22';
+    ctx.beginPath();
+    ctx.moveTo(baseX - w, size);
+    ctx.quadraticCurveTo(baseX + lean * 0.35 - w * 0.5, size - h * 0.55, baseX + lean, size - h);
+    ctx.quadraticCurveTo(baseX + lean * 0.35 + w * 0.5, size - h * 0.55, baseX + w, size);
+    ctx.closePath();
+    ctx.fill();
+
+    // Seed plume / cattail head on taller reeds
+    if (i % 3 === 1) {
+      ctx.fillStyle = '#5c3c22';
+      ctx.beginPath();
+      ctx.ellipse(baseX + lean * 0.85, size - h * 0.82, 5.5, 19, lean * 0.004, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function applyWindSwayShader(
   material: THREE.MeshStandardMaterial,
   windTime: { value: number },
@@ -623,11 +1069,20 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   const thatchTex = makeNoiseCanvasTexture(128, [196, 148, 70], 26, true, 2, aniso);
   const waterTex = makeWaterTexture(aniso);
 
+  const cobblePBR = makeCobblePBR(aniso);
+  const terracottaPBR = makeTerracottaTilePBR(aniso);
+  const rockPBR = makeRockDisplacementMap(aniso);
+  const leafClusterTex = makeAlphaLeafClusterTexture(aniso);
+  const reedTex = makeAlphaReedTexture(aniso);
+  const waterNormalA = makeWaterNormalMap(aniso, 191, 6);
+  const waterNormalB = makeWaterNormalMap(aniso, 617, 10);
+
   const grass = new THREE.MeshStandardMaterial({
     map: meadow.colorMap,
     bumpMap: meadow.bumpMap,
-    bumpScale: 0.035,
-    roughness: 0.92,
+    bumpScale: 0.04,
+    color: 0xc8d8b0,
+    roughness: 0.94,
     metalness: 0.0,
   });
 
@@ -647,17 +1102,23 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   });
 
   const cobbleStone = new THREE.MeshStandardMaterial({
-    map: stoneTex,
-    color: 0xbcb8ad,
-    roughness: 0.86,
+    map: cobblePBR.colorMap,
+    normalMap: cobblePBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: cobblePBR.roughnessMap,
+    color: 0xd8d4ca,
+    roughness: 1.0,
     metalness: 0.02,
   });
 
   const darkStone = new THREE.MeshStandardMaterial({
-    map: stoneTex,
-    color: 0x7b7e78,
-    roughness: 0.85,
-    metalness: 0.04,
+    map: cobblePBR.colorMap,
+    normalMap: cobblePBR.normalMap,
+    normalScale: new THREE.Vector2(0.95, 0.95),
+    roughnessMap: cobblePBR.roughnessMap,
+    color: 0x8a8f88,
+    roughness: 1.0,
+    metalness: 0.05,
   });
 
   const plasterWall = new THREE.MeshStandardMaterial({
@@ -692,8 +1153,12 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   });
 
   const terracottaRoof = new THREE.MeshStandardMaterial({
-    color: 0xb6593a,
-    roughness: 0.62,
+    map: terracottaPBR.colorMap,
+    normalMap: terracottaPBR.normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughnessMap: terracottaPBR.roughnessMap,
+    color: 0xd87b58,
+    roughness: 0.92,
     metalness: 0.05,
   });
 
@@ -715,9 +1180,10 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   const windowGlow = new THREE.MeshStandardMaterial({
     color: 0xffd175,
     emissive: 0xffa733,
-    emissiveIntensity: 1.45,
+    emissiveIntensity: 1.55,
     roughness: 0.28,
     metalness: 0.05,
+    toneMapped: false,
   });
 
   const water = new THREE.MeshStandardMaterial({
@@ -767,9 +1233,9 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   const trunk = new THREE.MeshStandardMaterial({
     map: bark.colorMap,
     bumpMap: bark.bumpMap,
-    bumpScale: 0.06,
-    color: 0xffffff,
-    roughness: 0.9,
+    bumpScale: 0.08,
+    color: 0xa6866a,
+    roughness: 0.92,
     metalness: 0.0,
   });
 
@@ -899,11 +1365,12 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
   });
 
   const fireFlame = new THREE.MeshStandardMaterial({
-    color: 0xffb347,
-    emissive: 0xff5a14,
-    emissiveIntensity: 2.2,
-    roughness: 0.3,
+    color: 0xffc668,
+    emissive: 0xff6218,
+    emissiveIntensity: 2.6,
+    roughness: 0.25,
     metalness: 0.0,
+    toneMapped: false,
   });
 
   const castIron = new THREE.MeshStandardMaterial({
@@ -1146,6 +1613,43 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     side: THREE.DoubleSide,
   });
 
+  // Alpha-masked botanical leaf cards for recursive fractal trees (hardware alphaTest + dappled shadows)
+  const leafCardFoliage = new THREE.MeshStandardMaterial({
+    map: leafClusterTex,
+    alphaTest: 0.42,
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.76,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  applyWindSwayShader(leafCardFoliage, windTime, 0.048, 1.0, 'wind-leafcard-v1');
+
+  // Alpha-masked coastal reeds & cattails lining shoreline & harbor island
+  const coastalReed = new THREE.MeshStandardMaterial({
+    map: reedTex,
+    alphaTest: 0.42,
+    color: 0xffffff,
+    roughness: 0.78,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  applyWindSwayShader(coastalReed, windTime, 0.14, 0.06, 'wind-reed-v1');
+
+  // Displaced rocky cliff outcrops & coastal boulders using procedural height/normal/roughness maps
+  const displacedRock = new THREE.MeshStandardMaterial({
+    color: 0x6f756e,
+    map: cobblePBR.colorMap,
+    normalMap: rockPBR.normalMap,
+    normalScale: new THREE.Vector2(1.35, 1.35),
+    roughnessMap: rockPBR.roughnessMap,
+    displacementMap: rockPBR.displacementMap,
+    displacementScale: 0.16,
+    displacementBias: -0.06,
+    roughness: 0.96,
+    metalness: 0.04,
+  });
+
   const textures = [
     meadow.colorMap,
     meadow.bumpMap,
@@ -1165,6 +1669,19 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     curtainWallTex,
     stripedFacadeTex,
     pirateFlagTex,
+    cobblePBR.colorMap,
+    cobblePBR.normalMap,
+    cobblePBR.roughnessMap,
+    terracottaPBR.colorMap,
+    terracottaPBR.normalMap,
+    terracottaPBR.roughnessMap,
+    rockPBR.displacementMap,
+    rockPBR.normalMap,
+    rockPBR.roughnessMap,
+    leafClusterTex,
+    reedTex,
+    waterNormalA,
+    waterNormalB,
   ];
 
   const materials = [
@@ -1244,6 +1761,9 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     tribeVanguardMat,
     tribeVerdantMat,
     tribeCobaltMat,
+    leafCardFoliage,
+    coastalReed,
+    displacedRock,
   ];
 
   return {
@@ -1323,6 +1843,12 @@ export function createVillageMaterials(maxAnisotropy: number): VillageMaterials 
     tribeVanguardMat,
     tribeVerdantMat,
     tribeCobaltMat,
+    leafCardFoliage,
+    coastalReed,
+    displacedRock,
+    rockDisplacementMap: rockPBR.displacementMap,
+    waterNormalA,
+    waterNormalB,
     windTime,
     textures,
     materials,

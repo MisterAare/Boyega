@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Anchor,
   Check,
   ChevronDown,
   ChevronUp,
   Compass,
   Eye,
   FileText,
+  LayoutGrid,
   MapPin,
   Minus,
   Moon,
@@ -14,26 +14,25 @@ import {
   Pause,
   Play,
   Plus,
-  Shield,
-  Skull,
+  Search,
   Sun,
   Sunrise,
-  Swords,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { CommandPalette } from './components/CommandPalette';
 import { ContactModal } from './components/ContactModal';
 import { HutDetailDrawer } from './components/HutDetailDrawer';
+import { PortfolioIndexModal } from './components/PortfolioIndexModal';
 import { ResumeModal } from './components/ResumeModal';
 import { RideTelemetryDock, RideTopNavBanner } from './components/RideNavOverlay';
+import { SceneLoader } from './components/SceneLoader';
 import { SceneControlsHandle, VillageScene } from './components/VillageScene';
 import {
-  BattleHudState,
   OUTER_HUTS,
   PROFILE,
   TownAtmosphere,
   TownEra,
-  TRIBE_INFO,
   VILLAGE_STOPS,
 } from './data/villageData';
 import { townAudio } from './utils/ambientAudio';
@@ -59,9 +58,12 @@ export function App() {
   const [walkingTargetId, setWalkingTargetId] = useState<string | null>(null);
   const [experienceOverview, setExperienceOverview] = useState(false);
   const [visitedIds, setVisitedIds] = useState<Set<string>>(() => new Set());
-  const [hasInteracted, setHasInteracted] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [isResumeOpen, setIsResumeOpen] = useState(false);
+  const [isIndexOpen, setIsIndexOpen] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isTourActive, setIsTourActive] = useState(false);
   const [isHudCollapsed, setIsHudCollapsed] = useState(false);
@@ -72,16 +74,6 @@ export function App() {
   const [rideTelemetry, setRideTelemetry] = useState<RideTelemetrySnapshot | null>(null);
   const [rideSummary, setRideSummary] = useState<RideSummaryRecord | null>(null);
   const [atmosphere, setAtmosphere] = useState<TownAtmosphere>('afternoon');
-  const [battleState, setBattleState] = useState<BattleHudState>({
-    activeBattle: null,
-    battleTitle: null,
-    battleStage: null,
-    progressPct: 0,
-    waterWinner: 'navy',
-    landRulerTribe: 'vanguard',
-    isPirateTown: false,
-    announcement: null,
-  });
 
   const activeEra: TownEra = 'day';
   const theme = ERA_THEMES.day;
@@ -96,6 +88,33 @@ export function App() {
   useEffect(() => {
     return () => townAudio.dispose();
   }, []);
+
+  // Safety reveal so loader can never hang even on restricted GPUs
+  useEffect(() => {
+    const t = window.setTimeout(() => setSceneReady(true), 2800);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => {
+      setToastMsg((cur) => (cur === msg ? null : cur));
+    }, 2200);
+  }, []);
+
+  const handleCopyShareLink = useCallback(() => {
+    const params = new URLSearchParams();
+    if (activeStopId) params.set('stop', activeStopId);
+    if (atmosphere !== 'afternoon') params.set('atmo', atmosphere);
+    const hash = params.toString() ? `#${params.toString()}` : '';
+    const url = `${window.location.origin}${window.location.pathname}${hash}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+    showToast(activeStopId ? 'Direct link to stop copied' : 'Portfolio link copied');
+  }, [activeStopId, atmosphere, showToast]);
+
+  const appliedDeepLinkRef = useRef(false);
 
   const sceneControlsRef = useRef<SceneControlsHandle | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -137,7 +156,6 @@ export function App() {
 
   const travelToStop = useCallback(
     (stopId: string, preserveTour = false, nextMode?: CameraPerspective) => {
-      setHasInteracted(true);
       setIsMenuOpen(false);
       if (!preserveTour) {
         setIsTourActive(false);
@@ -171,7 +189,6 @@ export function App() {
   );
 
   const handleSelectExperience = useCallback(() => {
-    setHasInteracted(true);
     setIsMenuOpen(false);
     setIsTourActive(false);
     setIsRidePaused(false);
@@ -219,7 +236,6 @@ export function App() {
 
   const handleSwitchCameraMode = useCallback(
     (nextMode: CameraPerspective) => {
-      setHasInteracted(true);
       setCameraMode(nextMode);
       if (nextMode === 'pov' && !walkingTargetId && !activeStopId) {
         const nextStopId = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
@@ -238,7 +254,6 @@ export function App() {
   );
 
   const handleToggleTour = useCallback(() => {
-    setHasInteracted(true);
     setIsMenuOpen(false);
     if (isTourActive) {
       setIsTourActive(false);
@@ -262,10 +277,48 @@ export function App() {
     return () => window.clearTimeout(dwellTimer);
   }, [isTourActive, walkingTargetId, activeStopId, isContactOpen, isResumeOpen, travelToStop]);
 
-  // Global keyboard shortcuts (V Rider View toggle, H hide HUD, Space tour)
+  // Deep-link URL hash hydration (#stop=...&atmo=...)
+  useEffect(() => {
+    if (appliedDeepLinkRef.current) return;
+    appliedDeepLinkRef.current = true;
+    const raw = window.location.hash.replace(/^#/, '');
+    if (!raw) return;
+    const params = new URLSearchParams(raw);
+    const atmoParam = params.get('atmo');
+    if (atmoParam === 'morning' || atmoParam === 'afternoon' || atmoParam === 'night') {
+      setAtmosphere(atmoParam);
+    }
+    const stopParam = params.get('stop');
+    if (stopParam && stopMap.has(stopParam)) {
+      setActiveStopId(stopParam);
+      setVisitedIds((prev) => new Set(prev).add(stopParam));
+      window.setTimeout(() => {
+        sceneControlsRef.current?.focusStop(stopParam);
+      }, 280);
+    }
+  }, [stopMap]);
+
+  // Sync URL hash cleanly with active stop & lighting mood for effortless sharing
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (activeStopId) params.set('stop', activeStopId);
+    if (atmosphere !== 'afternoon') params.set('atmo', atmosphere);
+    const nextHash = params.toString() ? `#${params.toString()}` : '';
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
+    }
+  }, [activeStopId, atmosphere]);
+
+  // Global keyboard shortcuts (Cmd/Ctrl+K search, V Rider View toggle, H hide HUD, Space tour)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isContactOpen || isResumeOpen) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsMenuOpen(false);
+        setIsPaletteOpen((v) => !v);
+        return;
+      }
+      if (isContactOpen || isResumeOpen || isIndexOpen || isPaletteOpen) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -279,7 +332,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isContactOpen, isResumeOpen, handleToggleTour, handleSwitchCameraMode, cameraMode]);
+  }, [isContactOpen, isResumeOpen, isIndexOpen, isPaletteOpen, handleToggleTour, handleSwitchCameraMode, cameraMode]);
 
   const handleToggleAudio = () => {
     const next = !audioEnabled;
@@ -309,9 +362,12 @@ export function App() {
         onControlsReady={handleControlsReady}
         onTelemetryUpdate={setRideTelemetry}
         onRideCompleted={setRideSummary}
-        onBattleStateChange={setBattleState}
+        onSceneReady={() => setSceneReady(true)}
         isHudCollapsed={isHudCollapsed}
       />
+
+      {/* Smooth Cinematic Reveal Loader */}
+      <SceneLoader visible={!sceneReady} />
 
       {/* Turn-by-Turn Navigation Banner while actively riding in Rider View */}
       {cameraMode === 'pov' && rideTelemetry && rideTelemetry.isRiding && (
@@ -319,13 +375,13 @@ export function App() {
       )}
 
       {/* Single-Row Top Navigation Header */}
-      <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] flex items-center justify-between gap-1.5 sm:gap-2">
+      <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-4 md:px-5 pt-[max(0.55rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
         {/* Brand Identity Lockup */}
         <button
           type="button"
           onClick={handleResetView}
           title="Return to central town overview"
-          className={`pointer-events-auto inline-flex items-center gap-1.5 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-2 sm:pr-3 py-1 sm:py-1.5 min-h-[40px] shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[calc(100vw-11.5rem)] min-[420px]:max-w-[46vw] sm:max-w-[290px] lg:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+          className={`pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-2 sm:pr-3.5 h-[42px] shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[calc(100vw-11.75rem)] min-[440px]:max-w-[46vw] sm:max-w-[260px] xl:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
         >
           <span
             className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${theme.accentBg} text-white font-display text-[11px] sm:text-xs font-bold inline-flex items-center justify-center shrink-0`}
@@ -333,10 +389,10 @@ export function App() {
             {PROFILE.initials}
           </span>
           <span className="text-left leading-tight min-w-0">
-            <span className={`block font-display text-[11px] sm:text-sm font-semibold ${theme.ink} truncate`}>
+            <span className={`block font-display text-xs sm:text-[13px] font-semibold ${theme.ink} truncate`}>
               {PROFILE.name}
             </span>
-            <span className={`hidden lg:block text-[11px] ${theme.mutedInk} whitespace-nowrap`}>
+            <span className={`hidden xl:block text-[11px] ${theme.mutedInk} whitespace-nowrap`}>
               {PROFILE.role}
             </span>
           </span>
@@ -346,30 +402,30 @@ export function App() {
         <div ref={menuRef} className="pointer-events-auto relative flex items-center shrink-0">
           <nav
             aria-label="Town directory navigation"
-            className={`inline-flex items-center ${theme.panelBg} border ${theme.border} rounded-xl p-0.5 sm:p-1 shadow-md gap-0.5`}
+            className={`inline-flex items-center ${theme.panelBg} border ${theme.border} rounded-xl p-1 h-[42px] shadow-md gap-0.5 sm:gap-1`}
           >
             <button
               type="button"
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-expanded={isMenuOpen}
-              className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-[34px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <MapPin className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
               <span>Stops</span>
               <span
-                className={`hidden min-[420px]:inline font-mono text-[10px] ${theme.mutedInk} tabular-nums`}
+                className={`hidden min-[440px]:inline font-mono text-[10px] ${theme.mutedInk} tabular-nums`}
               >
-                · {visitedIds.size}/{VILLAGE_STOPS.length}
+                {visitedIds.size}/{VILLAGE_STOPS.length}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${isMenuOpen ? 'rotate-180' : ''}`}
+                className={`w-3.5 h-3.5 transition-transform duration-150 ${isMenuOpen ? 'rotate-180' : ''}`}
               />
             </button>
 
             <button
               type="button"
               onClick={() => handleSelectStop('summary')}
-              className={`hidden md:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+              className={`hidden lg:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 activeStopId === 'summary' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
@@ -379,7 +435,7 @@ export function App() {
             <button
               type="button"
               onClick={handleSelectExperience}
-              className={`hidden md:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+              className={`hidden md:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 (activeStopId && EXPERIENCE_IDS.has(activeStopId)) ||
                 (walkingTargetId && EXPERIENCE_IDS.has(walkingTargetId))
                   ? `${theme.accentBg} text-white`
@@ -391,18 +447,8 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => handleSelectStop('skills')}
-              className={`hidden lg:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'skills' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
-              }`}
-            >
-              Skills
-            </button>
-
-            <button
-              type="button"
               onClick={() => handleSelectStop('viz-projects')}
-              className={`hidden lg:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+              className={`hidden lg:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 activeStopId === 'viz-projects' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
@@ -411,22 +457,42 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => handleSelectStop('ml-projects')}
-              className={`hidden xl:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'ml-projects' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
+              onClick={() => handleSelectStop('skills')}
+              className={`hidden xl:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+                activeStopId === 'skills' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
               }`}
             >
-              ML Projects
+              Skills
+            </button>
+
+            <span className={`hidden sm:block w-px h-5 ${theme.border} border-l mx-0.5 shrink-0`} />
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                setIsPaletteOpen(true);
+              }}
+              title="Quick Search & Actions (Ctrl/Cmd+K)"
+              aria-label="Open quick search"
+              className={`inline-flex items-center gap-1 px-2 h-[34px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline font-mono text-[10px] opacity-60">⌘K</span>
             </button>
 
             <button
               type="button"
-              onClick={() => handleSelectStop('hobbies')}
-              className={`hidden xl:inline-flex items-center px-2.5 min-h-[36px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'hobbies' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
-              }`}
+              onClick={() => {
+                setIsMenuOpen(false);
+                setIsIndexOpen(true);
+              }}
+              title="Fast-Read 2D Impact & Projects Index"
+              aria-label="Open 2D portfolio index"
+              className={`hidden sm:inline-flex items-center gap-1 px-2 h-[34px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
-              Hobbies
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Index</span>
             </button>
 
             <button
@@ -436,19 +502,19 @@ export function App() {
                 setIsResumeOpen(true);
               }}
               title="Open Printable Resume / CV"
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 h-[34px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span>CV</span>
+              <span className="hidden min-[400px]:inline">CV</span>
             </button>
 
             <button
               type="button"
               onClick={() => handleSelectStop('contact')}
-              className={`inline-flex items-center px-2 sm:px-3 min-h-[36px] rounded-lg text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
+              className={`inline-flex items-center px-2.5 sm:px-3.5 h-[34px] rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
                 activeStopId === 'contact'
                   ? `${theme.hubBg} text-white`
-                  : `${theme.softBg} ${theme.ink} ${theme.softHover}`
+                  : `${theme.accentBg} ${theme.accentHoverBg} text-white`
               }`}
             >
               Contact
@@ -458,19 +524,19 @@ export function App() {
           {/* Organized Town Directory Dropdown */}
           {isMenuOpen && (
             <div
-              className={`fixed top-[calc(3.45rem+env(safe-area-inset-top))] inset-x-2 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-80 md:w-[356px] max-h-[calc(100dvh-4.75rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-3.75rem)] [@media(max-height:500px)]:sm:w-[460px] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-2xl p-2 z-40 space-y-1.5`}
+              className={`fixed top-[calc(3.55rem+env(safe-area-inset-top))] inset-x-2.5 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-[336px] md:w-[368px] max-h-[calc(100dvh-4.9rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-3.8rem)] [@media(max-height:500px)]:sm:w-[480px] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-xl p-2.5 z-40 space-y-2`}
             >
               {/* Exploration Progress & Auto-Tour CTA */}
-              <div className={`px-2.5 py-2 rounded-xl ${theme.softBg} border ${theme.border}`}>
-                <div className="flex items-center justify-between text-[11px] mb-1.5">
+              <div className={`px-3 py-2.5 rounded-xl ${theme.softBg}`}>
+                <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className={`font-medium ${theme.ink}`}>Town Exploration</span>
-                  <span className={`font-mono font-semibold ${theme.accentText} tabular-nums`}>
-                    {visitedIds.size} / {VILLAGE_STOPS.length} ({progressPct}%)
+                  <span className={`font-mono text-[11px] font-semibold ${theme.accentText} tabular-nums`}>
+                    {visitedIds.size} / {VILLAGE_STOPS.length} · {progressPct}%
                   </span>
                 </div>
                 <div className="h-1.5 w-full rounded-sm bg-white overflow-hidden">
                   <div
-                    className={`h-full rounded-sm ${theme.accentBg} transition-all duration-300`}
+                    className={`h-full rounded-sm ${theme.accentBg} transition-[width] duration-200`}
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -481,7 +547,18 @@ export function App() {
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors whitespace-nowrap`}
                   >
                     {isTourActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    <span>{isTourActive ? 'Pause Tour' : 'Start Guided Tour'}</span>
+                    <span>{isTourActive ? 'Pause' : 'Tour'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      setIsIndexOpen(true);
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>Index</span>
                   </button>
                   <button
                     type="button"
@@ -492,7 +569,7 @@ export function App() {
                     className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap`}
                   >
                     <FileText className="w-3.5 h-3.5" />
-                    <span>Print CV</span>
+                    <span>CV</span>
                   </button>
                 </div>
               </div>
@@ -585,16 +662,16 @@ export function App() {
       ) : (
         /* Travel Status Notification & Unified Collapsible Bottom Control Dock */
         <div
-          className={`no-print pointer-events-none fixed z-20 bottom-[max(0.5rem,env(safe-area-inset-bottom))] inset-x-2 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-all ${
+          className={`no-print pointer-events-none fixed z-20 bottom-[max(0.6rem,env(safe-area-inset-bottom))] inset-x-2.5 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-opacity duration-150 ${
             activeStop
-              ? 'hidden md:flex md:pr-[416px] lg:pr-[458px] [@media(max-height:500px)]:hidden'
+              ? 'hidden md:flex md:pr-[424px] lg:pr-[464px] [@media(max-height:500px)]:hidden'
               : 'flex'
           }`}
         >
-          {/* Riding Toast OR Gentle First-Time Prompt */}
-          {walkingStop ? (
+          {/* Riding Toast */}
+          {walkingStop && (
             <div
-              className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-2.5 pr-1.5 py-1 shadow-lg flex items-center gap-1.5 text-xs max-w-[95vw]`}
+              className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-3 pr-1.5 py-1 shadow-lg flex items-center gap-2 text-xs max-w-[95vw]`}
             >
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <Navigation className="w-3.5 h-3.5 shrink-0" />
@@ -605,7 +682,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleSwitchCameraMode('pov')}
-                className="px-2 min-h-[28px] rounded-lg bg-[#A3E635] text-[#111518] hover:bg-[#BEF264] text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="px-2.5 min-h-[28px] rounded-lg bg-[#A3E635] text-[#111518] hover:bg-[#BEF264] text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span className="min-[400px]:hidden">Rider</span>
                 <span className="hidden min-[400px]:inline">Rider View</span>
@@ -613,131 +690,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleArriveStop(walkingStop.id)}
-                className="px-2 min-h-[28px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="px-2.5 min-h-[28px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 Open
               </button>
-            </div>
-          ) : (
-            !hasInteracted &&
-            !activeStop &&
-            !isHudCollapsed && (
-              <div
-                className={`hidden sm:block [@media(max-height:500px)]:hidden pointer-events-none ${theme.panelBg} border ${theme.border} ${theme.mutedInk} rounded-lg px-2.5 py-1 shadow-sm text-[11px] font-medium text-center max-w-[94vw]`}
-              >
-                <span className="whitespace-nowrap">
-                  Click any stop to explore · Switch to Rider View to ride town streets
-                </span>
-              </div>
-            )
-          )}
-
-          {/* Sovereignty & Mutually Exclusive Battle Controls (compact, zero-pill) */}
-          {!isHudCollapsed && (
-            <div className="pointer-events-auto flex flex-col items-center gap-1 max-w-[96vw]">
-              {battleState.announcement && (
-                <div
-                  role="status"
-                  className={`[@media(max-height:500px)]:hidden px-2.5 py-1 rounded-lg border text-[11px] font-semibold shadow-md text-center ${
-                    battleState.isPirateTown
-                      ? 'bg-[#1b191d] border-[#9e1c24] text-[#fce7e9]'
-                      : `${theme.panelBg} ${theme.border} ${theme.ink}`
-                  }`}
-                >
-                  {battleState.announcement}
-                </div>
-              )}
-
-              <div
-                className={`flex flex-wrap items-center justify-center gap-1.5 rounded-xl border px-2 py-1 [@media(max-height:500px)]:py-0.5 shadow-md text-[11px] ${
-                  battleState.isPirateTown
-                    ? 'bg-[#1b191d] border-[#9e1c24]/70 text-stone-100'
-                    : `${theme.panelBg} ${theme.border} ${theme.ink}`
-                }`}
-              >
-                {/* Current Kingdom Sovereignty */}
-                <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
-                  {battleState.isPirateTown ? (
-                    <>
-                      <Skull className="w-3.5 h-3.5 text-[#e24c55] shrink-0" />
-                      <span>Pirate Town</span>
-                    </>
-                  ) : (
-                    <>
-                      <Shield
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: TRIBE_INFO[battleState.landRulerTribe].primaryHex }}
-                      />
-                      <span>
-                        {TRIBE_INFO[battleState.landRulerTribe].shortName} Rule
-                        <span className="hidden sm:inline font-normal opacity-75"> · Town &amp; Navy</span>
-                      </span>
-                    </>
-                  )}
-                </span>
-
-                <span className="w-px h-3.5 bg-current opacity-20 shrink-0" />
-
-                {battleState.activeBattle ? (
-                  <div className="inline-flex items-center gap-1.5 min-w-0">
-                    <span className="inline-flex items-center gap-1 font-medium truncate max-w-[175px] sm:max-w-none">
-                      {battleState.activeBattle === 'naval' ? (
-                        <Anchor className="w-3 h-3 text-amber-400 shrink-0" />
-                      ) : (
-                        <Swords className="w-3 h-3 text-amber-400 shrink-0" />
-                      )}
-                      <span className="truncate">{battleState.battleTitle}</span>
-                    </span>
-                    {battleState.battleStage && (
-                      <span className="hidden md:inline text-[10px] opacity-80 whitespace-nowrap">
-                        · {battleState.battleStage}
-                      </span>
-                    )}
-                    <span className="w-12 h-1.5 rounded-sm bg-black/20 overflow-hidden shrink-0">
-                      <span
-                        className="block h-full bg-amber-400 transition-[width] duration-200"
-                        style={{ width: `${battleState.progressPct}%` }}
-                      />
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => sceneControlsRef.current?.focusBattle()}
-                      className="px-2.5 min-h-[30px] sm:min-h-[26px] rounded-md bg-amber-500 text-stone-950 hover:bg-amber-400 font-semibold transition-colors whitespace-nowrap"
-                    >
-                      Watch
-                    </button>
-                  </div>
-                ) : (
-                  <div className="inline-flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => sceneControlsRef.current?.triggerNavalBattle()}
-                      title="Start Pirates vs Navy sea battle"
-                      className={`inline-flex items-center gap-1 px-2.5 min-h-[30px] sm:min-h-[26px] rounded-md font-medium transition-colors whitespace-nowrap ${
-                        battleState.isPirateTown
-                          ? 'bg-[#9e1c24] text-white hover:bg-[#b8252e]'
-                          : `${theme.softBg} ${theme.ink} ${theme.softHover}`
-                      }`}
-                    >
-                      <Anchor className="w-3 h-3 shrink-0" />
-                      <span>Sea Battle</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => sceneControlsRef.current?.triggerLandBattle()}
-                      title="Start Tribal Battalion land battle"
-                      className={`inline-flex items-center gap-1 px-2.5 min-h-[30px] sm:min-h-[26px] rounded-md font-medium transition-colors whitespace-nowrap ${
-                        battleState.isPirateTown
-                          ? 'bg-stone-800 text-stone-100 hover:bg-stone-700'
-                          : `${theme.softBg} ${theme.ink} ${theme.softHover}`
-                      }`}
-                    >
-                      <Swords className="w-3 h-3 shrink-0" />
-                      <span>Land Battle</span>
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
           )}
 
@@ -755,7 +711,7 @@ export function App() {
             </button>
           ) : (
             <div
-              className={`pointer-events-auto flex flex-wrap ${activeStop ? 'xl:flex-nowrap' : 'md:flex-nowrap'} items-center justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-xl max-w-[96vw]`}
+              className={`pointer-events-auto flex flex-nowrap items-center justify-start min-[390px]:justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-xl max-w-[96vw] overflow-x-auto`}
             >
               {/* Camera Perspective Switcher (Overview vs Rider View) */}
               <div
@@ -826,7 +782,7 @@ export function App() {
                       <span className="hidden min-[400px]:inline sm:hidden">
                         {opt.id === 'morning' ? 'AM' : opt.id === 'afternoon' ? 'Day' : 'Night'}
                       </span>
-                      <span className="hidden sm:inline">{opt.label}</span>
+                      <span className={`hidden ${activeStop ? 'xl:inline' : 'sm:inline'}`}>{opt.label}</span>
                     </button>
                   );
                 })}
@@ -860,7 +816,7 @@ export function App() {
                   onClick={() => sceneControlsRef.current?.zoomIn()}
                   aria-label="Zoom in"
                   title="Zoom in"
-                  className={`hidden min-[360px]:inline-flex w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`${activeStop ? 'hidden xl:inline-flex' : 'hidden min-[400px]:inline-flex'} w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -870,7 +826,7 @@ export function App() {
                   onClick={() => sceneControlsRef.current?.zoomOut()}
                   aria-label="Zoom out"
                   title="Zoom out"
-                  className={`hidden min-[360px]:inline-flex w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`${activeStop ? 'hidden xl:inline-flex' : 'hidden min-[400px]:inline-flex'} w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -909,7 +865,7 @@ export function App() {
                   onClick={() => setIsHudCollapsed(true)}
                   aria-label="Hide town controls"
                   title="Hide controls (H)"
-                  className={`w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.mutedInk} hover:${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+                  className={`w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.mutedInk} hover:text-[#172114] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
                 >
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
@@ -969,6 +925,47 @@ export function App() {
         onClose={() => setIsContactOpen(false)}
         theme={theme}
       />
+
+      {/* Fast-Read 2D Impact & Projects Directory */}
+      <PortfolioIndexModal
+        isOpen={isIndexOpen}
+        onClose={() => setIsIndexOpen(false)}
+        theme={theme}
+        onJumpToStop={handleSelectStop}
+        onOpenResume={() => setIsResumeOpen(true)}
+        onOpenContact={() => setIsContactOpen(true)}
+      />
+
+      {/* Keyboard-First Command Palette (Cmd/Ctrl+K) */}
+      <CommandPalette
+        isOpen={isPaletteOpen}
+        onClose={() => setIsPaletteOpen(false)}
+        theme={theme}
+        atmosphere={atmosphere}
+        activeStopId={activeStopId}
+        onSelectStop={handleSelectStop}
+        onOpenIndex={() => setIsIndexOpen(true)}
+        onOpenResume={() => setIsResumeOpen(true)}
+        onOpenContact={() => setIsContactOpen(true)}
+        onSetAtmosphere={setAtmosphere}
+        onToggleTour={handleToggleTour}
+        onSwitchToPov={() => handleSwitchCameraMode('pov')}
+        onResetView={handleResetView}
+        onCopyShareLink={handleCopyShareLink}
+      />
+
+      {/* Subtle Toast Confirmation */}
+      {toastMsg && (
+        <div
+          role="status"
+          className={`no-print fixed z-50 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-xl ${theme.accentBg} text-white text-xs font-medium shadow-lg flex items-center gap-1.5 pointer-events-none ${
+            cameraMode === 'pov' && rideTelemetry?.isRiding ? 'top-[7.2rem]' : 'top-[4.15rem]'
+          }`}
+        >
+          <Check className="w-3.5 h-3.5 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
     </div>
   );
 }
