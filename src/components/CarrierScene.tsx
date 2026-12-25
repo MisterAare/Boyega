@@ -1,0 +1,2345 @@
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import {
+  AMBIENT_PARKED_JETS,
+  CAMERA_PRESETS,
+  CameraPresetId,
+  CRUISER_POS,
+  DECK_TOP_Y,
+  DESTROYER_POS,
+  FLEET_TABS,
+  FleetLaunchState,
+  FleetTabId,
+  FleetTabSpec,
+  FRIGATE1_POS,
+  FRIGATE2_POS,
+  SUBMARINE_POS,
+  SUPPLY_SHIP_POS,
+} from '../data/fleetData';
+import {
+  buildAircraftCarrier,
+  buildCMVOsprey,
+  buildCruiser,
+  buildDestroyer,
+  buildE2Hawkeye,
+  buildEA18GGrowler,
+  buildEscortFrigate,
+  buildFighterJet,
+  buildMissile,
+  buildPatrolBoat,
+  buildSeahawkHelicopter,
+  buildSubmarine,
+  buildSupplyShip,
+  buildVertrepCargoSling,
+  FighterJetRig,
+  HelicopterRig,
+  MissileRig,
+  sharedWakeTime,
+} from '../carrier/carrierModels';
+import {
+  createDeckReliefMaps,
+  createFlightDeckTexture,
+  createFoliageAlphaTexture,
+  createHullSteelReliefMaps,
+  createHullSteelTexture,
+  createJetBumpMap,
+  createJetLiveryTexture,
+  createOceanDisplacementTexture,
+  createOceanFlowMap,
+  createSafetyNetAlphaTexture,
+  createSteamPuffTexture,
+  createSubmarineHullTexture,
+  createVlsGridTexture,
+  createVoronoiSteelMaps,
+  createWakeTexture,
+} from '../carrier/carrierTextures';
+import {
+  applyHullBuoyancy,
+  createGerstnerOceanMaterial,
+} from '../carrier/oceanPhysics';
+import {
+  createFleetColliders,
+  enforceAirborneMastClearance,
+  enforceAirToAirSeparation,
+  enforceHullStandoff,
+  syncVesselCollider,
+} from '../carrier/spatialPhysics';
+import {
+  buildInstancedCarrierBollards,
+  buildInstancedCoastalRocks,
+  buildInstancedSeabirds,
+  buildSailingCutterWithClothSails,
+  createRaymarchedCloudDome,
+  solveTwoBoneIK,
+  VerletClothMesh,
+} from '../carrier/advancedSystems';
+import {
+  buildCoastalIslandWithFractalTrees,
+  createFleetParticleSystem,
+  enablePcssSoftShadows,
+} from '../carrier/carrierEffects';
+import {
+  playHelicopterAudio,
+  playJetLaunchAudio,
+  playMissileLaunchAudio,
+} from '../utils/navalAudio';
+
+interface CarrierSceneProps {
+  cameraPreset: CameraPresetId;
+  cameraRequestNonce: number;
+  launchRequest: { tabId: FleetTabId; nonce: number } | null;
+  airShowNonce: number;
+  activeTabId: FleetTabId | null;
+  audioEnabled: boolean;
+  motionPaused?: boolean;
+  liteGraphics?: boolean;
+  onTabClick: (tabId: FleetTabId) => void;
+  onLaunchStateChange: (state: FleetLaunchState | null) => void;
+  onOpenTabReady: (tabId: FleetTabId) => void;
+}
+
+interface ActiveTabRuntime {
+  spec: FleetTabSpec;
+  anchorObj: THREE.Object3D;
+  jetRig?: FighterJetRig;
+  missileRig?: MissileRig;
+  heloRig?: HelicopterRig;
+  launchElapsed: number;
+  launching: boolean;
+  openedDrawer: boolean;
+  isAirShowOnly: boolean;
+  phase: 'parked' | 'preparing' | 'launch' | 'airborne' | 'returning';
+  baseScale: number;
+}
+
+interface PuffParticle {
+  sprite: THREE.Sprite;
+  vel: THREE.Vector3;
+  age: number;
+  life: number;
+  active: boolean;
+  growRate: number;
+  baseOpacity: number;
+}
+
+// Reusable module-level math helpers (zero GC inside animation loop)
+const _projVec = new THREE.Vector3();
+const _worldPos = new THREE.Vector3();
+const _smokePos = new THREE.Vector3();
+const _camGoalPos = new THREE.Vector3();
+const _camGoalTarget = new THREE.Vector3();
+const _splinePos = new THREE.Vector3();
+const _splineTan = new THREE.Vector3();
+const _splineTanNext = new THREE.Vector3();
+const _splineCross = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _wingTipL = new THREE.Vector3();
+const _wingTipR = new THREE.Vector3();
+
+function computeResponsivePreset(
+  preset: CameraPresetId,
+  aspect: number,
+): { pos: [number, number, number]; target: [number, number, number] } {
+  const base = CAMERA_PRESETS[preset];
+  if (aspect >= 1.0) return base;
+  const pull = aspect < 0.65 ? 1.56 : 1.3;
+  const dx = base.pos[0] - base.target[0];
+  const dy = base.pos[1] - base.target[1];
+  const dz = base.pos[2] - base.target[2];
+  return {
+    pos: [base.target[0] + dx * pull, base.target[1] + dy * (pull * 0.96), base.target[2] + dz * pull],
+    target: [...base.target],
+  };
+}
+
+export function CarrierScene({
+  cameraPreset,
+  cameraRequestNonce,
+  launchRequest,
+  airShowNonce,
+  activeTabId,
+  audioEnabled,
+  motionPaused = false,
+  liteGraphics = false,
+  onTabClick,
+  onLaunchStateChange,
+  onOpenTabReady,
+}: CarrierSceneProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const onTabClickRef = useRef(onTabClick);
+  const onLaunchStateRef = useRef(onLaunchStateChange);
+  const onOpenTabReadyRef = useRef(onOpenTabReady);
+  const audioRef = useRef(audioEnabled);
+  const activeTabRef = useRef(activeTabId);
+  const motionPausedRef = useRef(motionPaused);
+  const liteGraphicsRef = useRef(liteGraphics);
+
+  onTabClickRef.current = onTabClick;
+  onLaunchStateRef.current = onLaunchStateChange;
+  onOpenTabReadyRef.current = onOpenTabReady;
+  audioRef.current = audioEnabled;
+  activeTabRef.current = activeTabId;
+  motionPausedRef.current = motionPaused;
+  liteGraphicsRef.current = liteGraphics;
+
+  const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean) => void) | null>(null);
+  const triggerAirShowRef = useRef<(() => void) | null>(null);
+  const triggerCameraRef = useRef<((preset: CameraPresetId) => void) | null>(null);
+
+  useEffect(() => {
+    if (!launchRequest) return;
+    triggerLaunchRef.current?.(launchRequest.tabId, false);
+  }, [launchRequest]);
+
+  useEffect(() => {
+    if (airShowNonce === 0) return;
+    triggerAirShowRef.current?.();
+  }, [airShowNonce]);
+
+  useEffect(() => {
+    triggerCameraRef.current?.(cameraPreset);
+  }, [cameraPreset, cameraRequestNonce]);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) return true;
+        const ext = probe.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER;
+        const gpu = String(probe.getParameter(param));
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return false;
+      }
+    })();
+
+    const isMobile = window.innerWidth < 768;
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+    const aspect = width / Math.max(height, 1);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.98;
+    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.5);
+    renderer.setPixelRatio(basePixelRatio);
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    container.appendChild(renderer.domElement);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
+
+    const scene = new THREE.Scene();
+    const horizonHex = 0xc4d6e6;
+    scene.background = new THREE.Color(horizonHex);
+    scene.fog = new THREE.FogExp2(horizonHex, 0.002);
+
+    // True Outdoor Maritime Daylight Sky PMREM Environment (replaces indoor RoomEnvironment boxes!)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const skyEnvScene = new THREE.Scene();
+    const skyEnvGeo = new THREE.SphereGeometry(60, 24, 16);
+    const skyEnvMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uTop: { value: new THREE.Color(0x1b4e84) },
+        uMid: { value: new THREE.Color(0x6da1cc) },
+        uHorizon: { value: new THREE.Color(horizonHex) },
+        uSea: { value: new THREE.Color(0x0b2a47) },
+        uSunDir: { value: new THREE.Vector3(48, 68, 28).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform vec3 uSea;
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        void main() {
+          float y = vDir.y;
+          vec3 col;
+          if (y >= 0.0) {
+            col = mix(uHorizon, uMid, smoothstep(0.0, 0.25, y));
+            col = mix(col, uTop, smoothstep(0.22, 0.8, y));
+            float sunDot = max(dot(vDir, normalize(uSunDir)), 0.0);
+            col += vec3(1.0, 0.96, 0.88) * (pow(sunDot, 18.0) * 0.28 + pow(sunDot, 220.0) * 1.15);
+          } else {
+            col = mix(uHorizon, uSea, smoothstep(0.0, -0.28, y));
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const skyEnvMesh = new THREE.Mesh(skyEnvGeo, skyEnvMat);
+    skyEnvScene.add(skyEnvMesh);
+    const envRT = pmrem.fromScene(skyEnvScene, 0.025);
+    scene.environment = envRT.texture;
+    skyEnvGeo.dispose();
+    skyEnvMat.dispose();
+    pmrem.dispose();
+
+    // Realistic Atmospheric Maritime Sky Dome (Rayleigh gradient + subtle Mie solar glow)
+    const skyGeo = new THREE.SphereGeometry(290, 28, 16);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x1e5388) },
+        midColor: { value: new THREE.Color(0x74a3cb) },
+        horizonColor: { value: new THREE.Color(horizonHex) },
+        uSunDir: { value: new THREE.Vector3(48, 68, 28).normalize() },
+        uSunColor: { value: new THREE.Color(0xfff4de) },
+        uSunStrength: { value: 0.42 },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 midColor;
+        uniform vec3 horizonColor;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunStrength;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 dir = normalize(vWorldPos);
+          float h = max(dir.y, 0.0);
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.24, h));
+          col = mix(col, topColor, smoothstep(0.2, 0.76, h));
+          // Subtle photographic Rayleigh horizon atmospheric scatter + Mie solar halo
+          float hazeBand = exp(-h * 9.0) * 0.14;
+          col = mix(col, horizonColor, hazeBand);
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          float mieHalo = pow(sunDot, 16.0) * 0.26 + pow(sunDot, 280.0) * 0.95;
+          col += uSunColor * mieHalo * uSunStrength;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+    // Responsive FOV & OrbitControls
+    const initialFov = aspect < 0.75 ? 56 : aspect < 1.0 ? 50 : 44;
+    const camera = new THREE.PerspectiveCamera(initialFov, aspect, 0.5, 540);
+    const initPreset = computeResponsivePreset('overview', aspect);
+    camera.position.set(...initPreset.pos);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(...initPreset.target);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.095;
+    controls.rotateSpeed = isMobile ? 0.68 : 0.9;
+    controls.zoomSpeed = isMobile ? 0.85 : 0.95;
+    controls.enablePan = !isMobile;
+    controls.maxPolarAngle = Math.PI * 0.482;
+    controls.minPolarAngle = 0.14;
+    controls.minDistance = 12;
+    controls.maxDistance = 158;
+    controls.update();
+
+    let camTransitionActive = false;
+    controls.addEventListener('start', () => {
+      camTransitionActive = false;
+    });
+
+    // Upgrade Three.js PCF shadow map chunk to denser 9-tap soft PCSS Vogel-disk filtering
+    if (!isSoftwareGl) {
+      enablePcssSoftShadows();
+    }
+
+    // Natural Full-Frame DSLR Daylight 3-Point Rig + Ultra-Sharp Soft PCSS Shadow Frustum
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e4a6e, 0.88);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff6e8, 1.95);
+    sun.position.set(48, 68, 28);
+    sun.castShadow = !isSoftwareGl;
+    const shadowSize = isMobile ? 1024 : 2048;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
+    sun.shadow.radius = 2.4;
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 220;
+    sun.shadow.camera.left = -82;
+    sun.shadow.camera.right = 82;
+    sun.shadow.camera.top = 82;
+    sun.shadow.camera.bottom = -82;
+    sun.shadow.bias = -0.0003;
+    sun.shadow.normalBias = 0.032;
+    scene.add(sun);
+
+    const rim = new THREE.DirectionalLight(0xc7e2f7, 0.44);
+    rim.position.set(-46, 28, -40);
+    scene.add(rim);
+
+    // Full Procedural PBR Texture Suite (Albedo, Bump, Roughness, Displacement, Flow Map, Alpha Masks, Military Livery)
+    const deckTex = createFlightDeckTexture(renderer);
+    const deckRelief = createDeckReliefMaps(renderer);
+    const hullTex = createHullSteelTexture(renderer, '#7B8894');
+    const hullRelief = createHullSteelReliefMaps(renderer);
+    const wakeTex = createWakeTexture(renderer);
+    const steamTex = createSteamPuffTexture(renderer);
+    const oceanDispTex = createOceanDisplacementTexture(renderer);
+    const oceanFlowTex = createOceanFlowMap(renderer);
+    const safetyNetTex = createSafetyNetAlphaTexture(renderer);
+    const foliageTex = createFoliageAlphaTexture(renderer);
+    const jetLiveryTex = createJetLiveryTexture(renderer);
+    const jetBumpTex = createJetBumpMap(renderer);
+    const vlsTex = createVlsGridTexture(renderer);
+    const subTex = createSubmarineHullTexture(renderer);
+    const voronoiSteel = createVoronoiSteelMaps(renderer);
+
+    const useHighFx = !isSoftwareGl && !isMobile;
+
+    // Post-Processing Composer: Half-res GTAO + Restrained HDR Bloom (disabled on mobile & auto-bypassed if FPS drops)
+    let composer: EffectComposer | null = null;
+    let gtaoPass: GTAOPass | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
+    let useComposer = useHighFx && !liteGraphicsRef.current;
+    if (useHighFx) {
+      composer = new EffectComposer(renderer);
+      composer.setSize(width, height);
+      composer.addPass(new RenderPass(scene, camera));
+
+      const hw = Math.max(1, Math.floor(width / 2));
+      const hh = Math.max(1, Math.floor(height / 2));
+      gtaoPass = new GTAOPass(scene, camera, hw, hh);
+      gtaoPass.output = GTAOPass.OUTPUT.Default;
+      gtaoPass.blendIntensity = 0.34;
+      gtaoPass.updateGtaoMaterial({
+        radius: 2.6,
+        distanceExponent: 2.0,
+        thickness: 1.8,
+        scale: 1.0,
+        samples: 8,
+      });
+      composer.addPass(gtaoPass);
+
+      bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(hw, hh),
+        0.05, // strictly restrained glow for hot HDR rocket flames & nav beacons only
+        0.22,
+        2.0, // guarantees daylight hulls, white superstructures & foam NEVER bloom
+      );
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+    }
+
+    // Raymarched Volumetric Cumulus Cloud Dome (3D FBM + Henyey-Greenstein silver lining scattering)
+    const raymarchedClouds = createRaymarchedCloudDome(useHighFx);
+    raymarchedClouds.setAtmosphere('afternoon');
+    scene.add(raymarchedClouds.mesh);
+
+    // Distant Coastal Harbor Headland Island pushed back for clean uncrowded horizon framing
+    const coastalIsland = buildCoastalIslandWithFractalTrees(foliageTex, oceanDispTex);
+    coastalIsland.position.set(118, -0.4, -154);
+    coastalIsland.scale.setScalar(0.90);
+    // GPU-Instanced basalt coastal rocks ringing the headland shoals (1 draw call)
+    coastalIsland.add(buildInstancedCoastalRocks());
+    scene.add(coastalIsland);
+
+    // GPU-Instanced soaring seabirds / albatrosses gliding over the strike group (1 draw call)
+    const seabirds = buildInstancedSeabirds();
+    scene.add(seabirds.mesh);
+
+    // GPU Vertex-Shader Particle System (`THREE.Points`, ballistic kinematics computed on GPU)
+    const particles = createFleetParticleSystem(steamTex, useHighFx ? 320 : 140);
+    scene.add(particles.points);
+
+    // 4-Wave Trochoidal Gerstner Ocean + Jacobian Breaking Crest Foam + Beer-Lambert Depth Absorption
+    const oceanSegs = useHighFx ? 72 : 36;
+    const oceanGeo = new THREE.PlaneGeometry(540, 540, oceanSegs, oceanSegs);
+    oceanGeo.rotateX(-Math.PI / 2);
+    const { material: oceanMat, uniforms: oceanUniforms } = createGerstnerOceanMaterial(
+      oceanFlowTex,
+      oceanDispTex,
+      useHighFx,
+    );
+    const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+    oceanMesh.receiveShadow = true;
+    oceanMesh.renderOrder = 1;
+    scene.add(oceanMesh);
+
+    const addBowSpray = (parent: THREE.Group, x: number, z: number, width: number, length: number) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, length),
+        new THREE.MeshBasicMaterial({
+          map: steamTex,
+          transparent: true,
+          opacity: 0.56,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        }),
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.28, z);
+      parent.add(m);
+    };
+
+    // 1. Hero Aircraft Carrier (CVN-78) with calibrated PBR steel, Voronoi JBD armor & GPU-instanced bollards
+    const carrier = buildAircraftCarrier(deckTex, hullTex, wakeTex, {
+      deckBumpMap: deckRelief.bumpMap,
+      deckRoughnessMap: deckRelief.roughnessMap,
+      safetyNetAlphaTex: safetyNetTex,
+      hullBumpMap: hullRelief.bumpMap,
+      hullRoughnessMap: hullRelief.roughnessMap,
+      voronoiSteel,
+    });
+    carrier.group.add(buildInstancedCarrierBollards(DECK_TOP_Y));
+    // Wrap Carrier Naval Ensign Flag in a real Verlet spring-mass Cloth Simulation!
+    const flagCloth = new VerletClothMesh(
+      carrier.flagMesh.geometry as THREE.PlaneGeometry,
+      carrier.flagMesh.material as THREE.Material,
+      8,
+      2,
+      (col) => col === 0,
+    );
+    addBowSpray(carrier.group, 0, -31.2, 7.6, 5.2);
+    scene.add(carrier.group);
+
+    // Classic White Naval Academy Sailing Cutter gliding well outside the main fleet formation
+    const sailingCutter = buildSailingCutterWithClothSails(wakeTex);
+    sailingCutter.group.position.set(-68, 0, 66);
+    scene.add(sailingCutter.group);
+
+    // 2. Accompanying Guided-Missile Destroyer Flight III (Starboard Forward — hosts 3 vertical-launch Missile tabs!)
+    const destroyer = buildDestroyer(hullTex, wakeTex, vlsTex, hullRelief, voronoiSteel);
+    destroyer.group.position.set(...DESTROYER_POS);
+    addBowSpray(destroyer.group, 0, -13.2, 4.6, 4.0);
+    scene.add(destroyer.group);
+
+    // 3. Naval Supply Ship / Replenishment Oiler (Port Side — hosts 3 Helicopter tabs on open helipads!)
+    const supplyShip = buildSupplyShip(hullTex, wakeTex, hullRelief, voronoiSteel);
+    supplyShip.group.position.set(...SUPPLY_SHIP_POS);
+    addBowSpray(supplyShip.group, 0, -14.2, 5.4, 4.2);
+    scene.add(supplyShip.group);
+
+    // 3b. Authentic Replenishment-at-Sea (RAS) Catenary Highline Transfer Cables + Animated Cargo Trolley (Supply Ship -> Carrier)
+    const rasMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.85 });
+    const rasHoseMat = new THREE.LineBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.75 });
+    const rasCurves: THREE.QuadraticBezierCurve3[] = [];
+    for (const [idx, gz] of [-6.4, -0.6, 5.2].entries()) {
+      const start = new THREE.Vector3(SUPPLY_SHIP_POS[0] + 5.2, 6.4, SUPPLY_SHIP_POS[2] + gz);
+      const mid = new THREE.Vector3(-16.2, 3.8 + (idx % 2) * 0.45, gz + 0.4);
+      const end = new THREE.Vector3(-9.4, DECK_TOP_Y + 0.85, gz - 0.6);
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+      rasCurves.push(curve);
+      const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(16));
+      scene.add(new THREE.Line(geo, idx === 1 ? rasHoseMat : rasMat));
+    }
+    const rasTrolley = new THREE.Group();
+    const tBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 0.56, 0.92),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.55 }),
+    );
+    tBox.position.y = -0.35;
+    rasTrolley.add(tBox);
+    const tHook = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.28, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.7 }),
+    );
+    rasTrolley.add(tHook);
+    scene.add(rasTrolley);
+
+    // 3c. Carrier Catapult Chase Strobe Guide Lights (live pulsing green/amber launch strips on Cat 1 & Cat 2!)
+    const catLights: THREE.Mesh[] = [];
+    const catLightGeo = new THREE.SphereGeometry(0.12, 6, 6);
+    for (const cx of [-3.2, 2.2]) {
+      for (let i = 0; i < 5; i++) {
+        const lm = new THREE.Mesh(
+          catLightGeo,
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(0.2, 2.4, 1.2),
+            toneMapped: false,
+            transparent: true,
+            opacity: 0.3,
+          }),
+        );
+        lm.position.set(cx, DECK_TOP_Y + 0.14, -24.0 - i * 1.65);
+        carrier.group.add(lm);
+        catLights.push(lm);
+      }
+    }
+
+    // 4. Mount Strike Group ships first so all 12 tabs mount directly onto ALL 7 vessels!
+    const cruiser = buildCruiser(hullTex, wakeTex, vlsTex, hullRelief, voronoiSteel);
+    cruiser.group.position.set(...CRUISER_POS);
+    addBowSpray(cruiser.group, 0, -14.6, 4.8, 4.2);
+    scene.add(cruiser.group);
+
+    const submarine = buildSubmarine(wakeTex, subTex);
+    submarine.group.position.set(...SUBMARINE_POS);
+    submarine.group.rotation.y = 0; // Shared fleet forward heading (-Z)
+    addBowSpray(submarine.group, 0, -8.8, 3.8, 3.2);
+    const subHaloCanvas = document.createElement('canvas');
+    subHaloCanvas.width = 128;
+    subHaloCanvas.height = 256;
+    const sctx = subHaloCanvas.getContext('2d')!;
+    const sGrad = sctx.createRadialGradient(64, 128, 10, 64, 128, 62);
+    sGrad.addColorStop(0, 'rgba(6,24,38,0.86)');
+    sGrad.addColorStop(0.55, 'rgba(18,92,126,0.52)');
+    sGrad.addColorStop(1, 'rgba(18,92,126,0)');
+    sctx.fillStyle = sGrad;
+    sctx.fillRect(0, 0, 128, 256);
+    const subHaloTex = new THREE.CanvasTexture(subHaloCanvas);
+    subHaloTex.colorSpace = THREE.SRGBColorSpace;
+    const subShadowWindow = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.5, 23),
+      new THREE.MeshBasicMaterial({
+        map: subHaloTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      }),
+    );
+    subShadowWindow.rotation.x = -Math.PI / 2;
+    subShadowWindow.position.set(0, 0.24, 0.2);
+    submarine.group.add(subShadowWindow);
+    scene.add(submarine.group);
+
+    const frigate1 = buildEscortFrigate(hullTex, wakeTex, hullRelief);
+    frigate1.position.set(...FRIGATE1_POS);
+    addBowSpray(frigate1, 0, -11.4, 3.8, 3.4);
+    scene.add(frigate1);
+
+    const frigate2 = buildEscortFrigate(hullTex, wakeTex, hullRelief, vlsTex, true);
+    frigate2.position.set(...FRIGATE2_POS);
+    frigate2.scale.setScalar(1.06);
+    addBowSpray(frigate2, 0, -11.4, 3.8, 3.4);
+    scene.add(frigate2);
+
+    const getVesselGroup = (vessel: FleetTabSpec['vessel']): THREE.Group => {
+      switch (vessel) {
+        case 'carrier': return carrier.group;
+        case 'destroyer': return destroyer.group;
+        case 'supply': return supplyShip.group;
+        case 'cruiser': return cruiser.group;
+        case 'submarine': return submarine.hull;
+        case 'frigate1': return frigate1;
+        case 'frigate2': return frigate2;
+      }
+    };
+
+    const colliders = createFleetColliders();
+    const majorVessels = [
+      colliders.carrier,
+      colliders.destroyer,
+      colliders.supply,
+      colliders.cruiser,
+      colliders.submarine,
+      colliders.frigate1,
+      colliders.frigate2,
+    ];
+    const allNavObstacles = [...majorVessels, colliders.cutter];
+
+    // Mount ALL 12 Interactive Tabs spread cleanly across ALL 7 Strike Group vessels!
+    const tabRuntimes: ActiveTabRuntime[] = [];
+    const clickableProxies: THREE.Object3D[] = [];
+
+    const JET_SCALE = 0.72; // Realistic F/A-18E/F scale vs CVN-78 angled flight deck (zero wing overlap)
+
+    for (const spec of FLEET_TABS) {
+      const parentGroup = getVesselGroup(spec.vessel);
+      if (spec.action === 'jet') {
+        const rig = buildFighterJet(spec.accentNum, true, jetLiveryTex, jetBumpTex);
+        rig.group.scale.setScalar(JET_SCALE);
+        rig.group.position.set(...spec.localPos);
+        rig.group.rotation.y = spec.localYaw;
+        rig.hitProxy.userData.tabId = spec.id;
+        parentGroup.add(rig.group);
+        clickableProxies.push(rig.hitProxy);
+        tabRuntimes.push({
+          spec,
+          anchorObj: rig.group,
+          jetRig: rig,
+          launchElapsed: 0,
+          launching: false,
+          openedDrawer: false,
+          isAirShowOnly: false,
+          phase: 'parked',
+          baseScale: JET_SCALE,
+        });
+      } else if (spec.action === 'missile') {
+        const rig = buildMissile(spec.accentNum, true);
+        rig.group.position.set(...spec.localPos);
+        rig.group.rotation.y = spec.localYaw;
+        rig.hitProxy.userData.tabId = spec.id;
+        parentGroup.add(rig.group);
+        clickableProxies.push(rig.hitProxy);
+        tabRuntimes.push({
+          spec,
+          anchorObj: rig.group,
+          missileRig: rig,
+          launchElapsed: 0,
+          launching: false,
+          openedDrawer: false,
+          isAirShowOnly: false,
+          phase: 'parked',
+          baseScale: 1,
+        });
+      } else {
+        const rig = buildSeahawkHelicopter(spec.accentNum, true);
+        const heloScale = 0.62; // Realistic naval scale: Seahawk visibly smaller than F/A-18
+        rig.group.scale.setScalar(heloScale);
+        rig.group.position.set(...spec.localPos);
+        rig.group.rotation.y = spec.localYaw;
+        rig.hitProxy.userData.tabId = spec.id;
+        parentGroup.add(rig.group);
+        clickableProxies.push(rig.hitProxy);
+        tabRuntimes.push({
+          spec,
+          anchorObj: rig.group,
+          heloRig: rig,
+          launchElapsed: 0,
+          launching: false,
+          openedDrawer: false,
+          isAirShowOnly: false,
+          phase: 'parked',
+          baseScale: heloScale,
+        });
+      }
+    }
+
+    // 5. Ambient parked carrier air wing: EA-18G Growler (jamming pods!) + E-2D Hawkeye AWACS + CMV-22B Osprey COD tiltrotor!
+    if (AMBIENT_PARKED_JETS[0]) {
+      const aj = AMBIENT_PARKED_JETS[0];
+      const growler = buildEA18GGrowler(jetLiveryTex, jetBumpTex);
+      growler.group.scale.setScalar(JET_SCALE);
+      growler.group.position.set(aj.pos[0], DECK_TOP_Y, aj.pos[1]);
+      growler.group.rotation.y = aj.yaw;
+      carrier.group.add(growler.group);
+    }
+    const hawkeye = buildE2Hawkeye(jetLiveryTex, jetBumpTex);
+    hawkeye.group.scale.setScalar(0.62);
+    hawkeye.group.position.set(3.2, DECK_TOP_Y, 18.6);
+    hawkeye.group.rotation.y = 0.55;
+    carrier.group.add(hawkeye.group);
+
+    // CMV-22B Osprey Tiltrotor Carrier Onboard Delivery aircraft parked on open aft apron
+    const osprey = buildCMVOsprey(jetLiveryTex, jetBumpTex);
+    osprey.group.scale.setScalar(0.60);
+    osprey.group.position.set(0.8, DECK_TOP_Y, 23.6);
+    osprey.group.rotation.y = 0.08;
+    carrier.group.add(osprey.group);
+
+    // 6. Patrolling 2-Ship Fighter CAP Formation on closed CatmullRomCurve3 flight splines!
+    const capSpline = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0, 31, -56),
+        new THREE.Vector3(64, 33, -34),
+        new THREE.Vector3(78, 30, 20),
+        new THREE.Vector3(24, 34, 46),
+        new THREE.Vector3(-42, 31, 34),
+        new THREE.Vector3(-76, 33, -18),
+      ],
+      true,
+      'centripetal',
+    );
+    const wingSpline = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(-8, 29.6, -64),
+        new THREE.Vector3(74, 31.4, -40),
+        new THREE.Vector3(88, 28.8, 26),
+        new THREE.Vector3(30, 32.4, 54),
+        new THREE.Vector3(-50, 29.6, 40),
+        new THREE.Vector3(-86, 31.4, -24),
+      ],
+      true,
+      'centripetal',
+    );
+    const awacsSpline = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(58, 24.5, -16),
+        new THREE.Vector3(28, 26.2, -52),
+        new THREE.Vector3(-44, 24.0, -48),
+        new THREE.Vector3(-62, 26.0, 4),
+        new THREE.Vector3(-18, 24.2, 42),
+        new THREE.Vector3(46, 25.8, 26),
+      ],
+      true,
+      'centripetal',
+    );
+    // Shared vertical-to-ballistic missile launch spline (VLS hatch exit -> pitch-over -> forward arc)
+    const missileSpline = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 9.5, 0),
+      new THREE.Vector3(0.4, 19.5, -2.2),
+      new THREE.Vector3(2.2, 29.5, -10.5),
+      new THREE.Vector3(5.6, 37.5, -24.0),
+      new THREE.Vector3(9.0, 42.5, -39.0),
+    ]);
+
+    const makeContrail = (segments = 24, opacity = 0.42) => {
+      const positions = new Float32Array(segments * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xf1f8ff,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      });
+      const line = new THREE.Line(geo, mat);
+      line.frustumCulled = false;
+      scene.add(line);
+      let init = false;
+      return {
+        line,
+        push: (v: THREE.Vector3) => {
+          const arr = geo.attributes.position.array as Float32Array;
+          if (!init) {
+            for (let i = 0; i < segments; i++) {
+              arr[i * 3] = v.x;
+              arr[i * 3 + 1] = v.y;
+              arr[i * 3 + 2] = v.z;
+            }
+            init = true;
+          } else {
+            for (let i = segments - 1; i > 0; i--) {
+              arr[i * 3] = arr[(i - 1) * 3];
+              arr[i * 3 + 1] = arr[(i - 1) * 3 + 1];
+              arr[i * 3 + 2] = arr[(i - 1) * 3 + 2];
+            }
+            arr[0] = v.x;
+            arr[1] = v.y;
+            arr[2] = v.z;
+          }
+          geo.attributes.position.needsUpdate = true;
+        },
+      };
+    };
+
+    const capJet = buildFighterJet(0x64748b, false, jetLiveryTex, jetBumpTex);
+    capJet.group.scale.setScalar(JET_SCALE);
+    capJet.gearGroup.visible = false;
+    capJet.chockGroup.visible = false;
+    capJet.afterburners.visible = true;
+    capJet.burnOuterL.scale.set(0.6, 0.6, 0.52);
+    capJet.burnOuterR.scale.set(0.6, 0.6, 0.52);
+    capJet.vaporL.visible = true;
+    capJet.vaporR.visible = true;
+    scene.add(capJet.group);
+    const capTrailL = makeContrail(24, 0.44);
+    const capTrailR = makeContrail(24, 0.44);
+
+    const wingmanJet = buildFighterJet(0x0284c7, false, jetLiveryTex, jetBumpTex);
+    wingmanJet.group.scale.setScalar(JET_SCALE);
+    wingmanJet.gearGroup.visible = false;
+    wingmanJet.chockGroup.visible = false;
+    wingmanJet.afterburners.visible = true;
+    wingmanJet.burnOuterL.scale.set(0.55, 0.55, 0.48);
+    wingmanJet.burnOuterR.scale.set(0.55, 0.55, 0.48);
+    wingmanJet.vaporL.visible = true;
+    wingmanJet.vaporR.visible = true;
+    scene.add(wingmanJet.group);
+    const wingTrailL = makeContrail(24, 0.40);
+    const wingTrailR = makeContrail(24, 0.40);
+
+    // 6b. Airborne E-2D Hawkeye AWACS banking gracefully along CatmullRomCurve3 spline!
+    const airHawkeye = buildE2Hawkeye(jetLiveryTex, jetBumpTex);
+    airHawkeye.group.scale.setScalar(0.76);
+    scene.add(airHawkeye.group);
+
+    // 7. Ambient Orbiting MH-60R Seahawk ASW Helicopter (scaled smaller than fighter jets!)
+    const patrolHelo = buildSeahawkHelicopter(0x475569, false);
+    patrolHelo.group.scale.setScalar(0.62);
+    scene.add(patrolHelo.group);
+
+    // Moving ocean downwash ripple beneath orbiting patrol helicopter
+    const patrolWashRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.1, 1.55, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xdff2ff,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    patrolWashRing.rotation.x = -Math.PI / 2;
+    patrolWashRing.position.y = 0.22;
+    scene.add(patrolWashRing);
+
+    // 7d. Second MH-60R Seahawk hovering ASW screen clear starboard-aft of Submarine
+    const aswHoverHelo = buildSeahawkHelicopter(0x0ea5e9, false);
+    aswHoverHelo.group.scale.setScalar(0.62);
+    aswHoverHelo.group.position.set(34.0, 6.2, 22.0);
+    aswHoverHelo.group.rotation.y = -2.35;
+    scene.add(aswHoverHelo.group);
+
+    const washRings: THREE.Mesh[] = [];
+    for (let i = 0; i < 2; i++) {
+      const wr = new THREE.Mesh(
+        new THREE.RingGeometry(1.1, 1.48, 28),
+        new THREE.MeshBasicMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      wr.rotation.x = -Math.PI / 2;
+      wr.position.set(34.0, 0.22, 22.0);
+      scene.add(wr);
+      washRings.push(wr);
+    }
+
+    // 7c. Live MH-60S VERTREP Utility Helicopter shuttling suspended cargo net between Supply Ship & Carrier!
+    const vertrepHelo = buildSeahawkHelicopter(0x334155, false);
+    vertrepHelo.group.scale.setScalar(0.62);
+    const cargoSling = buildVertrepCargoSling();
+    vertrepHelo.group.add(cargoSling);
+    scene.add(vertrepHelo.group);
+
+    // 7b. Live Carrier Touch-and-Go / Wave-Off Strike Jet (continuous real military flight ops!)
+    const landingJet = buildFighterJet(0x334155, false, jetLiveryTex, jetBumpTex);
+    landingJet.group.scale.setScalar(JET_SCALE);
+    landingJet.gearGroup.visible = true;
+    landingJet.chockGroup.visible = false;
+    landingJet.afterburners.visible = false;
+    carrier.group.add(landingJet.group);
+
+    // 8c. Subtle expanding ocean Sonar Ping Rings pulsing outward around the Virginia-class Submarine
+    const sonarRings: THREE.Mesh[] = [];
+    for (let i = 0; i < 2; i++) {
+      const sr = new THREE.Mesh(
+        new THREE.RingGeometry(2.6, 3.05, 32),
+        new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0.5,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      sr.rotation.x = -Math.PI / 2;
+      sr.position.set(SUBMARINE_POS[0], 0.22, SUBMARINE_POS[2]);
+      scene.add(sr);
+      sonarRings.push(sr);
+    }
+
+    // 8d. Two High-Speed Navy RHIB Security Patrol Boats weaving around the Strike Group!
+    const patrolBoat1 = buildPatrolBoat(wakeTex);
+    scene.add(patrolBoat1);
+    const patrolBoat2 = buildPatrolBoat(wakeTex);
+    scene.add(patrolBoat2);
+
+    // Shared World-Space Steam / Missile Smoke / Rotor Wash Puff Pool
+    const puffPool: PuffParticle[] = [];
+    for (let i = 0; i < 36; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: steamTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.visible = false;
+      scene.add(sp);
+      puffPool.push({
+        sprite: sp,
+        vel: new THREE.Vector3(),
+        age: 0,
+        life: 1,
+        active: false,
+        growRate: 3.2,
+        baseOpacity: 0.58,
+      });
+    }
+    let puffCursor = 0;
+    const spawnWorldPuff = (
+      x: number,
+      y: number,
+      z: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      scale: number,
+      life = 1.0,
+      growRate = 3.2,
+      baseOpacity = 0.58,
+      tintHex = 0xffffff,
+    ) => {
+      const p = puffPool[puffCursor];
+      puffCursor = (puffCursor + 1) % puffPool.length;
+      p.active = true;
+      p.age = 0;
+      p.life = life + Math.random() * 0.45;
+      p.growRate = growRate;
+      p.baseOpacity = baseOpacity;
+      p.sprite.visible = true;
+      p.sprite.position.set(x, y, z);
+      p.sprite.scale.setScalar(scale);
+      (p.sprite.material as THREE.SpriteMaterial).color.setHex(tintHex);
+      p.vel.set(vx + (Math.random() - 0.5) * 0.9, vy + Math.random() * 0.5, vz + (Math.random() - 0.5) * 0.9);
+    };
+
+    // Fast Layer-1 Raycasting for clicking/tapping 3D jets, missiles, and helicopters
+    const raycaster = new THREE.Raycaster();
+    raycaster.layers.set(1);
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 7) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(clickableProxies, false);
+      if (hits.length > 0) {
+        const tabId = hits[0].object.userData.tabId as FleetTabId | undefined;
+        if (tabId) onTabClickRef.current(tabId);
+      }
+    };
+    let lastHoverTs = 0;
+    const onPointerMove = (e: PointerEvent) => {
+      if (isMobile) return;
+      const now = performance.now();
+      if (now - lastHoverTs < 80) return;
+      lastHoverTs = now;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(clickableProxies, false);
+      renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+
+    const focusCamera = (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => {
+      _camGoalPos.set(px, py, pz);
+      _camGoalTarget.set(tx, ty, tz);
+      camTransitionActive = true;
+    };
+
+    triggerCameraRef.current = (preset: CameraPresetId) => {
+      const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+      const p = computeResponsivePreset(preset, a);
+      focusCamera(...p.pos, ...p.target);
+    };
+
+    // Lock permanent crisp open-ocean daylight (no day/dawn/night switching)
+    oceanUniforms.uSunDir.value.set(48, 68, 28).normalize();
+    oceanUniforms.uSunColor.value.setHex(0xfff4de);
+    oceanUniforms.uSunIntensity.value = 0.72;
+    carrier.deckFloodLights.forEach((l) => (l.intensity = 0));
+
+    const launchTimers: number[] = [];
+
+    const emitState = (rt: ActiveTabRuntime, phase: FleetLaunchState['phase']) => {
+      rt.phase = phase;
+      if (!rt.isAirShowOnly) {
+        onLaunchStateRef.current({
+          tabId: rt.spec.id,
+          callsign: rt.spec.callsign,
+          code: rt.spec.code,
+          vessel: rt.spec.vessel,
+          action: rt.spec.action,
+          phase,
+          accentHex: rt.spec.accentHex,
+        });
+      }
+    };
+
+    const startSingleLaunch = (tabId: FleetTabId, airShowOnly = false) => {
+      const target = tabRuntimes.find((r) => r.spec.id === tabId);
+      if (!target) return;
+
+      // Exclusive catapult lane lock: never double-book an occupied catapult track!
+      if (target.spec.action === 'jet' && target.spec.catapultIndex !== undefined) {
+        const laneBusy = tabRuntimes.some(
+          (r) =>
+            r !== target &&
+            r.launching &&
+            r.spec.action === 'jet' &&
+            r.spec.catapultIndex === target.spec.catapultIndex &&
+            (r.phase === 'preparing' || r.phase === 'launch'),
+        );
+        if (laneBusy) return;
+      }
+
+      target.launching = true;
+      target.launchElapsed = 0;
+      target.openedDrawer = airShowOnly;
+      target.isAirShowOnly = airShowOnly;
+      emitState(target, 'preparing');
+
+      if (target.spec.action === 'jet') playJetLaunchAudio(audioRef.current);
+      else if (target.spec.action === 'missile') playMissileLaunchAudio(audioRef.current);
+      else playHelicopterAudio(audioRef.current);
+
+      if (!airShowOnly) {
+        const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+        const pull = a < 0.75 ? 1.48 : 1.0;
+
+        const vesselCoords: Record<FleetTabSpec['vessel'], [number, number, number]> = {
+          carrier: [0, 0, 0],
+          destroyer: DESTROYER_POS,
+          supply: SUPPLY_SHIP_POS,
+          cruiser: CRUISER_POS,
+          submarine: SUBMARINE_POS,
+          frigate1: FRIGATE1_POS,
+          frigate2: FRIGATE2_POS,
+        };
+        const [vx, , vz] = vesselCoords[target.spec.vessel];
+
+        if (target.spec.action === 'jet' && target.spec.catStart) {
+          const [sx, sz] = target.spec.catStart;
+          focusCamera(
+            sx + 15.5 * pull,
+            DECK_TOP_Y + 6.8 * pull,
+            sz + 13.5 * pull,
+            sx - 1.2,
+            DECK_TOP_Y + 1.4,
+            sz - 6.0,
+          );
+        } else if (target.spec.action === 'missile') {
+          const lz = vz + target.spec.localPos[2];
+          focusCamera(
+            vx + (vx < 0 ? -18.5 : 18.5) * pull,
+            9.5 * pull,
+            lz + 14.5 * pull,
+            vx,
+            5.8,
+            lz,
+          );
+        } else {
+          const lz = vz + target.spec.localPos[2];
+          focusCamera(
+            vx - 19.5 * pull,
+            10.2 * pull,
+            lz + 14.5 * pull,
+            vx,
+            5.2,
+            lz,
+          );
+        }
+      }
+    };
+
+    triggerLaunchRef.current = (tabId: FleetTabId, airShowOnly = false) => {
+      startSingleLaunch(tabId, airShowOnly);
+    };
+
+    triggerAirShowRef.current = () => {
+      launchTimers.forEach((id) => window.clearTimeout(id));
+      launchTimers.length = 0;
+      const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+      const p = computeResponsivePreset('overview', a);
+      focusCamera(...p.pos, ...p.target);
+
+      // Staggered strike-group showcase: 1 Carrier Jet + 1 Destroyer Missile + 1 Supply Helicopter!
+      const demoIds: FleetTabId[] = ['summary', 'tech-core', 'education'];
+      demoIds.forEach((id, idx) => {
+        const tid = window.setTimeout(() => {
+          startSingleLaunch(id, true);
+        }, idx * 750);
+        launchTimers.push(tid);
+      });
+    };
+
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      const a = w / Math.max(h, 1);
+      camera.fov = a < 0.75 ? 58 : a < 1.0 ? 50 : 44;
+      camera.aspect = a;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      if (composer) {
+        composer.setSize(w, h);
+        const hw = Math.max(1, Math.floor(w / 2));
+        const hh = Math.max(1, Math.floor(h / 2));
+        gtaoPass?.setSize(hw, hh);
+        bloomPass?.setSize(hw, hh);
+      }
+      renderer.shadowMap.needsUpdate = true;
+    };
+    window.addEventListener('resize', onResize);
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    const clock = new THREE.Clock();
+    let elapsed = 0;
+    let frameId = 0;
+    let disposed = false;
+    let puffTimer = 0;
+    let frameCount = 0;
+    let slowFrames = 0;
+    let autoDowngraded = false;
+    const labelCache = new Map<string, { x: number; y: number; op: string; z: string; pe: string }>();
+
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) return;
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    const animate = () => {
+      if (disposed) return;
+      const rawDt = clock.getDelta();
+      const camDt = Math.min(rawDt, 0.05);
+      const anyActiveLaunch = tabRuntimes.some((r) => r.launching);
+      const dt = motionPausedRef.current && !anyActiveLaunch ? 0 : camDt;
+      elapsed += dt;
+      puffTimer += dt;
+      const canEmitPuff = dt > 0 && puffTimer > 0.07;
+      if (canEmitPuff) puffTimer = 0;
+      frameCount++;
+
+      // Adaptive FPS Governor: silently drop heavy post-FX & lower DPR if GPU struggles
+      if (!isSoftwareGl && !autoDowngraded && frameCount > 24) {
+        if (rawDt > 0.032) {
+          slowFrames++;
+          if (slowFrames >= 18) {
+            autoDowngraded = true;
+            useComposer = false;
+            renderer.setPixelRatio(Math.min(1.0, basePixelRatio));
+            renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
+          }
+        } else {
+          slowFrames = Math.max(0, slowFrames - 1);
+        }
+      }
+
+      // Throttled Shadow Map refresh (every 3rd animated frame -> 67% less GPU shadow cost!)
+      if (!isSoftwareGl && (frameCount === 1 || (dt > 0 && frameCount % 3 === 0))) {
+        renderer.shadowMap.needsUpdate = true;
+      }
+
+      oceanUniforms.uTime.value = elapsed;
+      sharedWakeTime.value = elapsed;
+
+      // Subtle underway forward surge + 4-Point Hydrostatic Hull Buoyancy: Carrier drives into oncoming swells!
+      const carrierZ = Math.sin(elapsed * 0.28) * 0.65;
+      carrier.group.position.z = carrierZ;
+      applyHullBuoyancy(carrier.group, 0, carrierZ, 26, 7.5, 0, elapsed, dt, 0.85, 3.6, 0);
+      carrier.radars[0].rotation.y = elapsed * 1.45;
+      carrier.radars[1].rotation.y = -elapsed * 2.1;
+      carrier.beacon.scale.setScalar(0.85 + Math.sin(elapsed * 5.0) * 0.3);
+
+      // 2-Bone Analytic Law-of-Cosines Inverse Kinematics tracking munitions hoist target!
+      solveTwoBoneIK(
+        carrier.ikCrane,
+        -1.6 + Math.sin(elapsed * 0.46) * 1.15,
+        1.55 + Math.sin(elapsed * 0.92) * 0.75,
+        -2.2 + Math.cos(elapsed * 0.46) * 1.35,
+      );
+
+      // Subtle Phalanx CIWS Radar Defense Turret Sweeps
+      if (carrier.ciwsTurrets[0]) carrier.ciwsTurrets[0].rotation.y = Math.sin(elapsed * 0.62) * 0.95;
+      if (carrier.ciwsTurrets[1]) carrier.ciwsTurrets[1].rotation.y = Math.PI + Math.cos(elapsed * 0.54) * 0.9;
+
+      // Verlet Cloth Physics: Naval Ensign Flag ripples naturally under gusting crosswind
+      flagCloth.step(dt, elapsed, 4.8, 0.25, 2.4, 2.8);
+
+      // Raymarched Volumetric Clouds + GPU-Instanced Seabirds
+      raymarchedClouds.update(elapsed);
+      seabirds.update(elapsed);
+
+      // Classic Sailing Cutter gliding well outside the main fleet formation with hull standoff + Buoyancy
+      const scAng = elapsed * 0.085;
+      colliders.cutter.x = -68 + Math.cos(scAng) * 12;
+      colliders.cutter.z = 66 + Math.sin(scAng) * 8;
+      const scSafe = enforceHullStandoff(colliders.cutter, majorVessels, 2.0);
+      sailingCutter.group.position.x = scSafe.x;
+      sailingCutter.group.position.z = scSafe.z;
+      sailingCutter.group.rotation.y = Math.atan2(
+        Math.cos(scAng + 0.04) * 12 - Math.cos(scAng) * 12,
+        Math.sin(scAng + 0.04) * 8 - Math.sin(scAng) * 8,
+      ) + Math.PI;
+      colliders.cutter.yaw = sailingCutter.group.rotation.y;
+      applyHullBuoyancy(sailingCutter.group, scSafe.x, scSafe.z, 4.8, 1.5, 0.05, elapsed, dt, 1.15, 4.8, sailingCutter.group.rotation.y, 0.16);
+      sailingCutter.mainSail.step(dt, elapsed, 1.6, 0.2, 6.2, 1.8);
+      sailingCutter.jibSail.step(dt, elapsed, 1.4, 0.25, 5.6, 1.6);
+
+      // E-2D Hawkeye AWACS (parked deck) & CMV-22B Osprey tiltrotor spinning props/rotors
+      hawkeye.rotodome.rotation.y = elapsed * 1.45;
+      hawkeye.propL.rotation.z = elapsed * 16;
+      hawkeye.propR.rotation.z = elapsed * 16;
+      osprey.propL.rotation.y = elapsed * 12;
+      osprey.propR.rotation.y = -elapsed * 12;
+
+      // Tow Tractor #1 holds clear outside blast corridor while any bow/waist catapult is firing
+      const anyCatBusy = tabRuntimes.some(
+        (r) => r.spec.action === 'jet' && r.launching && (r.phase === 'preparing' || r.phase === 'launch'),
+      );
+      for (const t of carrier.towTractors) {
+        if (t.track === 'starboard') {
+          if (anyCatBusy) {
+            t.mesh.position.z = THREE.MathUtils.damp(t.mesh.position.z, 5.4, 3.0, dt);
+            t.mesh.position.x = 0.6;
+          } else {
+            const p = (Math.sin(elapsed * 0.24 + t.phase) + 1) * 0.5;
+            t.mesh.position.set(0.6, DECK_TOP_Y, THREE.MathUtils.lerp(-9.5, 5.8, p));
+            t.mesh.rotation.y = Math.cos(elapsed * 0.24 + t.phase) >= 0 ? Math.PI : 0;
+          }
+        } else {
+          const p = (Math.sin(elapsed * 0.2 + t.phase) + 1) * 0.5;
+          t.mesh.position.set(THREE.MathUtils.lerp(-2.6, 2.6, p), DECK_TOP_Y, 27.0);
+          t.mesh.rotation.y = Math.cos(elapsed * 0.2 + t.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        }
+      }
+
+      // Actively Walking Deck Safety & Ordnance Inspectors
+      for (const wc of carrier.walkingCrew) {
+        const p = (Math.sin(elapsed * 0.36 + wc.phase) + 1) * 0.5;
+        const dir = Math.cos(elapsed * 0.36 + wc.phase) >= 0 ? 1 : -1;
+        const z = THREE.MathUtils.lerp(wc.min, wc.max, p);
+        wc.group.position.set(wc.fixed, DECK_TOP_Y, z);
+        wc.group.rotation.y = dir > 0 ? 0 : Math.PI;
+        wc.leftArm.rotation.x = Math.sin(elapsed * 5.2 + wc.phase) * 0.48;
+        wc.rightArm.rotation.x = -Math.sin(elapsed * 5.2 + wc.phase) * 0.48;
+      }
+
+      // Ambient gentle steam wisps leaking from bow catapult slots (CAT 1 & CAT 2)
+      if (canEmitPuff && Math.random() < 0.24) {
+        const slotX = Math.random() > 0.5 ? -3.2 : 2.2;
+        const slotZ = -24.5 - Math.random() * 5.5;
+        _smokePos.set(slotX, DECK_TOP_Y + 0.16, slotZ);
+        carrier.group.localToWorld(_smokePos);
+        spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, 0.3, 0.65, 0.9, 1.05, 1.2, 1.6, 0.24, 0xf1f5f9);
+      }
+
+      // Periodic ambient waist catapult (CAT 4) steam shot when no user tab launch is active (zero pin disruption!)
+      const catCycle = elapsed % 14.0;
+      const ambientCat4Active = !anyActiveLaunch && catCycle > 3.2 && catCycle < 7.2;
+      if (ambientCat4Active && canEmitPuff && catCycle > 4.4 && catCycle < 6.4) {
+        const shotP = (catCycle - 4.4) / 2.0;
+        const sx = THREE.MathUtils.lerp(-6.6, -10.0, shotP);
+        const sz = THREE.MathUtils.lerp(6.4, -12.5, shotP);
+        _smokePos.set(sx, DECK_TOP_Y + 0.22, sz);
+        carrier.group.localToWorld(_smokePos);
+        spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, 0.35, 1.3, 1.8, 2.2, 0.95, 2.8, 0.48, 0xf1f5f9);
+      }
+
+      // Yellow-shirt directors: figure-eight signal wand cues + step clear during active catapult fire!
+      for (const d of carrier.crewDirectors) {
+        const myCatActive =
+          d.catapultIndex !== undefined &&
+          tabRuntimes.some(
+            (r) =>
+              r.spec.action === 'jet' &&
+              r.spec.catapultIndex === d.catapultIndex &&
+              r.launching &&
+              (r.phase === 'preparing' || r.phase === 'launch'),
+          );
+        const freq = myCatActive ? 7.8 : 2.5;
+        const t = elapsed * freq + d.phase;
+        d.leftArm.rotation.z = -1.95 + Math.sin(t) * 0.48;
+        d.leftArm.rotation.x = Math.sin(t * 2.0) * 0.34;
+        d.rightArm.rotation.z = 1.95 - Math.sin(t) * 0.48;
+        d.rightArm.rotation.x = Math.sin(t * 2.0 + Math.PI) * 0.34;
+        // Step back slightly off catapult corridor when jet fires
+        const clearOffset = myCatActive ? 0.55 : 0.0;
+        d.group.position.x = THREE.MathUtils.damp(d.group.position.x, d.baseX + clearOffset, 6.0, dt);
+        d.group.position.z = d.baseZ;
+      }
+
+      // Green & Blue crouched deck crews performing subtle gear/chock checks
+      for (const cc of carrier.crouchCrew) {
+        cc.torso.rotation.x = -0.34 + Math.sin(elapsed * 2.1 + cc.phase) * 0.08;
+        cc.torso.rotation.y = Math.sin(elapsed * 1.15 + cc.phase) * 0.14;
+      }
+
+      // White foul-line safety officers + Destroyer & Supply bridge-wing lookouts scanning side-to-side
+      for (const lk of carrier.lookouts) {
+        lk.head.rotation.y = Math.sin(elapsed * 0.72 + lk.phase) * 0.55;
+      }
+      for (const lk of destroyer.lookouts) {
+        lk.head.rotation.y = Math.sin(elapsed * 0.65 + lk.phase) * 0.62;
+      }
+      for (const lk of supplyShip.lookouts) {
+        lk.head.rotation.y = Math.sin(elapsed * 0.58 + lk.phase) * 0.58;
+      }
+
+      // Escort fleet strictly aligned to shared forward heading (-Z, rotation.y = 0) with synchronized wave buoyancy!
+      const ddX = DESTROYER_POS[0];
+      const ddZ = DESTROYER_POS[2] + Math.sin(elapsed * 0.34 + 1.1) * 0.85;
+      destroyer.group.position.x = ddX;
+      destroyer.group.position.z = ddZ;
+      destroyer.group.rotation.y = 0;
+      applyHullBuoyancy(destroyer.group, ddX, ddZ, 12.2, 2.8, 0, elapsed, dt, 1.08, 4.4, 0);
+      destroyer.radar.rotation.y = elapsed * 2.4;
+      destroyer.gunTurret.rotation.y = Math.sin(elapsed * 0.32) * 0.48;
+      if (destroyer.ciwsTurrets[0]) destroyer.ciwsTurrets[0].rotation.y = Math.sin(elapsed * 0.75) * 0.85;
+      if (destroyer.ciwsTurrets[1]) destroyer.ciwsTurrets[1].rotation.y = Math.PI + Math.cos(elapsed * 0.68) * 0.85;
+
+      const supX = SUPPLY_SHIP_POS[0];
+      const supZ = SUPPLY_SHIP_POS[2] + Math.sin(elapsed * 0.26 + 0.3) * 0.6;
+      supplyShip.group.position.x = supX;
+      supplyShip.group.position.z = supZ;
+      supplyShip.group.rotation.y = 0;
+      applyHullBuoyancy(supplyShip.group, supX, supZ, 13.5, 4.2, 0, elapsed, dt, 0.94, 3.8, 0);
+      supplyShip.radar.rotation.y = elapsed * 1.6;
+      supplyShip.crane.rotation.y = 0.7 + Math.sin(elapsed * 0.38) * 0.55;
+
+      // Visible Attack Submarine riding oncoming swells on shared forward heading (0) with hull-synced VLS missile
+      const subX = SUBMARINE_POS[0];
+      const subZ = SUBMARINE_POS[2] + Math.sin(elapsed * 0.31 + 2.2) * 0.7;
+      submarine.group.position.x = subX;
+      submarine.group.position.z = subZ;
+      submarine.group.rotation.y = 0;
+      applyHullBuoyancy(submarine.group, subX, subZ, 9.2, 1.8, 0, elapsed, dt, 0.88, 4.0, 0);
+      submarine.hull.position.y = 0.20 + Math.sin(elapsed * 0.34) * 0.08;
+      submarine.mastRadar.rotation.y = elapsed * 3.1;
+      submarine.pumpJetRotor.rotation.z = elapsed * 9.5;
+      submarine.surfaceFoam.scale.set(
+        1 + Math.sin(elapsed * 2.1) * 0.06,
+        1 + Math.cos(elapsed * 1.8) * 0.04,
+        1,
+      );
+
+      // Cruiser aligned to shared forward heading (0) with buoyancy, radar sweep & dual gun turrets
+      const crX = CRUISER_POS[0];
+      const crZ = CRUISER_POS[2] + Math.sin(elapsed * 0.29 + 0.8) * 0.85;
+      cruiser.group.position.x = crX;
+      cruiser.group.position.z = crZ;
+      cruiser.group.rotation.y = 0;
+      applyHullBuoyancy(cruiser.group, crX, crZ, 13.5, 3.0, 0, elapsed, dt, 1.05, 4.2, 0);
+      cruiser.radar.rotation.y = elapsed * 2.1;
+      cruiser.gunFwd.rotation.y = Math.sin(elapsed * 0.28) * 0.42;
+      cruiser.gunAft.rotation.y = Math.PI + Math.cos(elapsed * 0.26) * 0.42;
+
+      // Live Carrier Catapult Chase Strobe Lights pulsing forward down Cat 1 & Cat 2
+      for (let i = 0; i < catLights.length; i++) {
+        const step = i % 5;
+        const pulse = Math.sin(elapsed * 9.0 - step * 1.15) * 0.5 + 0.5;
+        (catLights[i].material as THREE.MeshBasicMaterial).opacity = 0.2 + pulse * 0.8;
+      }
+
+      // Live Animated RAS Highline Cargo Transfer Trolley gliding between Supply Ship & Carrier
+      const rtP = (Math.sin(elapsed * 0.32) + 1) * 0.5;
+      rasCurves[0].getPoint(rtP, _smokePos);
+      rasTrolley.position.copy(_smokePos);
+
+      // Live Expanding Submarine Sonar Ping Rings across ocean surface
+      for (let i = 0; i < sonarRings.length; i++) {
+        const p = (elapsed * 0.32 + i * 0.5) % 1.0;
+        const sc = 0.65 + p * 4.2;
+        sonarRings[i].scale.setScalar(sc);
+        (sonarRings[i].material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.48;
+      }
+
+      // Sync authoritative OBB vessel colliders before steering patrol boats & airborne craft
+      syncVesselCollider(colliders.carrier, carrier.group);
+      syncVesselCollider(colliders.destroyer, destroyer.group);
+      syncVesselCollider(colliders.supply, supplyShip.group);
+      syncVesselCollider(colliders.submarine, submarine.group);
+      syncVesselCollider(colliders.cruiser, cruiser.group);
+      syncVesselCollider(colliders.frigate1, frigate1);
+      syncVesselCollider(colliders.frigate2, frigate2);
+
+      // Two High-Speed Navy RHIB Security Patrol Boats with OBB hull standoff + 4-point wave pitch/roll buoyancy!
+      const pb1A = elapsed * 0.24;
+      colliders.pb1.x = Math.cos(pb1A) * 52.0 + 4.0;
+      colliders.pb1.z = Math.sin(pb1A) * 46.0 + 2.0;
+      const pb1Safe = enforceHullStandoff(colliders.pb1, allNavObstacles, 1.5);
+      const pb1dx = Math.cos(pb1A + 0.04) * 52.0 + 4.0 - Math.cos(pb1A) * 52.0 - 4.0;
+      const pb1dz = Math.sin(pb1A + 0.04) * 46.0 + 2.0 - Math.sin(pb1A) * 46.0 - 2.0;
+      const pb1Yaw = Math.atan2(pb1dx, pb1dz) + Math.PI;
+      patrolBoat1.position.x = pb1Safe.x;
+      patrolBoat1.position.z = pb1Safe.z;
+      patrolBoat1.rotation.y = pb1Yaw;
+      colliders.pb1.yaw = pb1Yaw;
+      applyHullBuoyancy(patrolBoat1, pb1Safe.x, pb1Safe.z, 2.4, 0.85, 0.08, elapsed, dt, 1.12, 6.2, pb1Yaw);
+
+      const pb2P = elapsed * 0.34;
+      colliders.pb2.x = 18.8 + Math.sin(pb2P * 1.4) * 1.8;
+      colliders.pb2.z = Math.sin(pb2P) * 20.0 - 14.0;
+      const pb2Safe = enforceHullStandoff(colliders.pb2, [...allNavObstacles, colliders.pb1], 1.5);
+      const pb2nx = 18.8 + Math.sin((pb2P + 0.05) * 1.4) * 1.8;
+      const pb2nz = Math.sin(pb2P + 0.05) * 20.0 - 14.0;
+      const pb2Yaw = Math.atan2(pb2nx - colliders.pb2.x, pb2nz - colliders.pb2.z) + Math.PI;
+      patrolBoat2.position.x = pb2Safe.x;
+      patrolBoat2.position.z = pb2Safe.z;
+      patrolBoat2.rotation.y = pb2Yaw;
+      colliders.pb2.yaw = pb2Yaw;
+      applyHullBuoyancy(patrolBoat2, pb2Safe.x, pb2Safe.z, 2.4, 0.85, 0.08, elapsed, dt, 1.12, 6.2, pb2Yaw);
+
+      if (canEmitPuff) {
+        const r = Math.random();
+        if (r < 0.22) {
+          // Periodic subtle VLS hatch vent steam from Destroyer bow
+          spawnWorldPuff(DESTROYER_POS[0], 2.0, DESTROYER_POS[2] - 5.2, 0.2, 0.9, 0.4, 0.9, 1.0, 1.4, 0.26, 0xf1f5f9);
+        } else if (r < 0.42) {
+          // Subtle gas-turbine funnel exhaust heat wisps on DDG-104, CG-52 & T-AOE-6
+          spawnWorldPuff(DESTROYER_POS[0], 6.4, DESTROYER_POS[2] + 1.4, 0.35, 1.35, 1.1, 1.1, 1.15, 2.1, 0.18, 0xe2e8f0);
+        } else if (r < 0.60) {
+          spawnWorldPuff(CRUISER_POS[0], 6.8, CRUISER_POS[2] + 0.8, 0.3, 1.25, 1.1, 1.15, 1.2, 2.2, 0.17, 0xe2e8f0);
+        } else if (r < 0.76) {
+          spawnWorldPuff(SUPPLY_SHIP_POS[0], 7.1, SUPPLY_SHIP_POS[2] + 6.8, 0.28, 1.1, 0.95, 1.25, 1.3, 2.3, 0.16, 0xe2e8f0);
+        }
+      }
+
+      const f1x = FRIGATE1_POS[0];
+      const f1z = FRIGATE1_POS[2] + Math.sin(elapsed * 0.36 + 0.5) * 0.85;
+      frigate1.position.x = f1x;
+      frigate1.position.z = f1z;
+      frigate1.rotation.y = 0;
+      applyHullBuoyancy(frigate1, f1x, f1z, 10.5, 2.4, 0, elapsed, dt, 1.08, 4.3, 0);
+
+      const f2x = FRIGATE2_POS[0];
+      const f2z = FRIGATE2_POS[2] + Math.sin(elapsed * 0.34 + 1.9) * 0.85;
+      frigate2.position.x = f2x;
+      frigate2.position.z = f2z;
+      frigate2.rotation.y = 0;
+      applyHullBuoyancy(frigate2, f2x, f2z, 10.5, 2.4, 0, elapsed, dt, 1.08, 4.3, 0);
+      if (frigate1.userData.radarBar) (frigate1.userData.radarBar as THREE.Object3D).rotation.y = elapsed * 2.5;
+      if (frigate2.userData.radarBar) (frigate2.userData.radarBar as THREE.Object3D).rotation.y = -elapsed * 2.2;
+
+      // Ambient Orbiting 2-Ship Fighter CAP Formation along CatmullRomCurve3 splines with curvature banking!
+      const capU = (elapsed * 0.042) % 1.0;
+      capSpline.getPointAt(capU, _splinePos);
+      capSpline.getTangentAt(capU, _splineTan);
+      capSpline.getTangentAt((capU + 0.02) % 1.0, _splineTanNext);
+      _splineCross.crossVectors(_splineTan, _splineTanNext);
+      const capBank = THREE.MathUtils.clamp(_splineCross.y * 5.2, -0.68, 0.68);
+      const capSafeY = enforceAirborneMastClearance(_splinePos.x, _splinePos.y, _splinePos.z, 3.0, 0.8, allNavObstacles, 4.0);
+      capJet.group.position.set(_splinePos.x, capSafeY, _splinePos.z);
+      _lookTarget.copy(capJet.group.position).add(_splineTan);
+      capJet.group.lookAt(_lookTarget);
+      capJet.group.rotateY(Math.PI);
+      capJet.group.rotateZ(capBank);
+      _wingTipL.set(-2.78, 0.65, 1.45);
+      _wingTipR.set(2.78, 0.65, 1.45);
+      capJet.group.localToWorld(_wingTipL);
+      capJet.group.localToWorld(_wingTipR);
+      if (dt > 0) {
+        capTrailL.push(_wingTipL);
+        capTrailR.push(_wingTipR);
+      }
+
+      const wingU = (capU - 0.032 + 1.0) % 1.0;
+      wingSpline.getPointAt(wingU, _splinePos);
+      wingSpline.getTangentAt(wingU, _splineTan);
+      wingSpline.getTangentAt((wingU + 0.02) % 1.0, _splineTanNext);
+      _splineCross.crossVectors(_splineTan, _splineTanNext);
+      const wingBank = THREE.MathUtils.clamp(_splineCross.y * 5.2, -0.68, 0.68);
+      const wingSafeY = enforceAirborneMastClearance(_splinePos.x, _splinePos.y, _splinePos.z, 3.0, 0.8, allNavObstacles, 4.0);
+      wingmanJet.group.position.set(_splinePos.x, wingSafeY, _splinePos.z);
+      enforceAirToAirSeparation(wingmanJet.group.position, capJet.group.position, 6.5, 3.2);
+      _lookTarget.copy(wingmanJet.group.position).add(_splineTan);
+      wingmanJet.group.lookAt(_lookTarget);
+      wingmanJet.group.rotateY(Math.PI);
+      wingmanJet.group.rotateZ(wingBank);
+      _wingTipL.set(-2.78, 0.65, 1.45);
+      _wingTipR.set(2.78, 0.65, 1.45);
+      wingmanJet.group.localToWorld(_wingTipL);
+      wingmanJet.group.localToWorld(_wingTipR);
+      if (dt > 0) {
+        wingTrailL.push(_wingTipL);
+        wingTrailR.push(_wingTipR);
+      }
+
+      // Airborne E-2D Hawkeye AWACS banking along CatmullRomCurve3 spline
+      const awkU = (elapsed * 0.028 + 0.35) % 1.0;
+      awacsSpline.getPointAt(awkU, _splinePos);
+      awacsSpline.getTangentAt(awkU, _splineTan);
+      awacsSpline.getTangentAt((awkU + 0.02) % 1.0, _splineTanNext);
+      _splineCross.crossVectors(_splineTan, _splineTanNext);
+      const awkBank = THREE.MathUtils.clamp(_splineCross.y * 3.8, -0.36, 0.36);
+      const ay = enforceAirborneMastClearance(_splinePos.x, _splinePos.y, _splinePos.z, 3.6, 1.0, allNavObstacles, 3.5);
+      airHawkeye.group.position.set(_splinePos.x, ay, _splinePos.z);
+      enforceAirToAirSeparation(airHawkeye.group.position, capJet.group.position, 7.2, 3.8);
+      enforceAirToAirSeparation(airHawkeye.group.position, wingmanJet.group.position, 7.2, 3.8);
+      _lookTarget.copy(airHawkeye.group.position).add(_splineTan);
+      airHawkeye.group.lookAt(_lookTarget);
+      airHawkeye.group.rotateY(Math.PI);
+      airHawkeye.group.rotateZ(awkBank);
+      airHawkeye.rotodome.rotation.y = elapsed * 2.6;
+      airHawkeye.propL.rotation.z = elapsed * 32;
+      airHawkeye.propR.rotation.z = elapsed * 32;
+
+      // Ambient Orbiting MH-60R Seahawk ASW Helicopter (high-RPM rotors, forward tilt & moving wash ripple!)
+      const heloAngle = -elapsed * 0.28;
+      const hx = Math.cos(heloAngle) * 42;
+      const hz = Math.sin(heloAngle) * 34 + 4;
+      const hy = enforceAirborneMastClearance(hx, 16.5 + Math.sin(elapsed * 1.9) * 0.72, hz, 2.8, 0.8, allNavObstacles, 3.0);
+      patrolHelo.group.position.set(hx, hy, hz);
+      patrolHelo.group.lookAt(Math.cos(heloAngle - 0.05) * 42, hy, Math.sin(heloAngle - 0.05) * 34 + 4);
+      patrolHelo.group.rotateY(Math.PI);
+      patrolHelo.group.rotateX(-0.14); // authentic forward nose-down flight pitch
+      patrolHelo.mainRotor.rotation.y = elapsed * 30;
+      patrolHelo.tailRotor.rotation.x = elapsed * 38;
+      patrolWashRing.position.set(hx, 0.22, hz);
+      const pw = (elapsed * 0.65) % 1.0;
+      patrolWashRing.scale.setScalar(1.0 + pw * 2.6);
+      (patrolWashRing.material as THREE.MeshBasicMaterial).opacity = (1 - pw) * 0.24;
+
+      // Hovering ASW MH-60R Seahawk clear starboard-aft of Submarine + expanding rotor-downwash rings
+      const ahY = enforceAirborneMastClearance(34.0, 6.2 + Math.sin(elapsed * 1.9 + 0.7) * 0.28, 22.0, 2.8, 0.8, allNavObstacles, 2.4);
+      aswHoverHelo.group.position.y = ahY;
+      aswHoverHelo.group.rotation.x = Math.sin(elapsed * 1.1) * 0.045;
+      aswHoverHelo.mainRotor.rotation.y = elapsed * 32;
+      aswHoverHelo.tailRotor.rotation.x = elapsed * 40;
+      for (let i = 0; i < washRings.length; i++) {
+        const wp = (elapsed * 0.75 + i * 0.5) % 1.0;
+        washRings[i].scale.setScalar(0.8 + wp * 2.8);
+        (washRings[i].material as THREE.MeshBasicMaterial).opacity = (1 - wp) * 0.38;
+      }
+
+      // Live MH-60S VERTREP Cargo Sling Shuttle (sling bottomOffset=2.4 guarantees clearance above ALL masts & jets!)
+      const vp = (Math.sin(elapsed * 0.28) + 1) * 0.5;
+      const vDir = Math.cos(elapsed * 0.28) >= 0 ? 1 : -1;
+      const vx = THREE.MathUtils.lerp(SUPPLY_SHIP_POS[0] + 1.5, -4.5, vp);
+      const vz = THREE.MathUtils.lerp(SUPPLY_SHIP_POS[2] + 9.2, 11.2, vp);
+      const vy = enforceAirborneMastClearance(vx, 13.4 + Math.sin(vp * Math.PI) * 4.4, vz, 3.0, 2.4, allNavObstacles, 2.6);
+      vertrepHelo.group.position.set(vx, vy, vz);
+      enforceAirToAirSeparation(vertrepHelo.group.position, patrolHelo.group.position, 6.5, 3.2);
+      vertrepHelo.group.rotation.set(vDir * 0.12, vDir > 0 ? -Math.PI / 2 : Math.PI / 2, Math.sin(elapsed * 1.5) * 0.03);
+      vertrepHelo.mainRotor.rotation.y = elapsed * 30;
+      vertrepHelo.tailRotor.rotation.x = elapsed * 38;
+      cargoSling.rotation.z = Math.sin(elapsed * 2.4) * 0.08;
+
+      // Live Continuous Carrier Wave-Off Pass (high & wide over port ocean — never touches parked jets!)
+      const opsCycle = elapsed % 14.0;
+      const anyWaistLaunch = tabRuntimes.some(
+        (r) =>
+          r.spec.action === 'jet' &&
+          r.launching &&
+          (r.spec.catapultIndex === 2 || r.spec.catapultIndex === 3),
+      );
+      if (opsCycle < 7.8 && !anyWaistLaunch) {
+        landingJet.group.visible = true;
+        if (opsCycle < 3.4) {
+          const p = opsCycle / 3.4;
+          const lx = THREE.MathUtils.lerp(-1.5, -5.8, p);
+          const lz = THREE.MathUtils.lerp(66, 14, p);
+          const ly = DECK_TOP_Y + THREE.MathUtils.lerp(15.0, 4.6, p * p);
+          landingJet.group.position.set(lx, ly, lz);
+          landingJet.group.rotation.set(0.08, 0.22, 0);
+          landingJet.gearGroup.visible = true;
+          landingJet.afterburners.visible = false;
+        } else if (opsCycle < 5.0) {
+          const p = (opsCycle - 3.4) / 1.6;
+          const lx = THREE.MathUtils.lerp(-5.8, -11.4, p);
+          const lz = THREE.MathUtils.lerp(14, -8.5, p);
+          landingJet.group.position.set(lx, DECK_TOP_Y + 4.6 + p * 1.4, lz);
+          landingJet.group.rotation.set(p * 0.18, 0.22 + p * 0.08, -p * 0.12);
+          landingJet.afterburners.visible = true;
+          landingJet.burnOuterL.scale.set(0.9, 0.9, 1.0 + Math.sin(elapsed * 55) * 0.2);
+          landingJet.burnOuterR.scale.set(0.9, 0.9, 1.0 + Math.sin(elapsed * 55) * 0.2);
+          if (canEmitPuff && p < 0.55) {
+            _smokePos.set(lx, DECK_TOP_Y + 4.3, lz + 1.4);
+            carrier.group.localToWorld(_smokePos);
+            spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, 0.4, 0.5, 1.4, 1.2, 0.68, 2.2, 0.36, 0xf8fafc);
+          }
+        } else {
+          const p = (opsCycle - 5.0) / 2.8;
+          const lx = THREE.MathUtils.lerp(-11.4, -26, p);
+          const lz = THREE.MathUtils.lerp(-8.5, -60, p);
+          const ly = DECK_TOP_Y + 6.0 + Math.pow(p, 1.32) * 22;
+          landingJet.group.position.set(lx, ly, lz);
+          landingJet.group.rotation.set(0.32, 0.30 + p * 0.22, -p * 0.38);
+          landingJet.gearGroup.visible = p < 0.25;
+          landingJet.afterburners.visible = true;
+        }
+      } else {
+        landingJet.group.visible = false;
+      }
+
+      // Raise Carrier Jet Blast Deflectors behind active catapult jets (+ periodic CAT 4 ambient steam test)
+      const activeJbdSet = [false, false, false, ambientCat4Active];
+      for (const rt of tabRuntimes) {
+        if (rt.spec.action === 'jet' && rt.spec.catapultIndex !== undefined && rt.launching && (rt.phase === 'preparing' || rt.phase === 'launch')) {
+          activeJbdSet[rt.spec.catapultIndex] = true;
+        }
+      }
+      for (let i = 0; i < carrier.jbds.length; i++) {
+        carrier.jbds[i].rotation.x = THREE.MathUtils.damp(
+          carrier.jbds[i].rotation.x,
+          activeJbdSet[i] ? -0.82 : 0,
+          5.5,
+          dt,
+        );
+      }
+
+      // Animate ALL 12 tab vehicles (6 Carrier Jets, 3 Destroyer Missiles, 3 Supply Ship Helicopters)
+      for (const rt of tabRuntimes) {
+        const { spec } = rt;
+
+        // Idle rotor spin on parked Supply Ship helicopters so the ship always feels alive
+        if (rt.heloRig && !rt.launching) {
+          rt.heloRig.mainRotor.rotation.y += dt * 3.2;
+          rt.heloRig.tailRotor.rotation.x += dt * 5.0;
+          continue;
+        }
+
+        if (!rt.launching) continue;
+        rt.launchElapsed += dt;
+        const t = rt.launchElapsed;
+
+        // ── 1. AIRCRAFT CARRIER: FIGHTER JET CATAPULT TAKEOFF ──
+        if (spec.action === 'jet' && rt.jetRig && spec.catStart && spec.catEnd && spec.launchYaw !== undefined) {
+          const rig = rt.jetRig;
+          if (t < 1.25) {
+            if (rt.phase !== 'preparing') emitState(rt, 'preparing');
+            const taxiP = THREE.MathUtils.smoothstep(Math.min(t / 0.5, 1), 0, 1);
+            const x = THREE.MathUtils.lerp(spec.localPos[0], spec.catStart[0], taxiP);
+            const z = THREE.MathUtils.lerp(spec.localPos[2], spec.catStart[1], taxiP);
+            const shake = t > 0.5 ? (Math.random() - 0.5) * 0.05 : 0;
+            rig.group.position.set(x + shake, DECK_TOP_Y, z);
+            rig.group.rotation.set(0, THREE.MathUtils.lerp(spec.localYaw, spec.launchYaw, taxiP), 0);
+
+            rig.afterburners.visible = t > 0.42;
+            rig.chockGroup.visible = false;
+            const flick = 0.72 + Math.sin(elapsed * 48) * 0.22;
+            rig.burnCoreL.scale.set(1, 1, flick * 0.85);
+            rig.burnCoreR.scale.set(1, 1, flick * 0.85);
+            rig.burnOuterL.scale.set(1, 1, flick);
+            rig.burnOuterR.scale.set(1, 1, flick);
+
+            if (canEmitPuff) {
+              _smokePos.set(x, DECK_TOP_Y + 0.4, z + 2.2);
+              carrier.group.localToWorld(_smokePos);
+              spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, 0, 1.4, 2.0, 2.2, 0.9, 3.2, 0.55);
+            }
+          } else if (t < 2.55) {
+            if (rt.phase !== 'launch') emitState(rt, 'launch');
+            const lp = (t - 1.25) / 1.3;
+            // Full straight catapult shuttle stroke before pitching up cleanly off bow/deck edge
+            const deckP = Math.min(lp * lp * 1.95, 1.0);
+            const rx = THREE.MathUtils.lerp(spec.catStart[0], spec.catEnd[0], deckP);
+            const rz = THREE.MathUtils.lerp(spec.catStart[1], spec.catEnd[1], deckP);
+            const releaseLp = Math.sqrt(1.0 / 1.95);
+            const climbT = Math.max(0, (lp - releaseLp) / (1 - releaseLp));
+            const overBowDist = climbT * 26;
+            const climbY = Math.pow(climbT, 1.45) * 14.5;
+            // Tangent-derived pitch angle matching exact climb curve velocity vector
+            const pitchRad = climbT > 0.001
+              ? Math.atan2(1.45 * Math.pow(climbT, 0.45) * 14.5, 26)
+              : 0;
+            rig.group.position.set(
+              rx - Math.sin(spec.launchYaw) * overBowDist,
+              DECK_TOP_Y + climbY,
+              rz - Math.cos(spec.launchYaw) * overBowDist,
+            );
+            rig.group.rotation.set(pitchRad, spec.launchYaw, -climbT * 0.22);
+            rig.afterburners.visible = true;
+            const blast = 1.25 + Math.sin(elapsed * 58) * 0.22;
+            rig.burnOuterL.scale.set(1.15, 1.15, blast);
+            rig.burnOuterR.scale.set(1.15, 1.15, blast);
+            rig.vaporL.visible = lp > 0.36;
+            rig.vaporR.visible = lp > 0.36;
+            rig.gearGroup.visible = climbT < 0.45;
+            rig.chockGroup.visible = false;
+
+            if (canEmitPuff && lp < 0.72) {
+              _smokePos.set(rx, DECK_TOP_Y + 0.35, rz + 1.8);
+              carrier.group.localToWorld(_smokePos);
+              spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, 0, 1.4, 1.6, 2.4, 0.85, 3.6, 0.58);
+            }
+
+            if (!rt.openedDrawer && t > 1.8) {
+              rt.openedDrawer = true;
+              onOpenTabReadyRef.current(spec.id);
+            }
+          } else if (t < 6.1) {
+            if (rt.phase !== 'airborne') emitState(rt, 'airborne');
+            const fp = (t - 2.55) / 3.55;
+            const ang = fp * Math.PI * 1.65;
+            const fx = spec.catEnd[0] - Math.sin(ang) * 44;
+            const fz = spec.catEnd[1] - 24 - Math.cos(ang) * 28 + 28;
+            const fy = DECK_TOP_Y + 14.5 + Math.sin(fp * Math.PI) * 12;
+            const nAng = ang + 0.08;
+            rig.group.position.set(fx, fy, fz);
+            rig.group.lookAt(
+              spec.catEnd[0] - Math.sin(nAng) * 44,
+              fy + Math.cos(fp * Math.PI) * 0.8,
+              spec.catEnd[1] - 24 - Math.cos(nAng) * 28 + 28,
+            );
+            rig.group.rotateY(Math.PI);
+            rig.group.rotateZ(-0.55);
+            rig.vaporL.visible = true;
+            rig.vaporR.visible = true;
+            rig.gearGroup.visible = false;
+            rig.chockGroup.visible = false;
+          } else if (t < 7.3) {
+            rt.phase = 'returning';
+            const rp = THREE.MathUtils.smoothstep((t - 6.1) / 1.2, 0, 1);
+            rig.group.position.set(
+              spec.localPos[0],
+              THREE.MathUtils.lerp(DECK_TOP_Y + 14, DECK_TOP_Y, rp),
+              THREE.MathUtils.lerp(spec.localPos[2] + 22, spec.localPos[2], rp),
+            );
+            rig.group.rotation.set((1 - rp) * -0.15, spec.localYaw, 0);
+            rig.afterburners.visible = false;
+            rig.vaporL.visible = false;
+            rig.vaporR.visible = false;
+            rig.gearGroup.visible = true;
+            rig.chockGroup.visible = rp > 0.96;
+          } else {
+            rig.group.position.set(...spec.localPos);
+            rig.group.rotation.set(0, spec.localYaw, 0);
+            rig.afterburners.visible = false;
+            rig.vaporL.visible = false;
+            rig.vaporR.visible = false;
+            rig.gearGroup.visible = true;
+            rig.chockGroup.visible = true;
+            rt.launching = false;
+            rt.phase = 'parked';
+            if (!rt.isAirShowOnly) onLaunchStateRef.current(null);
+          }
+        }
+
+        // ── 2. FLUSH RECESSED VLS VERTICAL MISSILE LAUNCH (ship.up exit -> ballistic spline) ──
+        if (spec.action === 'missile' && rt.missileRig) {
+          const rig = rt.missileRig;
+          if (t < 0.72) {
+            if (rt.phase !== 'preparing') emitState(rt, 'preparing');
+            const openP = THREE.MathUtils.smoothstep(Math.min(t / 0.28, 1), 0, 1);
+            rig.hatchDoorL.rotation.z = openP * 1.45;
+            rig.hatchDoorR.rotation.z = -openP * 1.45;
+            // Slide missile straight up along local ship.up out of dark recessed cell
+            const riseP = THREE.MathUtils.smoothstep(Math.max(0, (t - 0.18) / 0.54), 0, 1);
+            const shake = t > 0.32 ? (Math.random() - 0.5) * 0.05 : 0;
+            rig.missileBody.position.set(shake, THREE.MathUtils.lerp(-3.2, 0.0, riseP), shake);
+            rig.missileBody.rotation.set(0, 0, 0);
+            rig.missileBody.visible = t > 0.16;
+            rig.flameCore.visible = t > 0.36;
+            rig.flameOuter.visible = t > 0.36;
+            const flick = 0.55 + Math.sin(elapsed * 55) * 0.25;
+            rig.flameOuter.scale.set(0.7, flick, 0.7);
+            rig.flameCore.scale.set(0.7, flick * 0.8, 0.7);
+
+            if (canEmitPuff && t > 0.22) {
+              rig.group.getWorldPosition(_smokePos);
+              spawnWorldPuff(
+                _smokePos.x,
+                _smokePos.y + 0.35,
+                _smokePos.z,
+                (Math.random() - 0.5) * 2.8,
+                1.8,
+                (Math.random() - 0.5) * 2.8,
+                1.85,
+                1.15,
+                4.0,
+                0.72,
+                0xf1f5f9,
+              );
+            }
+          } else if (t < 3.1) {
+            if (rt.phase !== 'launch') emitState(rt, 'launch');
+            rig.hatchDoorL.rotation.z = 1.45;
+            rig.hatchDoorR.rotation.z = -1.45;
+            const lp = (t - 0.72) / 2.38;
+            const easedP = Math.pow(lp, 1.38);
+            missileSpline.getPointAt(easedP, _splinePos);
+            missileSpline.getTangentAt(easedP, _splineTan);
+            rig.missileBody.visible = true;
+            rig.missileBody.position.copy(_splinePos);
+            rig.missileBody.quaternion.setFromUnitVectors(_upAxis, _splineTan);
+            rig.flameCore.visible = true;
+            rig.flameOuter.visible = true;
+            const flare = 1.25 + Math.sin(elapsed * 60) * 0.3;
+            rig.flameOuter.scale.set(1.1, flare * 1.4, 1.1);
+            rig.flameCore.scale.set(1.0, flare * 1.2, 1.0);
+
+            if (canEmitPuff) {
+              rig.missileBody.getWorldPosition(_smokePos);
+              // Tapering GPU smoke exhaust trail fading over lifetime along ballistic spline
+              particles.emit(
+                _smokePos.x,
+                _smokePos.y - 0.4,
+                _smokePos.z,
+                (Math.random() - 0.5) * 0.8,
+                0.35,
+                (Math.random() - 0.5) * 0.8,
+                2.6,
+                1.5,
+                0.92,
+                0.95,
+                0.98,
+              );
+              spawnWorldPuff(
+                _smokePos.x,
+                _smokePos.y - 0.6,
+                _smokePos.z,
+                0,
+                0.6,
+                0,
+                1.7 + lp * 0.6,
+                1.45,
+                3.4,
+                0.68,
+                0xe2e8f0,
+              );
+            }
+
+            if (!rt.openedDrawer && t > 1.7) {
+              rt.openedDrawer = true;
+              onOpenTabReadyRef.current(spec.id);
+            }
+          } else if (t < 4.7) {
+            if (rt.phase !== 'airborne') emitState(rt, 'airborne');
+            const closeP = THREE.MathUtils.smoothstep(Math.min((t - 3.1) / 0.6, 1), 0, 1);
+            rig.hatchDoorL.rotation.z = (1 - closeP) * 1.45;
+            rig.hatchDoorR.rotation.z = -(1 - closeP) * 1.45;
+            rig.missileBody.visible = false;
+            rig.flameCore.visible = false;
+            rig.flameOuter.visible = false;
+          } else {
+            // Reset cleanly concealed flush inside VLS cell
+            rig.hatchDoorL.rotation.z = 0;
+            rig.hatchDoorR.rotation.z = 0;
+            rig.missileBody.visible = false;
+            rig.missileBody.position.set(0, 0, 0);
+            rig.missileBody.rotation.set(0, 0, 0);
+            rig.flameCore.visible = false;
+            rig.flameOuter.visible = false;
+            rt.launching = false;
+            rt.phase = 'parked';
+            if (!rt.isAirShowOnly) onLaunchStateRef.current(null);
+          }
+        }
+
+        // ── 3. SUPPLY SHIP: HELICOPTER VERTICAL LIFTOFF & FLYBY ──
+        if (spec.action === 'helicopter' && rt.heloRig) {
+          const rig = rt.heloRig;
+          const rotorSpeed = t < 0.9 ? THREE.MathUtils.lerp(4, 26, t / 0.9) : t > 6.0 ? THREE.MathUtils.lerp(26, 4, (t - 6.0) / 1.0) : 26;
+          rig.mainRotor.rotation.y += dt * rotorSpeed;
+          rig.tailRotor.rotation.x += dt * (rotorSpeed * 1.4);
+
+          if (t < 0.95) {
+            if (rt.phase !== 'preparing') emitState(rt, 'preparing');
+            const hoverVib = t > 0.45 ? Math.sin(elapsed * 32) * 0.04 : 0;
+            rig.group.position.set(spec.localPos[0], spec.localPos[1] + hoverVib + (t > 0.6 ? (t - 0.6) * 0.6 : 0), spec.localPos[2]);
+            rig.group.rotation.set(0, spec.localYaw, 0);
+
+            if (canEmitPuff) {
+              rig.group.getWorldPosition(_smokePos);
+              const ang = Math.random() * Math.PI * 2;
+              spawnWorldPuff(
+                _smokePos.x + Math.cos(ang) * 1.4,
+                _smokePos.y + 0.15,
+                _smokePos.z + Math.sin(ang) * 1.4,
+                Math.cos(ang) * 2.2,
+                0.35,
+                Math.sin(ang) * 2.2,
+                1.4,
+                0.65,
+                2.6,
+                0.38,
+                0xe0f2fe,
+              );
+            }
+          } else if (t < 2.6) {
+            if (rt.phase !== 'launch') emitState(rt, 'launch');
+            const lp = (t - 0.95) / 1.65;
+            const liftY = THREE.MathUtils.smoothstep(lp, 0, 1) * 12.2;
+            const forwardZ = -Math.pow(Math.max(0, (lp - 0.3) / 0.7), 1.4) * 14.0;
+            const driftX = Math.pow(Math.max(0, (lp - 0.35) / 0.65), 1.4) * 6.5;
+            rig.group.position.set(
+              spec.localPos[0] + driftX,
+              spec.localPos[1] + liftY,
+              spec.localPos[2] + forwardZ,
+            );
+            // Realistic forward nose-down helicopter acceleration tilt
+            rig.group.rotation.set(-0.22 * lp, spec.localYaw - 0.38 * lp, -0.14 * lp);
+
+            if (!rt.openedDrawer && t > 1.8) {
+              rt.openedDrawer = true;
+              onOpenTabReadyRef.current(spec.id);
+            }
+          } else if (t < 5.7) {
+            if (rt.phase !== 'airborne') emitState(rt, 'airborne');
+            const fp = (t - 2.6) / 3.1;
+            const ang = fp * Math.PI * 2;
+            const px = spec.localPos[0] + 6.5 + (1 - Math.cos(ang)) * 11;
+            const pz = spec.localPos[2] - 14 + Math.sin(ang) * 14;
+            const py = spec.localPos[1] + 12.2 + Math.sin(fp * Math.PI) * 5.0;
+            const nAng = ang + 0.08;
+            rig.group.position.set(px, py, pz);
+            const parentOrigin = rt.anchorObj.parent?.position ?? supplyShip.group.position;
+            rig.group.lookAt(
+              parentOrigin.x + spec.localPos[0] + 6.5 + (1 - Math.cos(nAng)) * 11,
+              py,
+              parentOrigin.z + spec.localPos[2] - 14 + Math.sin(nAng) * 14,
+            );
+            rig.group.rotateY(Math.PI);
+            rig.group.rotateZ(-0.28);
+          } else if (t < 7.0) {
+            rt.phase = 'returning';
+            const rp = THREE.MathUtils.smoothstep((t - 5.7) / 1.3, 0, 1);
+            rig.group.position.set(
+              THREE.MathUtils.lerp(spec.localPos[0] + 6.5, spec.localPos[0], rp),
+              THREE.MathUtils.lerp(spec.localPos[1] + 12.2, spec.localPos[1], rp),
+              THREE.MathUtils.lerp(spec.localPos[2] - 14, spec.localPos[2], rp),
+            );
+            rig.group.rotation.set(0.12 * (1 - rp), spec.localYaw, 0);
+          } else {
+            rig.group.position.set(...spec.localPos);
+            rig.group.rotation.set(0, spec.localYaw, 0);
+            rt.launching = false;
+            rt.phase = 'parked';
+            if (!rt.isAirShowOnly) onLaunchStateRef.current(null);
+          }
+        }
+      }
+
+      // World-space Steam / Smoke / Rotor Wash Puff update
+      for (const p of puffPool) {
+        if (!p.active) continue;
+        p.age += dt;
+        if (p.age >= p.life) {
+          p.active = false;
+          p.sprite.visible = false;
+          continue;
+        }
+        const frac = p.age / p.life;
+        p.sprite.position.addScaledVector(p.vel, dt);
+        p.sprite.scale.addScalar(dt * p.growRate);
+        (p.sprite.material as THREE.SpriteMaterial).opacity = (1 - frac) * p.baseOpacity;
+      }
+
+      if (camTransitionActive) {
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camGoalPos.x, 4.0, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camGoalPos.y, 4.0, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camGoalPos.z, 4.0, dt);
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, _camGoalTarget.x, 4.4, dt);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, _camGoalTarget.y, 4.4, dt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, _camGoalTarget.z, 4.4, dt);
+        if (
+          camera.position.distanceTo(_camGoalPos) < 0.28 &&
+          controls.target.distanceTo(_camGoalTarget) < 0.2
+        ) {
+          camTransitionActive = false;
+        }
+      }
+
+      // GPU Particle System emission: lively bow sea-spray bursts sweeping astern across all moving warships
+      if (canEmitPuff) {
+        const s = (Math.random() - 0.5) * 5.0;
+        particles.emit(s, 0.38, carrier.group.position.z - 30.8, s * 0.55, 2.5 + Math.random() * 1.2, 4.4, 2.5, 1.4, 0.9, 0.96, 1.0);
+        if (Math.random() < 0.85) {
+          particles.emit(
+            destroyer.group.position.x + (Math.random() - 0.5) * 2.4,
+            0.34,
+            destroyer.group.position.z - 12.6,
+            (Math.random() - 0.5) * 2.2,
+            1.9 + Math.random(),
+            4.2,
+            2.0,
+            1.15,
+            0.88,
+            0.95,
+            1.0,
+          );
+          particles.emit(
+            cruiser.group.position.x + (Math.random() - 0.5) * 2.5,
+            0.34,
+            cruiser.group.position.z - 14.0,
+            (Math.random() - 0.5) * 2.2,
+            1.9 + Math.random(),
+            4.1,
+            2.1,
+            1.18,
+            0.88,
+            0.95,
+            1.0,
+          );
+          particles.emit(
+            supplyShip.group.position.x + (Math.random() - 0.5) * 2.8,
+            0.32,
+            supplyShip.group.position.z - 13.8,
+            (Math.random() - 0.5) * 2.0,
+            1.6 + Math.random() * 0.8,
+            3.8,
+            2.1,
+            1.2,
+            0.88,
+            0.95,
+            1.0,
+          );
+          // Synchronized bow spray pushed backward (+Z) on Submarine & both Escort Frigates
+          particles.emit(
+            submarine.group.position.x + (Math.random() - 0.5) * 1.6,
+            0.28,
+            submarine.group.position.z - 8.4,
+            (Math.random() - 0.5) * 1.4,
+            1.3 + Math.random() * 0.6,
+            4.0,
+            1.8,
+            1.0,
+            0.88,
+            0.95,
+            1.0,
+          );
+          particles.emit(
+            frigate1.position.x + (Math.random() - 0.5) * 1.9,
+            0.30,
+            frigate1.position.z - 11.0,
+            (Math.random() - 0.5) * 1.7,
+            1.6 + Math.random() * 0.7,
+            4.2,
+            1.9,
+            1.05,
+            0.88,
+            0.95,
+            1.0,
+          );
+          particles.emit(
+            frigate2.position.x + (Math.random() - 0.5) * 2.0,
+            0.30,
+            frigate2.position.z - 11.4,
+            (Math.random() - 0.5) * 1.7,
+            1.6 + Math.random() * 0.7,
+            4.2,
+            1.9,
+            1.05,
+            0.88,
+            0.95,
+            1.0,
+          );
+        }
+        // Subtle sunlit sparks/embers trailing active launching jets or missiles!
+        for (const rt of tabRuntimes) {
+          if (rt.launching && (rt.phase === 'preparing' || rt.phase === 'launch')) {
+            rt.anchorObj.getWorldPosition(_smokePos);
+            particles.emit(
+              _smokePos.x + (Math.random() - 0.5) * 0.9,
+              _smokePos.y + (rt.spec.action === 'missile' ? 0.5 : 0.4),
+              _smokePos.z + (rt.spec.action === 'jet' ? 2.2 : 0),
+              (Math.random() - 0.5) * 2.2,
+              1.6 + Math.random(),
+              rt.spec.action === 'jet' ? 3.2 : (Math.random() - 0.5) * 2.0,
+              2.2,
+              0.85,
+              1.0,
+              0.78,
+              0.42,
+            );
+          }
+        }
+      }
+      particles.update(dt);
+
+      controls.update();
+      if (composer && useComposer && !liteGraphicsRef.current) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+
+      // Update crisp WHITE projected tab callsigns with DOM-write caching (zero layout thrash!)
+      const cw = container.clientWidth || window.innerWidth;
+      const ch = container.clientHeight || window.innerHeight;
+      const isNarrow = cw < 640;
+      const padX = isNarrow ? 44 : 56;
+      const minY = isNarrow ? 68 : 78;
+      const maxY = isNarrow ? ch - 96 : ch - 90;
+      const gapX = isNarrow ? 68 : 96;
+      const gapY = isNarrow ? 24 : 28;
+      const placed: { x: number; y: number }[] = [];
+
+      for (const rt of tabRuntimes) {
+        const el = labelRefs.current[rt.spec.id];
+        if (!el) continue;
+
+        rt.anchorObj.getWorldPosition(_worldPos);
+        _worldPos.y += rt.spec.action === 'missile' ? 4.4 : rt.spec.action === 'helicopter' ? 2.4 : 2.55;
+        _projVec.copy(_worldPos).project(camera);
+        const onScreen = _projVec.z >= -1 && _projVec.z <= 1;
+
+        const prev = labelCache.get(rt.spec.id);
+        if (!onScreen || rt.phase === 'airborne' || (rt.spec.action === 'missile' && rt.phase === 'launch')) {
+          if (!prev || prev.op !== '0') {
+            el.style.opacity = '0';
+            el.style.pointerEvents = 'none';
+            labelCache.set(rt.spec.id, { x: -999, y: -999, op: '0', z: '1', pe: 'none' });
+          }
+          continue;
+        }
+
+        let sx = (_projVec.x * 0.5 + 0.5) * cw;
+        let sy = (-_projVec.y * 0.5 + 0.5) * ch;
+
+        // Clamp horizontally & vertically inside safe UI region
+        sx = Math.max(padX, Math.min(cw - padX, sx));
+        sy = Math.max(minY, Math.min(maxY, sy));
+
+        // Repulse vertically so badges never overlap each other on mobile or desktop
+        for (let pass = 0; pass < 3; pass++) {
+          for (const p of placed) {
+            if (Math.abs(sx - p.x) < gapX && Math.abs(sy - p.y) < gapY) {
+              sy = p.y - (gapY + 2);
+              if (sy < minY) sy = p.y + (gapY + 2);
+            }
+          }
+        }
+        sy = Math.max(minY, Math.min(maxY, sy));
+        placed.push({ x: sx, y: sy });
+
+        const rx = Math.round(sx * 2) / 2;
+        const ry = Math.round(sy * 2) / 2;
+        const isSelected = activeTabRef.current === rt.spec.id || rt.launching;
+        const op = isSelected ? '1' : '0.96';
+        const zi = isSelected ? '12' : '5';
+
+        if (!prev || Math.abs(prev.x - rx) >= 0.5 || Math.abs(prev.y - ry) >= 0.5) {
+          el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
+        }
+        if (!prev || prev.op !== op) el.style.opacity = op;
+        if (!prev || prev.pe !== 'auto') el.style.pointerEvents = 'auto';
+        if (!prev || prev.z !== zi) el.style.zIndex = zi;
+        labelCache.set(rt.spec.id, { x: rx, y: ry, op, z: zi, pe: 'auto' });
+      }
+
+      if (isSoftwareGl) {
+        afterDraw(animate);
+      } else {
+        frameId = requestAnimationFrame(animate);
+      }
+    };
+
+    animate();
+
+    return () => {
+      disposed = true;
+      launchTimers.forEach((id) => window.clearTimeout(id));
+      cancelAnimationFrame(frameId);
+      window.clearTimeout(frameId);
+      window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      controls.dispose();
+      envRT.dispose();
+      deckTex.dispose();
+      deckRelief.bumpMap.dispose();
+      deckRelief.roughnessMap.dispose();
+      hullTex.dispose();
+      hullRelief.bumpMap.dispose();
+      hullRelief.roughnessMap.dispose();
+      wakeTex.dispose();
+      steamTex.dispose();
+      oceanDispTex.dispose();
+      oceanFlowTex.dispose();
+      safetyNetTex.dispose();
+      foliageTex.dispose();
+      jetLiveryTex.dispose();
+      jetBumpTex.dispose();
+      vlsTex.dispose();
+      subTex.dispose();
+      subHaloTex.dispose();
+      voronoiSteel.map.dispose();
+      voronoiSteel.bumpMap.dispose();
+      voronoiSteel.roughnessMap.dispose();
+      raymarchedClouds.dispose();
+      particles.dispose();
+      composer?.dispose();
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden">
+      <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
+
+      {/* Crisp White Floating 3D Vessel Tab Callsigns (Visible on BOTH Mobile & Desktop!) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {FLEET_TABS.map((spec) => {
+          const isActive = activeTabId === spec.id;
+          return (
+            <button
+              key={spec.id}
+              ref={(el) => {
+                labelRefs.current[spec.id] = el;
+              }}
+              type="button"
+              onClick={() => onTabClick(spec.id)}
+              title={`${spec.tabLabel} — ${spec.shortSubtitle}`}
+              style={{
+                borderColor: isActive ? spec.accentHex : '#CBD5E1',
+                opacity: 0,
+                willChange: 'transform',
+              }}
+              className="absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-white hover:bg-slate-50 border text-slate-900 text-[9px] sm:text-[11px] font-semibold tracking-tight sm:tracking-wide shadow-sm sm:shadow-md transition-colors cursor-pointer select-none whitespace-nowrap"
+            >
+              <span
+                className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0"
+                style={{ backgroundColor: spec.accentHex }}
+              />
+              <span className="hidden sm:inline font-mono text-[10px] text-slate-500">{spec.code}</span>
+              <span>{spec.tabLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

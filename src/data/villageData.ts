@@ -53,12 +53,16 @@ export interface BattleHudState {
   waterWinner: WaterWinner;
   landRulerTribe: TribeId;
   isPirateTown: boolean;
+  navyAlive: number;
+  piratesAlive: number;
   announcement: string | null;
 }
 
 export function resolveTownEra(): TownEra {
   return 'day';
 }
+
+export type RenderQualityMode = 'realistic' | 'raw';
 
 export interface SkillBarMetric {
   label: string;
@@ -90,20 +94,6 @@ export interface HutProjectItem {
   ctaLabel: string;
 }
 
-export type HutArchitecture =
-  | 'well'
-  | 'cottage'
-  | 'watchtower'
-  | 'workshop'
-  | 'windmill'
-  | 'lodge'
-  | 'studyhall'
-  | 'shiremound'
-  | 'watermill'
-  | 'castle'
-  | 'gallery'
-  | 'observatory';
-
 export interface VillageStop {
   id: string;
   code: string;
@@ -111,11 +101,7 @@ export interface VillageStop {
   navLabel: string;
   title: string;
   discipline: string;
-  architecture: HutArchitecture;
-  position: [number, number]; // [x, z]
-  doorPosition: [number, number]; // [x, z] where the rider stops
-  rotationY: number; // facing direction of the hut
-  labelHeight: number; // world Y offset for projected label
+  sectionGroup: 'overview' | 'experience' | 'projects' | 'credentials' | 'profile';
   isContactHub?: boolean;
   isSummary?: boolean;
   summaryText?: string;
@@ -125,7 +111,6 @@ export interface VillageStop {
   links?: HutLinkItem[];
   projects?: HutProjectItem[];
   repoUrl?: { label: string; subtitle: string; url: string };
-  briefId?: string;
 }
 
 export const PROFILE = {
@@ -146,11 +131,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Summary',
     title: 'Professional Summary',
     discipline: 'BI · Data Analytics · Market Intel',
-    architecture: 'cottage',
-    position: [-6.8, -7.2],
-    doorPosition: [-5.8, -4.4],
-    rotationY: 0.24,
-    labelHeight: 3.1,
+    sectionGroup: 'overview',
     isSummary: true,
     summaryText:
       'Data Scientist, Business Intelligence, and Market Intelligence Analyst (2019–Present) delivering lending analytics, predictive forecasting, experimentation, and executive dashboards across fintech, retail, healthcare, and manufacturing.',
@@ -167,11 +148,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Tech',
     title: 'Technical Core',
     discipline: 'Databases · Cloud · BI · ML',
-    architecture: 'watchtower',
-    position: [-17.0, -14.2],
-    doorPosition: [-15.2, -11.8],
-    rotationY: 0.45,
-    labelHeight: 4.35,
+    sectionGroup: 'projects',
     entries: [
       {
         heading: 'Programming & Databases',
@@ -197,12 +174,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Data Analyst',
     title: 'Data Analyst Experience',
     discipline: 'GoLemon · Yetroselane · Brilliant Coats',
-    architecture: 'workshop',
-    position: [13.2, -13.6],
-    doorPosition: [11.6, -10.8],
-    rotationY: -0.4,
-    labelHeight: 3.25,
-    briefId: 'data-analyst-experience',
+    sectionGroup: 'experience',
     entries: [
       {
         heading: 'Data & Product Analyst — GoLemon Tech',
@@ -231,12 +203,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'BI',
     title: 'Business Intelligence Experience',
     discipline: 'IziFin Technologies · Fintech & Retail',
-    architecture: 'windmill',
-    position: [22.4, -4.8],
-    doorPosition: [19.8, -3.4],
-    rotationY: -1.05,
-    labelHeight: 4.5,
-    briefId: 'bi-experience',
+    sectionGroup: 'experience',
     entries: [
       {
         heading: 'Business Intelligence & Data Analyst — IziFin Technologies',
@@ -259,12 +226,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Market',
     title: 'Market Intelligence Experience',
     discipline: 'Unikem & Unicane · GoLemon',
-    architecture: 'lodge',
-    position: [13.8, 4.2],
-    doorPosition: [11.6, 2.6],
-    rotationY: -0.82,
-    labelHeight: 3.45,
-    briefId: 'market-intel-experience',
+    sectionGroup: 'experience',
     entries: [
       {
         heading: 'Market Intelligence & Research Analyst — Unikem & Unicane Industries Ltd',
@@ -287,11 +249,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Education',
     title: 'Education',
     discipline: 'Academic Degrees',
-    architecture: 'studyhall',
-    position: [4.8, 10.6],
-    doorPosition: [4.8, 13.2],
-    rotationY: -0.12,
-    labelHeight: 3.4,
+    sectionGroup: 'credentials',
     entries: [
       {
         heading: 'Master of Information Technology (MIT)',
@@ -314,36 +272,14 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Certs',
     title: 'Certifications',
     discipline: '6 Verified Credentials',
-    architecture: 'shiremound',
-    position: [-10.2, 10.2],
-    doorPosition: [-9.4, 12.8],
-    rotationY: 0.2,
-    labelHeight: 2.7,
+    sectionGroup: 'credentials',
     entries: [
-      {
-        heading: 'Machine Learning Specialization',
-        detail: 'DeepLearning.AI (Stanford)',
-      },
-      {
-        heading: 'Microsoft Power BI Data Analyst Professional',
-        detail: 'Microsoft',
-      },
-      {
-        heading: 'Microsoft Azure Machine Learning for Data Scientists',
-        detail: 'Microsoft',
-      },
-      {
-        heading: 'Google Business Intelligence Professional',
-        detail: 'Google',
-      },
-      {
-        heading: 'Google Analytics (GA4) Certification',
-        detail: 'Google',
-      },
-      {
-        heading: 'Report Automation in Modern Excel',
-        detail: 'dbrownconsulting',
-      },
+      { heading: 'Machine Learning Specialization', detail: 'DeepLearning.AI (Stanford)' },
+      { heading: 'Microsoft Power BI Data Analyst Professional', detail: 'Microsoft' },
+      { heading: 'Microsoft Azure Machine Learning for Data Scientists', detail: 'Microsoft' },
+      { heading: 'Google Business Intelligence Professional', detail: 'Google' },
+      { heading: 'Google Analytics (GA4) Certification', detail: 'Google' },
+      { heading: 'Report Automation in Modern Excel', detail: 'dbrownconsulting' },
     ],
   },
   {
@@ -353,11 +289,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Skills',
     title: 'Skills',
     discipline: '6 Core Pillars',
-    architecture: 'watermill',
-    position: [-20.4, 13.4],
-    doorPosition: [-18.6, 11.2],
-    rotationY: 0.48,
-    labelHeight: 3.45,
+    sectionGroup: 'credentials',
     skillBars: [
       {
         label: 'Data Analysis & Modeling',
@@ -403,14 +335,10 @@ export const VILLAGE_STOPS: VillageStop[] = [
     shortLabel: 'Hobbies',
     navLabel: 'Hobbies',
     title: 'Hobbies & Side Projects',
-    discipline: 'Castle Keep · Blog, Medium & Culinary',
-    architecture: 'castle',
-    position: [-13.6, 26.8],
-    doorPosition: [-11.8, 24.6],
-    rotationY: 0.35,
-    labelHeight: 5.15,
+    discipline: 'Blog · Medium · Culinary',
+    sectionGroup: 'profile',
     summaryText:
-      'Outside client analytics and dashboards, explore my personal writing, technical articles on Medium, and culinary side projects stationed at the southern riverside castle across the bridge.',
+      'Outside client analytics and dashboards, explore my personal writing, technical articles on Medium, and culinary side projects.',
     links: [
       {
         title: 'My Blog',
@@ -445,11 +373,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'Dashboards',
     title: 'Data Visualization Projects',
     discipline: 'Power BI · Tableau · Excel',
-    architecture: 'gallery',
-    position: [1.8, 26.2],
-    doorPosition: [0.4, 23.8],
-    rotationY: -0.3,
-    labelHeight: 3.75,
+    sectionGroup: 'projects',
     summaryText:
       'Interactive BI dashboards transforming raw datasets into clear, executive-ready visuals across fashion sales, crypto markets, supply chain, sports analytics, and HR.',
     repoUrl: {
@@ -517,11 +441,7 @@ export const VILLAGE_STOPS: VillageStop[] = [
     navLabel: 'ML Projects',
     title: 'Data Science & ML Projects',
     discipline: 'Python · ML · A/B Testing · CLTV',
-    architecture: 'observatory',
-    position: [15.4, 24.8],
-    doorPosition: [13.2, 23.0],
-    rotationY: -0.52,
-    labelHeight: 4.15,
+    sectionGroup: 'projects',
     summaryText:
       'End-to-end predictive modeling, neural networks, statistical A/B testing, and customer lifetime value analysis built in Python and deployed with Flask.',
     projects: [
@@ -569,12 +489,8 @@ export const VILLAGE_STOPS: VillageStop[] = [
     shortLabel: 'Contact',
     navLabel: 'Contact',
     title: 'Get in Touch',
-    discipline: 'Central Wishing Well · Direct Channels',
-    architecture: 'well',
-    position: [0, 0],
-    doorPosition: [0.45, 1.85],
-    rotationY: 0,
-    labelHeight: 2.55,
+    discipline: 'Direct Channels',
+    sectionGroup: 'profile',
     isContactHub: true,
     summaryText:
       'Looking for an analyst who bridges executive Business Intelligence, predictive modeling, and commercial market research? Send a direct inquiry or connect via LinkedIn.',
@@ -585,94 +501,4 @@ export const VILLAGE_STOPS: VillageStop[] = [
   },
 ];
 
-// Outer huts only (for Prev/Next house tour)
 export const OUTER_HUTS = VILLAGE_STOPS.filter((s) => !s.isContactHub);
-
-export interface EraCampConfig {
-  stableCenter: [number, number];
-  stallPos: [number, number];
-  stallYaw: number;
-  mountPos: [number, number];
-  firePos: [number, number];
-  seatPos: [number, number];
-}
-
-export const ERA_CAMPS: Record<TownEra, EraCampConfig> = {
-  day: {
-    stableCenter: [-14.8, 0.2],
-    stallPos: [-14.7, 0.28],
-    stallYaw: 1.05,
-    mountPos: [-13.4, 0.7],
-    firePos: [-12.2, 1.35],
-    seatPos: [-11.2, 1.4],
-  },
-};
-
-export interface EraStopPlacement {
-  position: [number, number];
-  doorPosition: [number, number];
-  rotationY: number;
-}
-
-export function getStopPlacement(stop: VillageStop, _era?: TownEra): EraStopPlacement {
-  return {
-    position: stop.position,
-    doorPosition: stop.doorPosition,
-    rotationY: stop.rotationY,
-  };
-}
-
-export type RoadSegment = [number, number, number, number];
-
-// Visible road segments (every doorPosition & camp mountPos connects directly to these roads)
-export const ERA_ROAD_EDGES: Record<TownEra, RoadSegment[]> = {
-  day: [
-    // High Street (Stableyard -> Plaza West & Plaza East -> Grand Market -> Windmill)
-    [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -5.8, 0.2],
-    [-5.8, 0.2, -2.2, 0],
-    [2.2, 0, 11.6, 2.6],
-    [11.6, 2.6, 19.8, -3.4],
-
-    // Summary Cottage spur
-    [-5.8, 0.2, -5.8, -4.4],
-
-    // North-South Central Spine (North Lane -> Plaza North; Plaza South -> Sea-Channel Bridge -> Harbor Island)
-    [0.2, -10.8, 0, -2.2],
-    [0.45, 1.85, -2.5, 12.6],
-    [-2.5, 12.6, -2.5, 14.4],
-    [-2.5, 14.4, -2.5, 21.2],
-    [-2.5, 21.2, -2.5, 23.8],
-    [-2.5, 23.8, -11.8, 24.6],
-    [-2.5, 23.8, 0.4, 23.8],
-    [0.4, 23.8, 13.2, 23.0],
-
-    // North Town Lane
-    [-15.2, -11.8, -5.8, -10.8],
-    [-5.8, -10.8, 0.2, -10.8],
-    [0.2, -10.8, 11.6, -10.8],
-    [11.6, -10.8, 19.8, -3.4],
-
-    // South Coastal Boulevard & Sea Trading Port Spur
-    [-18.6, 11.2, -9.4, 12.8],
-    [-9.4, 12.8, -2.5, 12.6],
-    [-2.5, 12.6, 4.8, 13.2],
-    [4.8, 13.2, 11.6, 10.6],
-    [11.6, 10.6, 11.6, 2.6],
-    [11.6, 10.6, 15.2, 12.2],
-
-    // West Commons Street
-    [-15.2, -11.8, ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1]],
-    [ERA_CAMPS.day.mountPos[0], ERA_CAMPS.day.mountPos[1], -18.6, 11.2],
-  ],
-};
-
-// Paved roundabout segments circling the central monument inside the central plaza pad
-export const ERA_PLAZA_EDGES: Record<TownEra, RoadSegment[]> = {
-  day: [
-    [-2.2, 0, 0, -2.2],
-    [0, -2.2, 2.2, 0],
-    [2.2, 0, 0.45, 1.85],
-    [0.45, 1.85, -2.2, 0],
-  ],
-};
-

@@ -7,13 +7,21 @@ interface ContactModalProps {
   isOpen: boolean;
   onClose: () => void;
   theme: EraTheme;
+  initialTopic?: string;
+  initialMessage?: string;
 }
 
-export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
+export function ContactModal({
+  isOpen,
+  onClose,
+  theme,
+  initialTopic,
+  initialMessage,
+}: ContactModalProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [topic, setTopic] = useState('Business Intelligence & Dashboards');
-  const [message, setMessage] = useState('');
+  const [topic, setTopic] = useState(initialTopic || 'Business Intelligence & Dashboards');
+  const [message, setMessage] = useState(initialMessage || '');
   const [status, setStatus] = useState<'idle' | 'error' | 'sent'>('idle');
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedBody, setCopiedBody] = useState(false);
@@ -21,12 +29,16 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
+    if (initialTopic) setTopic(initialTopic);
+    if (initialMessage) setMessage(initialMessage);
+    setStatus('idle');
+    setErrorMsg('');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, initialTopic, initialMessage]);
 
   if (!isOpen) return null;
 
@@ -81,7 +93,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden [@media(max-height:500px)]:hidden flex justify-center pb-2.5">
-          <span className="w-9 h-1 rounded-full bg-neutral-300" />
+          <span className="w-10 h-1 rounded-full bg-slate-300" />
         </div>
         <div className={`flex items-start justify-between gap-4 pb-3.5 border-b ${theme.border}`}>
           <div className="min-w-0">
@@ -99,7 +111,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close contact form"
-            className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+            className={`w-11 h-11 sm:w-10 sm:h-10 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -266,7 +278,7 @@ export function ContactModal({ isOpen, onClose, theme }: ContactModalProps) {
             </div>
 
             {status === 'error' && (
-              <p className="text-xs text-[#B91C1C] font-medium" role="alert">
+              <p className="text-xs text-red-600 font-medium" role="alert">
                 {errorMsg}
               </p>
             )}

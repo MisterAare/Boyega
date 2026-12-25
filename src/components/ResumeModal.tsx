@@ -335,7 +335,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               type="button"
               onClick={onClose}
               aria-label="Close resume view"
-              className={`w-10 h-10 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+              className={`w-11 h-11 sm:w-9 sm:h-9 rounded-lg border ${theme.border} flex items-center justify-center ${theme.ink} ${theme.softHover} transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -346,7 +346,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
         <div
           className={`no-print px-3 sm:px-6 py-2 border-b ${theme.border} ${theme.surfaceBg} flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0`}
         >
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
             {(
               [
                 { id: 'all', label: 'All Roles' },
@@ -392,7 +392,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
               <h1 id="resume-modal-title" className="font-display text-xl sm:text-3xl font-bold text-neutral-900 tracking-tight">
                 {PROFILE.name}
               </h1>
-              <p className={`text-sm sm:text-base font-medium ${theme.accentText} mt-0.5`}>
+              <p className="text-sm sm:text-base font-medium text-[#0284C7] mt-0.5">
                 {PROFILE.role}
               </p>
               <p className="text-xs text-neutral-500 mt-1">{PROFILE.location}</p>
@@ -423,7 +423,7 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
             <section className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
               {summaryStop.highlights.map((h) => (
                 <div key={h.label} className="rounded-xl border border-neutral-200 bg-neutral-50/70 px-2.5 sm:px-3 py-2">
-                  <div className={`font-display text-xs sm:text-base font-bold ${theme.accentText} tabular-nums`}>
+                  <div className="font-display text-xs sm:text-base font-bold text-[#0284C7] tabular-nums">
                     {h.value}
                   </div>
                   <div className="text-[10px] sm:text-[11px] text-neutral-600 leading-tight mt-0.5">{h.label}</div>
@@ -473,9 +473,9 @@ export function ResumeModal({ isOpen, onClose, onJumpToStop, theme }: ResumeModa
                           onClose();
                           onJumpToStop(exp.stopId);
                         }}
-                        className="no-print text-[11px] font-medium text-neutral-500 hover:text-neutral-900 hover:underline shrink-0 text-left sm:text-right"
+                        className="no-print text-[11px] font-medium text-neutral-600 hover:text-neutral-900 hover:underline shrink-0 text-left sm:text-right"
                       >
-                        View in town →
+                        Jump to section →
                       </button>
                     </div>
 

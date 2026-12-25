@@ -1,969 +1,588 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Check,
-  ChevronDown,
   ChevronUp,
   Compass,
-  Eye,
   FileText,
+  Gauge,
   LayoutGrid,
-  MapPin,
-  Minus,
-  Moon,
-  Navigation,
+  Mail,
   Pause,
   Play,
-  Plus,
+  RotateCcw,
   Search,
-  Sun,
-  Sunrise,
+  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { BriefingIndexModal } from './components/BriefingIndexModal';
+import { CarrierScene } from './components/CarrierScene';
 import { CommandPalette } from './components/CommandPalette';
 import { ContactModal } from './components/ContactModal';
-import { HutDetailDrawer } from './components/HutDetailDrawer';
-import { PortfolioIndexModal } from './components/PortfolioIndexModal';
+import { DeckContentDrawer } from './components/DeckContentDrawer';
 import { ResumeModal } from './components/ResumeModal';
-import { RideTelemetryDock, RideTopNavBanner } from './components/RideNavOverlay';
-import { SceneLoader } from './components/SceneLoader';
-import { SceneControlsHandle, VillageScene } from './components/VillageScene';
 import {
-  OUTER_HUTS,
-  PROFILE,
-  TownAtmosphere,
-  TownEra,
-  VILLAGE_STOPS,
-} from './data/villageData';
-import { townAudio } from './utils/ambientAudio';
-import {
-  CameraPerspective,
-  RidePace,
-  RideSummaryRecord,
-  RideTelemetrySnapshot,
-} from './utils/rideNavigation';
-import { ATMOSPHERE_PRESETS, ERA_THEMES } from './utils/townTheme';
+  CAMERA_PRESETS,
+  CameraPresetId,
+  FLEET_TABS,
+  FleetLaunchState,
+  FleetTabId,
+  LaunchActionKind,
+  LaunchPhase,
+} from './data/fleetData';
+import { PROFILE } from './data/villageData';
+import { NAVAL_THEME } from './utils/navalTheme';
 
-const ATMOSPHERE_OPTIONS: { id: TownAtmosphere; label: string }[] = [
-  { id: 'morning', label: 'Morning' },
-  { id: 'afternoon', label: 'Afternoon' },
-  { id: 'night', label: 'Night' },
-];
+const VALID_TABS = new Set<FleetTabId>(FLEET_TABS.map((t) => t.id));
 
-const EXPERIENCE_IDS = new Set(['data-analyst', 'bi-experience', 'market-intel']);
-const TOUR_ORDER = [...OUTER_HUTS.map((h) => h.id), 'contact'];
+const ACTION_LABEL: Record<LaunchActionKind, string> = {
+  jet: 'JET',
+  missile: 'MISSILE',
+  helicopter: 'HELO',
+};
+
+function getPhaseLabel(action: LaunchActionKind, phase: LaunchPhase): string {
+  if (action === 'missile') {
+    if (phase === 'preparing') return 'Arming VLS Launcher · Ignition';
+    if (phase === 'launch') return 'Missile Fired · Vertical Climb';
+    if (phase === 'airborne') return 'Tracking Over Ocean';
+    if (phase === 'returning') return 'Reloading Launch Cell';
+    return 'Ready to Fire';
+  }
+  if (action === 'helicopter') {
+    if (phase === 'preparing') return 'Spinning Up Rotors · Wash Active';
+    if (phase === 'launch') return 'Vertical Liftoff · Clearing Deck';
+    if (phase === 'airborne') return 'Banking Patrol Over Fleet';
+    if (phase === 'returning') return 'Landing on Helipad';
+    return 'Ready on Helipad';
+  }
+  if (phase === 'preparing') return 'Preparing Catapult · Afterburners On';
+  if (phase === 'launch') return 'Catapult Launch · Clearing Bow';
+  if (phase === 'airborne') return 'Airborne · Flyby Over Fleet';
+  if (phase === 'returning') return 'Returning to Flight Deck';
+  return 'Ready on Carrier';
+}
 
 export function App() {
-  const [activeStopId, setActiveStopId] = useState<string | null>(null);
-  const [walkingTargetId, setWalkingTargetId] = useState<string | null>(null);
-  const [experienceOverview, setExperienceOverview] = useState(false);
-  const [visitedIds, setVisitedIds] = useState<Set<string>>(() => new Set());
-  const [isContactOpen, setIsContactOpen] = useState(false);
-  const [isResumeOpen, setIsResumeOpen] = useState(false);
-  const [isIndexOpen, setIsIndexOpen] = useState(false);
-  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-  const [sceneReady, setSceneReady] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isTourActive, setIsTourActive] = useState(false);
-  const [isHudCollapsed, setIsHudCollapsed] = useState(false);
-  const [audioEnabled, setAudioEnabled] = useState(false);
-  const [cameraMode, setCameraMode] = useState<CameraPerspective>('overview');
-  const [ridePace, setRidePace] = useState<RidePace>('normal');
-  const [isRidePaused, setIsRidePaused] = useState(false);
-  const [rideTelemetry, setRideTelemetry] = useState<RideTelemetrySnapshot | null>(null);
-  const [rideSummary, setRideSummary] = useState<RideSummaryRecord | null>(null);
-  const [atmosphere, setAtmosphere] = useState<TownAtmosphere>('afternoon');
-
-  const activeEra: TownEra = 'day';
-  const theme = ERA_THEMES.day;
-  const atmoPreset = ATMOSPHERE_PRESETS[atmosphere];
-
-  useEffect(() => {
-    if (audioEnabled) {
-      townAudio.tuneForEra(activeEra);
+  const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('overview');
+  const [cameraNonce, setCameraNonce] = useState(0);
+  const [launchRequest, setLaunchRequest] = useState<{ tabId: FleetTabId; nonce: number } | null>(null);
+  const [airShowNonce, setAirShowNonce] = useState(0);
+  const [launchState, setLaunchState] = useState<FleetLaunchState | null>(null);
+  const [activeTabId, setActiveTabId] = useState<FleetTabId | null>(null);
+  const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
+  const [audioEnabled, setAudioEnabled] = useState(true);
+  const [motionPaused, setMotionPaused] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    } catch {
+      return false;
     }
-  }, [activeEra, audioEnabled]);
-
-  useEffect(() => {
-    return () => townAudio.dispose();
-  }, []);
-
-  // Safety reveal so loader can never hang even on restricted GPUs
-  useEffect(() => {
-    const t = window.setTimeout(() => setSceneReady(true), 2800);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    window.setTimeout(() => {
-      setToastMsg((cur) => (cur === msg ? null : cur));
-    }, 2200);
-  }, []);
-
-  const handleCopyShareLink = useCallback(() => {
-    const params = new URLSearchParams();
-    if (activeStopId) params.set('stop', activeStopId);
-    if (atmosphere !== 'afternoon') params.set('atmo', atmosphere);
-    const hash = params.toString() ? `#${params.toString()}` : '';
-    const url = `${window.location.origin}${window.location.pathname}${hash}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(url).catch(() => {});
+  });
+  const [liteGraphics, setLiteGraphics] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('fleet_lite_gfx') === '1';
+    } catch {
+      return false;
     }
-    showToast(activeStopId ? 'Direct link to stop copied' : 'Portfolio link copied');
-  }, [activeStopId, atmosphere, showToast]);
-
-  const appliedDeepLinkRef = useRef(false);
-
-  const sceneControlsRef = useRef<SceneControlsHandle | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const stopMap = useMemo(() => new Map(VILLAGE_STOPS.map((s) => [s.id, s])), []);
-  const activeStop = activeStopId ? stopMap.get(activeStopId) ?? null : null;
-  const walkingStop = walkingTargetId ? stopMap.get(walkingTargetId) ?? null : null;
-
-  useEffect(() => {
-    if (!isMenuOpen) return;
-    const onOutsideClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsMenuOpen(false);
+  });
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [indexOpen, setIndexOpen] = useState(false);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [contactTopic, setContactTopic] = useState<string | undefined>(undefined);
+  const [contactMessage, setContactMessage] = useState<string | undefined>(undefined);
+  const [toast, setToast] = useState<string | null>(null);
+  const [visitedIds, setVisitedIds] = useState<Set<FleetTabId>>(() => {
+    try {
+      const saved = localStorage.getItem('fleet_visited_tabs');
+      if (saved) {
+        const arr = JSON.parse(saved) as string[];
+        return new Set(arr.filter((x): x is FleetTabId => VALID_TABS.has(x as FleetTabId)));
       }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onOutsideClick);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onOutsideClick);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isMenuOpen]);
+    } catch {
+      // ignore storage errors
+    }
+    return new Set<FleetTabId>();
+  });
 
-  const handleControlsReady = useCallback((handle: SceneControlsHandle) => {
-    sceneControlsRef.current = handle;
-  }, []);
-
-  const markStopVisited = useCallback((stopId: string) => {
+  const markVisited = useCallback((tabId: FleetTabId) => {
     setVisitedIds((prev) => {
-      if (prev.has(stopId)) return prev;
+      if (prev.has(tabId)) return prev;
       const next = new Set(prev);
-      next.add(stopId);
+      next.add(tabId);
+      try {
+        localStorage.setItem('fleet_visited_tabs', JSON.stringify([...next]));
+      } catch {
+        // ignore storage errors
+      }
       return next;
     });
   }, []);
 
-  const travelToStop = useCallback(
-    (stopId: string, preserveTour = false, nextMode?: CameraPerspective) => {
-      setIsMenuOpen(false);
-      if (!preserveTour) {
-        setIsTourActive(false);
-      }
-      setIsRidePaused(false);
-      setRideSummary(null);
-      setExperienceOverview(false);
-      const effectiveMode = nextMode ?? cameraMode;
-      if (effectiveMode === 'overview') {
-        // Overview mode opens the building card immediately without waiting for the horse
-        setWalkingTargetId(null);
-        setRideTelemetry(null);
-        setActiveStopId(stopId);
-        markStopVisited(stopId);
-        townAudio.playArrivalChime();
-      } else {
-        setActiveStopId(null);
-        setWalkingTargetId(stopId);
-        townAudio.playLaunchChime();
-      }
-      sceneControlsRef.current?.walkTo(stopId);
-    },
-    [cameraMode, markStopVisited],
-  );
-
-  const handleSelectStop = useCallback(
-    (stopId: string) => {
-      travelToStop(stopId, false);
-    },
-    [travelToStop],
-  );
-
-  const handleSelectExperience = useCallback(() => {
-    setIsMenuOpen(false);
-    setIsTourActive(false);
-    setIsRidePaused(false);
-    setRideSummary(null);
-    setExperienceOverview(true);
-    if (activeStopId && EXPERIENCE_IDS.has(activeStopId)) {
-      return;
+  const handleResetProgress = useCallback(() => {
+    setVisitedIds(new Set());
+    try {
+      localStorage.removeItem('fleet_visited_tabs');
+    } catch {
+      // ignore storage errors
     }
-    if (cameraMode === 'overview') {
-      setWalkingTargetId(null);
-      setRideTelemetry(null);
-      setActiveStopId('bi-experience');
-      markStopVisited('bi-experience');
-      townAudio.playArrivalChime();
-    } else {
-      setActiveStopId(null);
-      setWalkingTargetId('bi-experience');
-      townAudio.playLaunchChime();
-    }
-    sceneControlsRef.current?.walkTo('bi-experience');
-  }, [activeStopId, cameraMode, markStopVisited]);
-
-  const handleArriveStop = useCallback(
-    (stopId: string) => {
-      setWalkingTargetId(null);
-      setIsRidePaused(false);
-      setActiveStopId(stopId);
-      markStopVisited(stopId);
-      townAudio.playArrivalChime();
-    },
-    [markStopVisited],
-  );
-
-  const handleResetView = useCallback(() => {
-    setIsTourActive(false);
-    setActiveStopId(null);
-    setWalkingTargetId(null);
-    setIsRidePaused(false);
-    setRideTelemetry(null);
-    setRideSummary(null);
-    setCameraMode('overview');
-    setExperienceOverview(false);
-    sceneControlsRef.current?.resetView();
   }, []);
 
-  const handleSwitchCameraMode = useCallback(
-    (nextMode: CameraPerspective) => {
-      setCameraMode(nextMode);
-      if (nextMode === 'pov' && !walkingTargetId && !activeStopId) {
-        const nextStopId = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
-        travelToStop(nextStopId, false, 'pov');
-      } else if (nextMode === 'pov' && walkingTargetId) {
-        townAudio.playLaunchChime();
-      } else if (nextMode === 'overview' && walkingTargetId && !activeStopId) {
-        setWalkingTargetId(null);
-        setRideTelemetry(null);
-        setActiveStopId(walkingTargetId);
-        markStopVisited(walkingTargetId);
-        townAudio.playArrivalChime();
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2200);
+  }, []);
+
+  const triggerTabLaunch = useCallback(
+    (tabId: FleetTabId) => {
+      markVisited(tabId);
+      setActiveTabId(null);
+      setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1 }));
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', `#tab=${tabId}`);
       }
     },
-    [walkingTargetId, activeStopId, visitedIds, travelToStop, markStopVisited],
+    [markVisited],
   );
 
-  const handleToggleTour = useCallback(() => {
-    setIsMenuOpen(false);
-    if (isTourActive) {
-      setIsTourActive(false);
-      return;
-    }
-    setIsTourActive(true);
-    if (!activeStopId && !walkingTargetId) {
-      const firstUnvisited = TOUR_ORDER.find((id) => !visitedIds.has(id)) ?? TOUR_ORDER[0];
-      travelToStop(firstUnvisited, true);
-    }
-  }, [isTourActive, activeStopId, walkingTargetId, visitedIds, travelToStop]);
+  const handleOpenDirect = useCallback(
+    (tabId: FleetTabId) => {
+      markVisited(tabId);
+      setActiveTabId(tabId);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', `#tab=${tabId}`);
+      }
+    },
+    [markVisited],
+  );
 
-  // Auto-advance guided tour once arrived at a stop (6.8s reading dwell per stop)
+  const handleTriggerDemo = useCallback(() => {
+    setActiveTabId(null);
+    setMotionPaused(false);
+    setAirShowNonce((n) => n + 1);
+    showToast('Strike Group demo: Jet, Missile & Helo launched');
+  }, [showToast]);
+
+  const handleToggleMotion = useCallback(() => {
+    setMotionPaused((prev) => {
+      const next = !prev;
+      showToast(next ? '3D motion paused (orbit still works)' : '3D motion resumed');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleToggleLiteGfx = useCallback(() => {
+    setLiteGraphics((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('fleet_lite_gfx', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      showToast(next ? 'Fast graphics mode enabled' : 'Standard graphics mode enabled');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleOpenTabReady = useCallback(
+    (tabId: FleetTabId) => {
+      markVisited(tabId);
+      setActiveTabId(tabId);
+    },
+    [markVisited],
+  );
+
+  const handleSelectCamera = useCallback((preset: CameraPresetId) => {
+    setCameraPreset(preset);
+    setCameraNonce((n) => n + 1);
+  }, []);
+
+  const handleOpenContact = useCallback((topic?: string, message?: string) => {
+    setContactTopic(topic);
+    setContactMessage(message);
+    setContactOpen(true);
+  }, []);
+
+  const handleJumpToStop = useCallback(
+    (stopId: string) => {
+      const candidate = stopId as FleetTabId;
+      triggerTabLaunch(VALID_TABS.has(candidate) ? candidate : 'summary');
+    },
+    [triggerTabLaunch],
+  );
+
+  const handleCopyShareLink = useCallback(() => {
+    const base = window.location.href.split('#')[0];
+    const url = activeTabId ? `${base}#tab=${activeTabId}` : base;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+    showToast(activeTabId ? 'Direct section link copied' : 'Portfolio link copied');
+  }, [activeTabId, showToast]);
+
   useEffect(() => {
-    if (!isTourActive || walkingTargetId || isContactOpen || isResumeOpen) return;
-    const dwellTimer = window.setTimeout(() => {
-      const currentIdx = activeStopId ? TOUR_ORDER.indexOf(activeStopId) : -1;
-      const nextId = TOUR_ORDER[(currentIdx + 1) % TOUR_ORDER.length];
-      travelToStop(nextId, true);
-    }, 6800);
-    return () => window.clearTimeout(dwellTimer);
-  }, [isTourActive, walkingTargetId, activeStopId, isContactOpen, isResumeOpen, travelToStop]);
-
-  // Deep-link URL hash hydration (#stop=...&atmo=...)
-  useEffect(() => {
-    if (appliedDeepLinkRef.current) return;
-    appliedDeepLinkRef.current = true;
-    const raw = window.location.hash.replace(/^#/, '');
-    if (!raw) return;
-    const params = new URLSearchParams(raw);
-    const atmoParam = params.get('atmo');
-    if (atmoParam === 'morning' || atmoParam === 'afternoon' || atmoParam === 'night') {
-      setAtmosphere(atmoParam);
+    const hash = window.location.hash;
+    const raw = hash.startsWith('#tab=')
+      ? decodeURIComponent(hash.replace('#tab=', ''))
+      : hash.startsWith('#stop=')
+      ? decodeURIComponent(hash.replace('#stop=', ''))
+      : '';
+    if (raw && VALID_TABS.has(raw as FleetTabId)) {
+      const t = window.setTimeout(() => setActiveTabId(raw as FleetTabId), 180);
+      return () => window.clearTimeout(t);
     }
-    const stopParam = params.get('stop');
-    if (stopParam && stopMap.has(stopParam)) {
-      setActiveStopId(stopParam);
-      setVisitedIds((prev) => new Set(prev).add(stopParam));
-      window.setTimeout(() => {
-        sceneControlsRef.current?.focusStop(stopParam);
-      }, 280);
-    }
-  }, [stopMap]);
+  }, []);
 
-  // Sync URL hash cleanly with active stop & lighting mood for effortless sharing
-  useEffect(() => {
-    const params = new URLSearchParams();
-    if (activeStopId) params.set('stop', activeStopId);
-    if (atmosphere !== 'afternoon') params.set('atmo', atmosphere);
-    const nextHash = params.toString() ? `#${params.toString()}` : '';
-    if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash}`);
-    }
-  }, [activeStopId, atmosphere]);
-
-  // Global keyboard shortcuts (Cmd/Ctrl+K search, V Rider View toggle, H hide HUD, Space tour)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const inField =
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setIsMenuOpen(false);
-        setIsPaletteOpen((v) => !v);
+        setCommandOpen((open) => !open);
+      } else if (inField) {
         return;
-      }
-      if (isContactOpen || isResumeOpen || isIndexOpen || isPaletteOpen) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if (e.key.toLowerCase() === 'v') {
-        handleSwitchCameraMode(cameraMode === 'overview' ? 'pov' : 'overview');
-      } else if (e.key.toLowerCase() === 'h') setIsHudCollapsed((v) => !v);
-      else if (e.code === 'Space') {
+      } else if (e.key.toLowerCase() === 'h') {
+        setViewsMenuOpen((open) => !open);
+      } else if (e.key.toLowerCase() === 'g') {
+        setIndexOpen((open) => !open);
+      } else if (e.key === '1') {
+        handleSelectCamera('overview');
+      } else if (e.key === '2') {
+        handleSelectCamera('carrier');
+      } else if (e.key === '3') {
+        handleSelectCamera('destroyer');
+      } else if (e.key === '4') {
+        handleSelectCamera('cruiser');
+      } else if (e.key === '5') {
+        handleSelectCamera('supply');
+      } else if (e.key === '6') {
+        handleSelectCamera('submarine');
+      } else if (e.key === '7') {
+        handleSelectCamera('frigate1');
+      } else if (e.key === '8') {
+        handleSelectCamera('frigate2');
+      } else if (e.key.toLowerCase() === 'm') {
+        handleToggleMotion();
+      } else if (e.code === 'Space' && !activeTabId && !commandOpen && !indexOpen && !resumeOpen && !contactOpen) {
         e.preventDefault();
-        handleToggleTour();
+        handleTriggerDemo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isContactOpen, isResumeOpen, isIndexOpen, isPaletteOpen, handleToggleTour, handleSwitchCameraMode, cameraMode]);
+  }, [activeTabId, commandOpen, indexOpen, resumeOpen, contactOpen, handleSelectCamera, handleTriggerDemo, handleToggleMotion]);
 
-  const handleToggleAudio = () => {
-    const next = !audioEnabled;
-    townAudio.setEnabled(next, activeEra);
-    setAudioEnabled(next);
-  };
-
-  const progressPct = Math.round((visitedIds.size / VILLAGE_STOPS.length) * 100);
+  const cameraOrder: CameraPresetId[] = ['overview', 'carrier', 'destroyer', 'cruiser', 'supply', 'submarine', 'frigate1', 'frigate2'];
 
   return (
-    <div
-      className="relative w-full h-[100dvh] overflow-hidden transition-colors duration-500"
-      style={{ backgroundColor: atmoPreset.backdropHex }}
-    >
-      {/* Full-Viewport 3D Interactive Town */}
-      <VillageScene
-        activeEra={activeEra}
-        atmosphere={atmosphere}
-        activeStopId={activeStopId}
-        walkingTargetId={walkingTargetId}
-        visitedIds={visitedIds}
-        cameraMode={cameraMode}
-        ridePace={ridePace}
-        isRidePaused={isRidePaused}
-        onSelectStop={handleSelectStop}
-        onArriveStop={handleArriveStop}
-        onControlsReady={handleControlsReady}
-        onTelemetryUpdate={setRideTelemetry}
-        onRideCompleted={setRideSummary}
-        onSceneReady={() => setSceneReady(true)}
-        isHudCollapsed={isHudCollapsed}
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1A6894] text-slate-900 select-none">
+      {/* Full-Viewport 3D Aircraft Carrier Strike Group */}
+      <CarrierScene
+        cameraPreset={cameraPreset}
+        cameraRequestNonce={cameraNonce}
+        launchRequest={launchRequest}
+        airShowNonce={airShowNonce}
+        activeTabId={activeTabId}
+        audioEnabled={audioEnabled}
+        motionPaused={motionPaused}
+        liteGraphics={liteGraphics}
+        onTabClick={triggerTabLaunch}
+        onLaunchStateChange={setLaunchState}
+        onOpenTabReady={handleOpenTabReady}
       />
 
-      {/* Smooth Cinematic Reveal Loader */}
-      <SceneLoader visible={!sceneReady} />
-
-      {/* Turn-by-Turn Navigation Banner while actively riding in Rider View */}
-      {cameraMode === 'pov' && rideTelemetry && rideTelemetry.isRiding && (
-        <RideTopNavBanner telemetry={rideTelemetry} />
-      )}
-
-      {/* Single-Row Top Navigation Header */}
-      <header className="no-print pointer-events-none fixed top-0 inset-x-0 z-20 px-2.5 sm:px-4 md:px-5 pt-[max(0.55rem,env(safe-area-inset-top))] flex items-center justify-between gap-2">
-        {/* Brand Identity Lockup */}
+      {/* Crisp White Top Bar */}
+      <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] sm:p-4 flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={handleResetView}
-          title="Return to central town overview"
-          className={`pointer-events-auto inline-flex items-center gap-2 sm:gap-2.5 ${theme.panelBg} border ${theme.border} rounded-xl pl-1.5 pr-2 sm:pr-3.5 h-[42px] shadow-md ${theme.softHover} transition-colors min-w-0 max-w-[calc(100vw-11.75rem)] min-[440px]:max-w-[46vw] sm:max-w-[260px] xl:max-w-none focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
+          onClick={() => {
+            setActiveTabId(null);
+            setViewsMenuOpen(false);
+            handleSelectCamera('overview');
+          }}
+          title="Return to default Overview"
+          className="pointer-events-auto text-left rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-md min-w-0 max-w-[62vw] sm:max-w-none transition-colors cursor-pointer"
         >
-          <span
-            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${theme.accentBg} text-white font-display text-[11px] sm:text-xs font-bold inline-flex items-center justify-center shrink-0`}
-          >
-            {PROFILE.initials}
-          </span>
-          <span className="text-left leading-tight min-w-0">
-            <span className={`block font-display text-xs sm:text-[13px] font-semibold ${theme.ink} truncate`}>
-              {PROFILE.name}
-            </span>
-            <span className={`hidden xl:block text-[11px] ${theme.mutedInk} whitespace-nowrap`}>
-              {PROFILE.role}
-            </span>
-          </span>
+          <h1 className="font-display text-xs sm:text-[15px] font-semibold text-slate-900 truncate">
+            <span className="sm:hidden">Aare Adegboyega</span>
+            <span className="hidden sm:inline">{PROFILE.name}</span>
+          </h1>
+          <p className="hidden sm:block text-[11px] text-slate-500 truncate mt-0.5">
+            {PROFILE.role}
+          </p>
         </button>
 
-        {/* Unified Right Action Navigation */}
-        <div ref={menuRef} className="pointer-events-auto relative flex items-center shrink-0">
-          <nav
-            aria-label="Town directory navigation"
-            className={`inline-flex items-center ${theme.panelBg} border ${theme.border} rounded-xl p-1 h-[42px] shadow-md gap-0.5 sm:gap-1`}
+        <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIndexOpen(true)}
+            aria-label="Open quick portfolio directory"
+            title="All 12 Sections (G)"
+            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3 rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold shadow-md transition-colors"
           >
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen((v) => !v)}
-              aria-expanded={isMenuOpen}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-[34px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-            >
-              <MapPin className={`w-3.5 h-3.5 ${theme.accentText} shrink-0`} />
-              <span>Stops</span>
-              <span
-                className={`hidden min-[440px]:inline font-mono text-[10px] ${theme.mutedInk} tabular-nums`}
-              >
-                {visitedIds.size}/{VILLAGE_STOPS.length}
+            <LayoutGrid className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#0284C7] shrink-0" />
+            <span className="hidden sm:inline">Index</span>
+            {visitedIds.size > 0 && (
+              <span className="hidden md:inline font-mono text-[10px] text-slate-400">
+                {visitedIds.size}/12
               </span>
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform duration-150 ${isMenuOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
+            )}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => handleSelectStop('summary')}
-              className={`hidden lg:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'summary' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
-              }`}
-            >
-              Summary
-            </button>
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            aria-label="Search portfolio"
+            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3 rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium shadow-md transition-colors"
+          >
+            <Search className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline font-mono text-[11px] text-slate-500">⌘K</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={handleSelectExperience}
-              className={`hidden md:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                (activeStopId && EXPERIENCE_IDS.has(activeStopId)) ||
-                (walkingTargetId && EXPERIENCE_IDS.has(walkingTargetId))
-                  ? `${theme.accentBg} text-white`
-                  : `${theme.ink} ${theme.softHover}`
-              }`}
-            >
-              Experience
-            </button>
+          <button
+            type="button"
+            onClick={() => setResumeOpen(true)}
+            aria-label="View CV"
+            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-semibold shadow-md transition-colors"
+          >
+            <FileText className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#0284C7]" />
+            <span className="hidden sm:inline">CV</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => handleSelectStop('viz-projects')}
-              className={`hidden lg:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'viz-projects' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
-              }`}
-            >
-              Dashboards
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSelectStop('skills')}
-              className={`hidden xl:inline-flex items-center px-2.5 h-[34px] rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'skills' ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
-              }`}
-            >
-              Skills
-            </button>
-
-            <span className={`hidden sm:block w-px h-5 ${theme.border} border-l mx-0.5 shrink-0`} />
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsMenuOpen(false);
-                setIsPaletteOpen(true);
-              }}
-              title="Quick Search & Actions (Ctrl/Cmd+K)"
-              aria-label="Open quick search"
-              className={`inline-flex items-center gap-1 px-2 h-[34px] rounded-lg text-xs font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-            >
-              <Search className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden xl:inline font-mono text-[10px] opacity-60">⌘K</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsMenuOpen(false);
-                setIsIndexOpen(true);
-              }}
-              title="Fast-Read 2D Impact & Projects Index"
-              aria-label="Open 2D portfolio index"
-              className={`hidden sm:inline-flex items-center gap-1 px-2 h-[34px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden md:inline">Index</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsMenuOpen(false);
-                setIsResumeOpen(true);
-              }}
-              title="Open Printable Resume / CV"
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 h-[34px] rounded-lg text-xs sm:text-[13px] font-medium ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-            >
-              <FileText className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden min-[400px]:inline">CV</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSelectStop('contact')}
-              className={`inline-flex items-center px-2.5 sm:px-3.5 h-[34px] rounded-lg text-xs sm:text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                activeStopId === 'contact'
-                  ? `${theme.hubBg} text-white`
-                  : `${theme.accentBg} ${theme.accentHoverBg} text-white`
-              }`}
-            >
-              Contact
-            </button>
-          </nav>
-
-          {/* Organized Town Directory Dropdown */}
-          {isMenuOpen && (
-            <div
-              className={`fixed top-[calc(3.55rem+env(safe-area-inset-top))] inset-x-2.5 sm:inset-x-auto sm:absolute sm:top-full sm:right-0 sm:mt-2 sm:w-[336px] md:w-[368px] max-h-[calc(100dvh-4.9rem)] [@media(max-height:500px)]:max-h-[calc(100dvh-3.8rem)] [@media(max-height:500px)]:sm:w-[480px] overflow-y-auto drawer-scroll ${theme.surfaceBg} border ${theme.border} rounded-2xl shadow-xl p-2.5 z-40 space-y-2`}
-            >
-              {/* Exploration Progress & Auto-Tour CTA */}
-              <div className={`px-3 py-2.5 rounded-xl ${theme.softBg}`}>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className={`font-medium ${theme.ink}`}>Town Exploration</span>
-                  <span className={`font-mono text-[11px] font-semibold ${theme.accentText} tabular-nums`}>
-                    {visitedIds.size} / {VILLAGE_STOPS.length} · {progressPct}%
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-sm bg-white overflow-hidden">
-                  <div
-                    className={`h-full rounded-sm ${theme.accentBg} transition-[width] duration-200`}
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <div className="mt-2 flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleToggleTour}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 min-h-[36px] rounded-lg text-xs font-medium text-white ${theme.accentBg} ${theme.accentHoverBg} transition-colors whitespace-nowrap`}
-                  >
-                    {isTourActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    <span>{isTourActive ? 'Pause' : 'Tour'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      setIsIndexOpen(true);
-                    }}
-                    className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap`}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>Index</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      setIsResumeOpen(true);
-                    }}
-                    className={`inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs font-medium ${theme.panelBg} border ${theme.border} ${theme.ink} ${theme.softHover} transition-colors whitespace-nowrap`}
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>CV</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 [@media(max-height:500px)]:grid-cols-2 gap-1">
-              {OUTER_HUTS.map((hut) => {
-                const isSelected = activeStopId === hut.id || walkingTargetId === hut.id;
-                const isVisited = visitedIds.has(hut.id);
-                return (
-                  <button
-                    key={hut.id}
-                    type="button"
-                    onClick={() => handleSelectStop(hut.id)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 min-h-[44px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                      isSelected ? `${theme.accentBg} text-white` : `${theme.ink} ${theme.softHover}`
-                    }`}
-                  >
-                    <span
-                      className={`w-6 h-6 rounded-lg inline-flex items-center justify-center font-mono text-[10px] font-semibold tabular-nums shrink-0 ${
-                        isSelected
-                          ? 'bg-white/20 text-white'
-                          : isVisited
-                            ? `${theme.softBg} ${theme.accentText}`
-                            : 'bg-neutral-200/80 text-neutral-700'
-                      }`}
-                    >
-                      {isVisited && !isSelected ? <Check className="w-3 h-3" /> : hut.code}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium truncate">{hut.title}</span>
-                      <span
-                        className={`block text-[10px] truncate ${
-                          isSelected ? 'text-white/80' : theme.mutedInk
-                        }`}
-                      >
-                        {hut.discipline}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-              </div>
-
-              <div className={`my-1 border-t ${theme.border}`} />
-              <button
-                type="button"
-                onClick={() => handleSelectStop('contact')}
-                className={`w-full flex items-center gap-2.5 px-2.5 min-h-[44px] py-1.5 rounded-xl text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                  activeStopId === 'contact' || walkingTargetId === 'contact'
-                    ? `${theme.hubBg} text-white`
-                    : `${theme.ink} ${theme.softHover}`
-                }`}
-              >
-                <span
-                  className={`w-6 h-6 rounded-lg inline-flex items-center justify-center font-mono text-[10px] font-semibold ${theme.hubBg} text-white shrink-0`}
-                >
-                  W
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium truncate">Get in Touch</span>
-                  <span
-                    className={`block text-[10px] truncate ${
-                      activeStopId === 'contact' || walkingTargetId === 'contact'
-                        ? 'text-white/85'
-                        : theme.mutedInk
-                    }`}
-                  >
-                    Central Plaza · Direct Channels
-                  </span>
-                </span>
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => handleOpenContact()}
+            aria-label="Contact Aare"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
+          >
+            <Mail className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            <span className="hidden sm:inline">Contact</span>
+          </button>
         </div>
       </header>
 
-      {/* Live Ride Telemetry Sheet when riding in Rider View */}
-      {cameraMode === 'pov' && rideTelemetry && rideTelemetry.isRiding && !activeStop ? (
-        <RideTelemetryDock
-          telemetry={rideTelemetry}
-          era={activeEra}
-          theme={theme}
-          ridePace={ridePace}
-          onChangePace={setRidePace}
-          onTogglePause={() => setIsRidePaused((p) => !p)}
-          onArriveNow={() => handleArriveStop(rideTelemetry.stopId ?? walkingTargetId ?? 'summary')}
-          onSwitchToOverview={() => handleSwitchCameraMode('overview')}
-          onEndRide={handleResetView}
-        />
-      ) : (
-        /* Travel Status Notification & Unified Collapsible Bottom Control Dock */
-        <div
-          className={`no-print pointer-events-none fixed z-20 bottom-[max(0.6rem,env(safe-area-inset-bottom))] inset-x-2.5 sm:inset-x-4 flex flex-col items-center gap-1.5 transition-opacity duration-150 ${
-            activeStop
-              ? 'hidden md:flex md:pr-[424px] lg:pr-[464px] [@media(max-height:500px)]:hidden'
-              : 'flex'
-          }`}
-        >
-          {/* Riding Toast */}
-          {walkingStop && (
-            <div
-              className={`pointer-events-auto ${theme.accentBg} text-white rounded-xl pl-3 pr-1.5 py-1 shadow-lg flex items-center gap-2 text-xs max-w-[95vw]`}
-            >
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <Navigation className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate font-medium">
-                  {theme.transportVerb} to {walkingStop.shortLabel}…
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => handleSwitchCameraMode('pov')}
-                className="px-2.5 min-h-[28px] rounded-lg bg-[#A3E635] text-[#111518] hover:bg-[#BEF264] text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <span className="min-[400px]:hidden">Rider</span>
-                <span className="hidden min-[400px]:inline">Rider View</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleArriveStop(walkingStop.id)}
-                className="px-2.5 min-h-[28px] rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                Open
-              </button>
+      {/* Crisp White Live Launch Callout Banner */}
+      {launchState && launchState.phase !== 'parked' && !activeTabId && (
+        <div className="no-print pointer-events-none absolute top-[58px] sm:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
+          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-white/95 border border-slate-200 px-3.5 py-2 shadow-lg">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: launchState.accentHex }}
+            />
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] font-bold tracking-wide text-slate-900 whitespace-nowrap">
+                {ACTION_LABEL[launchState.action]} {launchState.code} · {launchState.callsign}
+              </div>
+              <div className="text-[11px] text-slate-500 truncate">
+                {getPhaseLabel(launchState.action, launchState.phase)}
+              </div>
             </div>
-          )}
-
-          {/* Collapsible Unified Control Dock (single crisp row on mobile & desktop) */}
-          {isHudCollapsed ? (
             <button
               type="button"
-              onClick={() => setIsHudCollapsed(false)}
-              aria-expanded={false}
-              title="Show town controls (H)"
-              className={`pointer-events-auto inline-flex items-center gap-1.5 px-3 min-h-[38px] sm:min-h-[34px] rounded-xl border ${theme.border} ${theme.panelBg} ${theme.ink} ${theme.softHover} text-[11px] font-medium shadow-md transition-colors`}
+              onClick={() => setActiveTabId(launchState.tabId)}
+              className="min-h-[30px] px-2.5 rounded-lg bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[11px] font-semibold text-[#0284C7] whitespace-nowrap"
             >
-              <ChevronUp className="w-3.5 h-3.5" />
-              <span>Controls</span>
+              Open now
             </button>
-          ) : (
-            <div
-              className={`pointer-events-auto flex flex-nowrap items-center justify-start min-[390px]:justify-center gap-1 sm:gap-1.5 ${theme.panelBg} border ${theme.border} rounded-xl p-1 shadow-xl max-w-[96vw] overflow-x-auto`}
-            >
-              {/* Camera Perspective Switcher (Overview vs Rider View) */}
-              <div
-                role="group"
-                aria-label="Camera perspective"
-                className={`inline-flex items-center gap-0.5 rounded-lg ${theme.softBg} p-0.5 shrink-0`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSwitchCameraMode('overview')}
-                  aria-pressed={cameraMode === 'overview'}
-                  title="Bird's-eye town overview (V)"
-                  className={`inline-flex items-center gap-1 px-2 min-h-[34px] sm:min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                    cameraMode === 'overview'
-                      ? `${theme.accentBg} text-white shadow-sm`
-                      : `${theme.ink} ${theme.softHover}`
-                  }`}
-                >
-                  <Eye className="w-3 h-3 shrink-0" />
-                  <span>Overview</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchCameraMode('pov')}
-                  aria-pressed={cameraMode === 'pov'}
-                  title="Over-the-shoulder horseback rider view (V)"
-                  className={`inline-flex items-center gap-1 px-2 min-h-[34px] sm:min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                    cameraMode === 'pov'
-                      ? 'bg-[#65A30D] text-white shadow-sm'
-                      : `${theme.ink} ${theme.softHover}`
-                  }`}
-                >
-                  <Navigation className="w-3 h-3 shrink-0" />
-                  <span className="min-[410px]:hidden">Rider</span>
-                  <span className="hidden min-[410px]:inline">Rider View</span>
-                </button>
-              </div>
-
-              <span className={`hidden sm:block w-px h-4 ${theme.border} border-l shrink-0`} />
-
-              {/* Morning / Afternoon / Night Atmosphere Switcher */}
-              <div
-                role="group"
-                aria-label="Time of day atmosphere"
-                className={`inline-flex items-center gap-0.5 rounded-lg ${theme.softBg} p-0.5 shrink-0`}
-              >
-                {ATMOSPHERE_OPTIONS.map((opt) => {
-                  const selected = atmosphere === opt.id;
-                  const Icon = opt.id === 'morning' ? Sunrise : opt.id === 'night' ? Moon : Sun;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setAtmosphere(opt.id)}
-                      aria-pressed={selected}
-                      title={`${opt.label} atmosphere`}
-                      className={`inline-flex items-center gap-1 px-2 min-h-[34px] sm:min-h-[28px] rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                        selected
-                          ? opt.id === 'night'
-                            ? 'bg-slate-900 text-amber-200 shadow-sm'
-                            : opt.id === 'morning'
-                              ? 'bg-amber-600 text-white shadow-sm'
-                              : `${theme.accentBg} text-white shadow-sm`
-                          : `${theme.ink} ${theme.softHover}`
-                      }`}
-                    >
-                      <Icon className="w-3 h-3 shrink-0" />
-                      <span className="hidden min-[400px]:inline sm:hidden">
-                        {opt.id === 'morning' ? 'AM' : opt.id === 'afternoon' ? 'Day' : 'Night'}
-                      </span>
-                      <span className={`hidden ${activeStop ? 'xl:inline' : 'sm:inline'}`}>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <span className={`hidden sm:block w-px h-4 ${theme.border} border-l shrink-0`} />
-
-              {/* Guided Tour + Camera + Audio + Collapse Controls */}
-              <div className="inline-flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleToggleTour}
-                  aria-pressed={isTourActive}
-                  title={isTourActive ? 'Pause guided tour (Space)' : 'Start guided tour (Space)'}
-                  className={`inline-flex items-center gap-1 px-2 min-h-[34px] sm:min-h-[28px] rounded-lg text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                    isTourActive
-                      ? `${theme.accentBg} text-white`
-                      : `${theme.softBg} ${theme.ink} ${theme.softHover}`
-                  }`}
-                >
-                  {isTourActive ? (
-                    <Pause className="w-3 h-3 shrink-0" />
-                  ) : (
-                    <Play className="w-3 h-3 shrink-0" />
-                  )}
-                  <span>{isTourActive ? 'Touring' : 'Tour'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => sceneControlsRef.current?.zoomIn()}
-                  aria-label="Zoom in"
-                  title="Zoom in"
-                  className={`${activeStop ? 'hidden xl:inline-flex' : 'hidden min-[400px]:inline-flex'} w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => sceneControlsRef.current?.zoomOut()}
-                  aria-label="Zoom out"
-                  title="Zoom out"
-                  className={`${activeStop ? 'hidden xl:inline-flex' : 'hidden min-[400px]:inline-flex'} w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResetView}
-                  aria-label="Reset camera view"
-                  title="Reset camera overview"
-                  className={`w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.ink} inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleToggleAudio}
-                  aria-pressed={audioEnabled}
-                  aria-label={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
-                  title={audioEnabled ? 'Mute ambient sound' : 'Play gentle ambient sound'}
-                  className={`w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus} ${
-                    audioEnabled
-                      ? `${theme.accentBg} text-white`
-                      : `${theme.softBg} ${theme.mutedInk} ${theme.softHover}`
-                  }`}
-                >
-                  {audioEnabled ? (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5" />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsHudCollapsed(true)}
-                  aria-label="Hide town controls"
-                  title="Hide controls (H)"
-                  className={`w-[34px] h-[34px] sm:w-[28px] sm:h-[28px] rounded-lg ${theme.softBg} ${theme.softHover} ${theme.mutedInk} hover:text-[#172114] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 ${theme.ringFocus}`}
-                >
-                  <ChevronDown className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       )}
 
-      {/* Slide-Over Detail Drawer upon Arrival */}
-      <HutDetailDrawer
-        stop={activeStop}
-        theme={theme}
-        isExperienceOverview={experienceOverview}
-        isTourActive={isTourActive}
+      {/* Minimal Crisp White Floating Bottom Pill (Zero overflow on mobile!) */}
+      <div
+        className={`no-print pointer-events-none fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)] ${
+          activeTabId ? 'hidden sm:flex' : 'flex'
+        }`}
+      >
+        {/* Clean Popover Camera Switcher Menu */}
+        {viewsMenuOpen && (
+          <div className="pointer-events-auto rounded-2xl bg-white/98 border border-slate-200 shadow-2xl p-1.5 grid grid-cols-2 gap-1 min-w-[232px]">
+            {cameraOrder.map((presetId, idx) => {
+              const active = cameraPreset === presetId;
+              return (
+                <button
+                  key={presetId}
+                  type="button"
+                  onClick={() => {
+                    handleSelectCamera(presetId);
+                    setViewsMenuOpen(false);
+                  }}
+                  className={`flex items-center justify-between gap-2 px-3 min-h-[34px] rounded-xl text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{CAMERA_PRESETS[presetId].label}</span>
+                  <span className={`font-mono text-[9.5px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                    {idx + 1}
+                  </span>
+                </button>
+              );
+            })}
+            <div className="col-span-2 grid grid-cols-2 gap-1 border-t border-slate-100 pt-1.5 mt-0.5">
+              <button
+                type="button"
+                onClick={handleToggleMotion}
+                className={`flex items-center justify-center gap-1.5 min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
+                  motionPaused
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {motionPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                <span>{motionPaused ? 'Resume' : 'Pause'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleLiteGfx}
+                className={`flex items-center justify-center gap-1.5 min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
+                  liteGraphics
+                    ? 'bg-[#0284C7]/12 text-[#0284C7]'
+                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Gauge className="w-3 h-3" />
+                <span>{liteGraphics ? 'Fast Mode' : 'Full FX'}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                handleSelectCamera('overview');
+                setViewsMenuOpen(false);
+              }}
+              className="col-span-2 flex items-center justify-center gap-1.5 min-h-[32px] rounded-lg border-t border-slate-100 pt-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Camera</span>
+            </button>
+          </div>
+        )}
+
+        {/* Single Compact Crisp White Pill with Direct One-Click Overview Reset */}
+        <div className="pointer-events-auto rounded-full bg-white/96 border border-slate-200 shadow-xl px-1.5 py-1 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTabId(null);
+              setViewsMenuOpen(false);
+              handleSelectCamera('overview');
+            }}
+            title="Default Overview Camera (1)"
+            aria-label="Reset to default Overview view"
+            className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              cameraPreset === 'overview'
+                ? 'bg-[#0284C7] text-white'
+                : 'bg-sky-50 hover:bg-sky-100 text-[#0284C7]'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span>Overview</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewsMenuOpen((v) => !v)}
+            aria-expanded={viewsMenuOpen}
+            aria-label="Switch camera view"
+            className="inline-flex items-center gap-1.5 min-h-[34px] pl-3 pr-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+          >
+            <span>{cameraPreset === 'overview' ? 'Views' : CAMERA_PRESETS[cameraPreset].label}</span>
+            <ChevronUp className={`w-3.5 h-3.5 transition-transform ${viewsMenuOpen ? '' : 'rotate-180'}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setViewsMenuOpen(false);
+              handleTriggerDemo();
+            }}
+            title="Scramble Jet, Missile & Helicopter Air Show"
+            aria-label="Launch Air Show"
+            className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold whitespace-nowrap transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Show</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAudioEnabled((v) => !v)}
+            aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+          >
+            {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Compact Floating White Briefing Card (never blocks the ships!) */}
+      <DeckContentDrawer
+        tabId={activeTabId}
+        onClose={() => setActiveTabId(null)}
+        onLaunchNext={triggerTabLaunch}
+        onOpenResume={() => setResumeOpen(true)}
+        onOpenContact={handleOpenContact}
+      />
+
+      {/* Quick Portfolio 2D Directory Modal (Effortless Recruiter Navigation) */}
+      <BriefingIndexModal
+        isOpen={indexOpen}
         visitedIds={visitedIds}
-        cameraMode={cameraMode}
-        rideSummary={rideSummary}
-        onToggleCameraMode={() =>
-          handleSwitchCameraMode(cameraMode === 'overview' ? 'pov' : 'overview')
-        }
-        onRateRide={(rating) =>
-          setRideSummary((prev) => (prev ? { ...prev, rating } : prev))
-        }
-        onDismissRideSummary={() => setRideSummary(null)}
-        onToggleTour={handleToggleTour}
-        onSetExperienceOverview={setExperienceOverview}
-        onClose={() => {
-          setIsTourActive(false);
-          setActiveStopId(null);
-          setRideSummary(null);
-          setExperienceOverview(false);
-          sceneControlsRef.current?.returnToStable();
-        }}
-        onWalkToStop={handleSelectStop}
-        onOpenContactModal={() => {
-          setIsTourActive(false);
-          setIsContactOpen(true);
-        }}
-        onOpenResumeModal={() => {
-          setIsTourActive(false);
-          setIsResumeOpen(true);
-        }}
+        onClose={() => setIndexOpen(false)}
+        onLaunchTab={triggerTabLaunch}
+        onOpenDirect={handleOpenDirect}
+        onOpenResume={() => setResumeOpen(true)}
+        onResetProgress={handleResetProgress}
       />
 
-      {/* Printable 1-Page Curriculum Vitae Modal */}
-      <ResumeModal
-        isOpen={isResumeOpen}
-        onClose={() => setIsResumeOpen(false)}
-        onJumpToStop={handleSelectStop}
-        theme={theme}
-      />
-
-      {/* Direct Message Modal */}
-      <ContactModal
-        isOpen={isContactOpen}
-        onClose={() => setIsContactOpen(false)}
-        theme={theme}
-      />
-
-      {/* Fast-Read 2D Impact & Projects Directory */}
-      <PortfolioIndexModal
-        isOpen={isIndexOpen}
-        onClose={() => setIsIndexOpen(false)}
-        theme={theme}
-        onJumpToStop={handleSelectStop}
-        onOpenResume={() => setIsResumeOpen(true)}
-        onOpenContact={() => setIsContactOpen(true)}
-      />
-
-      {/* Keyboard-First Command Palette (Cmd/Ctrl+K) */}
+      {/* Search / Command Palette */}
       <CommandPalette
-        isOpen={isPaletteOpen}
-        onClose={() => setIsPaletteOpen(false)}
-        theme={theme}
-        atmosphere={atmosphere}
-        activeStopId={activeStopId}
-        onSelectStop={handleSelectStop}
-        onOpenIndex={() => setIsIndexOpen(true)}
-        onOpenResume={() => setIsResumeOpen(true)}
-        onOpenContact={() => setIsContactOpen(true)}
-        onSetAtmosphere={setAtmosphere}
-        onToggleTour={handleToggleTour}
-        onSwitchToPov={() => handleSwitchCameraMode('pov')}
-        onResetView={handleResetView}
+        isOpen={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        theme={NAVAL_THEME}
+        activeStopId={activeTabId}
+        onSelectStop={handleJumpToStop}
+        onOpenIndex={() => setIndexOpen(true)}
+        onOpenResume={() => setResumeOpen(true)}
+        onOpenContact={() => handleOpenContact()}
+        onToggleTour={handleTriggerDemo}
+        onSwitchToPov={handleTriggerDemo}
+        onResetView={() => handleSelectCamera('overview')}
         onCopyShareLink={handleCopyShareLink}
       />
 
-      {/* Subtle Toast Confirmation */}
-      {toastMsg && (
+      {/* Printable CV Modal */}
+      <ResumeModal
+        isOpen={resumeOpen}
+        onClose={() => setResumeOpen(false)}
+        onJumpToStop={handleJumpToStop}
+        theme={NAVAL_THEME}
+      />
+
+      {/* Direct Contact Modal */}
+      <ContactModal
+        isOpen={contactOpen}
+        onClose={() => setContactOpen(false)}
+        theme={NAVAL_THEME}
+        initialTopic={contactTopic}
+        initialMessage={contactMessage}
+      />
+
+      {/* Transient White Toast */}
+      {toast && (
         <div
           role="status"
-          className={`no-print fixed z-50 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-xl ${theme.accentBg} text-white text-xs font-medium shadow-lg flex items-center gap-1.5 pointer-events-none ${
-            cameraMode === 'pov' && rideTelemetry?.isRiding ? 'top-[7.2rem]' : 'top-[4.15rem]'
-          }`}
+          aria-live="polite"
+          className="no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-900 text-xs font-medium shadow-lg whitespace-nowrap"
         >
-          <Check className="w-3.5 h-3.5 shrink-0" />
-          <span>{toastMsg}</span>
+          {toast}
         </div>
       )}
     </div>
