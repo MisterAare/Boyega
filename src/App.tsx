@@ -380,7 +380,7 @@ export function App() {
             handleSelectCamera('overview');
           }}
           title="Return to default Overview"
-          className="pointer-events-auto text-left rounded-xl bg-white/88 backdrop-blur-md hover:bg-white border border-white/75 px-3 min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[44vw] sm:max-w-[50vw] lg:max-w-none transition-colors cursor-pointer"
+          className="pointer-events-auto text-left rounded-xl bg-white/88 backdrop-blur-md hover:bg-white border border-white/75 px-3 h-10 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[44vw] sm:max-w-[50vw] lg:max-w-none transition-colors cursor-pointer"
         >
           <h1 className="font-display text-xs sm:text-sm lg:text-[15px] font-semibold text-slate-900 truncate leading-tight">
             <span className="sm:hidden">Aare Adegboyega</span>
@@ -397,7 +397,7 @@ export function App() {
             onClick={() => setIndexOpen(true)}
             aria-label="Open quick portfolio directory"
             title="All 12 Sections (G)"
-            className="inline-flex items-center justify-center gap-1.5 h-11 w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-800 text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-800 text-xs font-semibold shadow-md transition-colors"
           >
             <LayoutGrid className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7] shrink-0" />
             <span className="hidden lg:inline">Index</span>
@@ -412,7 +412,7 @@ export function App() {
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label="Search portfolio"
-            className="inline-flex items-center justify-center gap-1.5 h-11 w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-700 text-xs font-medium shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-700 text-xs font-medium shadow-md transition-colors"
           >
             <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
             <span className="hidden lg:inline font-mono text-[11px] text-slate-500">⌘K</span>
@@ -422,7 +422,7 @@ export function App() {
             type="button"
             onClick={() => setResumeOpen(true)}
             aria-label="View CV"
-            className="inline-flex items-center justify-center gap-1.5 h-11 w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-900 text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-900 text-xs font-semibold shadow-md transition-colors"
           >
             <FileText className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7]" />
             <span className="hidden lg:inline">CV</span>
@@ -432,7 +432,7 @@ export function App() {
             type="button"
             onClick={() => handleOpenContact()}
             aria-label="Contact Aare"
-            className="inline-flex items-center justify-center gap-1.5 h-11 min-w-[44px] px-3 lg:h-9 lg:min-w-0 lg:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-10 min-w-[40px] md:h-11 md:min-w-[44px] px-2.5 md:px-3 lg:h-9 lg:min-w-0 lg:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
           >
             <Mail className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
             <span className="hidden lg:inline">Contact</span>

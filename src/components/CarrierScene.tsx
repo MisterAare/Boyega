@@ -2521,7 +2521,8 @@ export function CarrierScene({
       const gapY = isNarrow ? 24 : 26;
       const placed: { x: number; y: number }[] = [];
 
-      if (!showLabelsRef.current) {
+      const hideMobilePinsForSheet = cw < 768 && activeTabRef.current !== null;
+      if (!showLabelsRef.current || hideMobilePinsForSheet) {
         for (const rt of tabRuntimes) {
           const prev = labelCache.get(rt.spec.id);
           if (!prev || prev.op !== '0') {

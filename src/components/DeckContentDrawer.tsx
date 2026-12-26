@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -71,7 +71,9 @@ export function DeckContentDrawer({
 }: DeckContentDrawerProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [liveEmbed, setLiveEmbed] = useState<{ title: string; url: string } | null>(null);
-  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [snapDvh, setSnapDvh] = useState<45 | 68 | 92>(68);
+  const [dragDvh, setDragDvh] = useState<number | null>(null);
+  const dragStartRef = useRef({ y: 0, startDvh: 68, dragging: false });
 
   const stop = useMemo(() => VILLAGE_STOPS.find((s) => s.id === tabId) ?? null, [tabId]);
   const specIdx = FLEET_TABS.findIndex((j) => j.id === tabId);
@@ -84,6 +86,8 @@ export function DeckContentDrawer({
       setLiveEmbed(null);
       return;
     }
+    setSnapDvh(68);
+    setDragDvh(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
@@ -111,6 +115,47 @@ export function DeckContentDrawer({
   const deepLinkUrl =
     typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}#tab=${tabId}` : '';
 
+  const activeDvh = dragDvh ?? snapDvh;
+  const cycleSnap = () => {
+    setSnapDvh((prev) => (prev === 68 ? 92 : prev === 92 ? 45 : 68));
+  };
+  const onHandlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragStartRef.current.y = e.clientY;
+    dragStartRef.current.startDvh = snapDvh;
+    dragStartRef.current.dragging = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onHandlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current.dragging) return;
+    const deltaPx = dragStartRef.current.y - e.clientY;
+    const vh = Math.max(window.innerHeight, 1);
+    const next = Math.max(36, Math.min(94, dragStartRef.current.startDvh + (deltaPx / vh) * 100));
+    setDragDvh(next);
+  };
+  const onHandlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current.dragging) return;
+    dragStartRef.current.dragging = false;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    const current = dragDvh ?? snapDvh;
+    setDragDvh(null);
+    // Tap without dragging toggles between reading (68) and full (92)
+    if (Math.abs(dragStartRef.current.y - e.clientY) < 6) {
+      setSnapDvh((prev) => (prev === 92 ? 68 : 92));
+      return;
+    }
+    const snaps: (45 | 68 | 92)[] = [45, 68, 92];
+    let nearest: 45 | 68 | 92 = 68;
+    let bestDist = Infinity;
+    for (const s of snaps) {
+      const d = Math.abs(current - s);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = s;
+      }
+    }
+    setSnapDvh(nearest);
+  };
+
   return (
     <>
       <div className="no-print pointer-events-none fixed inset-0 z-30 flex items-end justify-center lg:items-start lg:justify-end lg:pt-[72px] lg:pr-4 lg:pb-[88px]">
@@ -118,31 +163,36 @@ export function DeckContentDrawer({
           role="dialog"
           aria-modal="false"
           aria-label={`${stop.title} details`}
-          className={`pointer-events-auto w-full lg:w-[412px] ${
-            mobileExpanded ? 'max-h-[88dvh]' : 'max-h-[58dvh]'
-          } lg:max-h-full rounded-t-2xl lg:rounded-2xl bg-white/96 backdrop-blur-md border border-slate-200/90 text-slate-900 shadow-2xl flex flex-col overflow-hidden transition-[max-height] duration-200`}
+          style={{ ['--sheet-h' as string]: `${activeDvh}dvh` }}
+          className={`pointer-events-auto w-full lg:w-[412px] h-[var(--sheet-h)] md:h-auto md:max-h-[76dvh] lg:max-h-full rounded-t-2xl lg:rounded-2xl bg-white/97 backdrop-blur-md border border-slate-200/90 text-slate-900 shadow-2xl flex flex-col overflow-hidden ${
+            dragDvh === null ? 'transition-[height,max-height] duration-200 ease-out' : ''
+          }`}
         >
-          {/* Mobile & tablet collapsible grab handle */}
-          <button
-            type="button"
-            onClick={() => setMobileExpanded((v) => !v)}
-            aria-label={mobileExpanded ? 'Collapse sheet' : 'Expand sheet'}
-            className="lg:hidden flex justify-center items-center min-h-[28px] pt-2 pb-1 shrink-0 w-full cursor-pointer"
+          {/* Mobile & tablet draggable grab handle (snaps: 45 / 68 / 92 dvh) */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Drag to resize info sheet"
+            onPointerDown={onHandlePointerDown}
+            onPointerMove={onHandlePointerMove}
+            onPointerUp={onHandlePointerUp}
+            onPointerCancel={onHandlePointerUp}
+            className="lg:hidden flex justify-center items-center h-6 pt-1.5 pb-1 shrink-0 w-full cursor-ns-resize touch-none select-none"
           >
             <span className="w-10 h-1 rounded-full bg-slate-300" />
-          </button>
+          </div>
 
-          {/* Header */}
-          <div className="px-4 py-2.5 lg:py-3 border-b border-slate-200 bg-white/90 flex items-center justify-between gap-2.5 shrink-0">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+          {/* Header: full-width wrapping title + compact 36px corner icons */}
+          <div className="px-4 pb-2.5 pt-0.5 lg:py-3 border-b border-slate-200 bg-white/95 flex items-start justify-between gap-2 shrink-0">
+            <div className="min-w-0 flex-1 pr-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-slate-500">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: spec.accentHex }}
                 />
                 <span className="truncate">{stop.discipline}</span>
               </div>
-              <h2 className="font-display text-base lg:text-lg font-semibold text-slate-900 leading-tight truncate mt-0.5">
+              <h2 className="font-display text-[15px] sm:text-base lg:text-lg font-semibold text-slate-900 leading-snug line-clamp-2 mt-0.5">
                 {stop.title}
               </h2>
             </div>
@@ -150,38 +200,39 @@ export function DeckContentDrawer({
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => setMobileExpanded((v) => !v)}
-                aria-label={mobileExpanded ? 'Compact panel' : 'Expand panel'}
-                className="lg:hidden w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
+                onClick={cycleSnap}
+                aria-label={snapDvh === 92 ? 'Shrink sheet' : 'Expand sheet'}
+                title={snapDvh === 92 ? 'Shrink sheet' : 'Expand sheet'}
+                className="lg:hidden w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
               >
-                {mobileExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                {snapDvh === 92 ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
                 onClick={() => handleCopy(deepLinkUrl, 'link')}
                 aria-label="Copy link to this section"
                 title="Copy shareable link"
-                className="w-11 h-11 lg:w-9 lg:h-9 rounded-xl lg:rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
               >
                 {copiedKey === 'link' ? (
-                  <Check className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7]" />
+                  <Check className="w-3.5 h-3.5 text-[#0284C7]" />
                 ) : (
-                  <Link2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+                  <Link2 className="w-3.5 h-3.5" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close panel"
-                className="w-11 h-11 lg:w-9 lg:h-9 rounded-xl lg:rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors"
+                className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Scrollable Body */}
-          <div className="drawer-scroll flex-1 overflow-y-auto px-4 py-3.5 space-y-4 bg-white">
+          {/* Scrollable Body with smooth momentum scrolling */}
+          <div className="drawer-scroll flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-3.5 bg-white">
             {stop.summaryText && (
               <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
                 {stop.summaryText}
@@ -434,13 +485,13 @@ export function DeckContentDrawer({
             )}
           </div>
 
-          {/* Footer — Prev / Next Section */}
+          {/* Slim Sticky Footer — Prev / Next Section (44px tall) */}
           {nextSpec && prevSpec && (
-            <div className="px-4 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] lg:py-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+            <div className="sticky bottom-0 px-4 pb-[env(safe-area-inset-bottom)] border-t border-slate-200 bg-slate-50/95 backdrop-blur-sm flex items-center justify-between gap-3 shrink-0 min-h-[44px]">
               <button
                 type="button"
                 onClick={() => onLaunchNext(prevSpec.id)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 min-h-[44px] lg:min-h-[34px] min-w-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 h-11 lg:h-9 min-w-0 whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate max-w-[120px]">{prevSpec.tabLabel}</span>
@@ -448,7 +499,7 @@ export function DeckContentDrawer({
               <button
                 type="button"
                 onClick={() => onLaunchNext(nextSpec.id)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900 hover:text-[#0284C7] min-h-[44px] lg:min-h-[34px] min-w-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900 hover:text-[#0284C7] h-11 lg:h-9 min-w-0 whitespace-nowrap"
               >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
