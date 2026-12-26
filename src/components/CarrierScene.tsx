@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -21,6 +21,8 @@ import {
   FRIGATE2_POS,
   SUBMARINE_POS,
   SUPPLY_SHIP_POS,
+  TimeOfDay,
+  TOUR_STOPS,
 } from '../data/fleetData';
 import {
   buildAircraftCarrier,
@@ -85,6 +87,11 @@ import {
   enablePcssSoftShadows,
 } from '../carrier/carrierEffects';
 import {
+  createCrepuscularRays,
+  createOceanClipmapRings,
+  type QualityTier,
+} from '../carrier/atmosphereAndTerrain';
+import {
   playHelicopterAudio,
   playJetLaunchAudio,
   playMissileLaunchAudio,
@@ -97,8 +104,13 @@ interface CarrierSceneProps {
   airShowNonce: number;
   activeTabId: FleetTabId | null;
   audioEnabled: boolean;
+  showLabels?: boolean;
   motionPaused?: boolean;
   liteGraphics?: boolean;
+  timeOfDay?: TimeOfDay;
+  tourActive?: boolean;
+  onTourStopChange?: (idx: number | null) => void;
+  onTourCancel?: () => void;
   onTabClick: (tabId: FleetTabId) => void;
   onLaunchStateChange: (state: FleetLaunchState | null) => void;
   onOpenTabReady: (tabId: FleetTabId) => void;
@@ -140,8 +152,18 @@ const _splineTanNext = new THREE.Vector3();
 const _splineCross = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
 const _upAxis = new THREE.Vector3(0, 1, 0);
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const _zAxis = new THREE.Vector3(0, 0, 1);
 const _wingTipL = new THREE.Vector3();
 const _wingTipR = new THREE.Vector3();
+const _matLook = new THREE.Matrix4();
+const _qLook = new THREE.Quaternion();
+const _qBank = new THREE.Quaternion();
+const _qPitch = new THREE.Quaternion();
+const _qTarget = new THREE.Quaternion();
+const _qCamGoal = new THREE.Quaternion();
+const _matCamLook = new THREE.Matrix4();
+const _qRotYPi = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 
 function computeResponsivePreset(
   preset: CameraPresetId,
@@ -166,34 +188,53 @@ export function CarrierScene({
   airShowNonce,
   activeTabId,
   audioEnabled,
+  showLabels = true,
   motionPaused = false,
   liteGraphics = false,
+  timeOfDay = 'day',
+  tourActive = false,
+  onTourStopChange,
+  onTourCancel,
   onTabClick,
   onLaunchStateChange,
   onOpenTabReady,
 }: CarrierSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
 
   const onTabClickRef = useRef(onTabClick);
   const onLaunchStateRef = useRef(onLaunchStateChange);
   const onOpenTabReadyRef = useRef(onOpenTabReady);
+  const onTourStopChangeRef = useRef(onTourStopChange);
+  const onTourCancelRef = useRef(onTourCancel);
   const audioRef = useRef(audioEnabled);
+  const showLabelsRef = useRef(showLabels);
   const activeTabRef = useRef(activeTabId);
   const motionPausedRef = useRef(motionPaused);
   const liteGraphicsRef = useRef(liteGraphics);
+  const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
+  const tourActiveRef = useRef(tourActive);
 
   onTabClickRef.current = onTabClick;
   onLaunchStateRef.current = onLaunchStateChange;
   onOpenTabReadyRef.current = onOpenTabReady;
+  onTourStopChangeRef.current = onTourStopChange;
+  onTourCancelRef.current = onTourCancel;
   audioRef.current = audioEnabled;
+  showLabelsRef.current = showLabels;
   activeTabRef.current = activeTabId;
   motionPausedRef.current = motionPaused;
   liteGraphicsRef.current = liteGraphics;
+  timeOfDayRef.current = timeOfDay;
+  tourActiveRef.current = tourActive;
 
   const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean) => void) | null>(null);
   const triggerAirShowRef = useRef<(() => void) | null>(null);
   const triggerCameraRef = useRef<((preset: CameraPresetId) => void) | null>(null);
+  const applyTimeOfDayRef = useRef<((mode: TimeOfDay) => void) | null>(null);
+  const triggerTourRef = useRef<((active: boolean) => void) | null>(null);
 
   useEffect(() => {
     if (!launchRequest) return;
@@ -208,6 +249,14 @@ export function CarrierScene({
   useEffect(() => {
     triggerCameraRef.current?.(cameraPreset);
   }, [cameraPreset, cameraRequestNonce]);
+
+  useEffect(() => {
+    applyTimeOfDayRef.current?.(timeOfDay);
+  }, [timeOfDay]);
+
+  useEffect(() => {
+    triggerTourRef.current?.(tourActive);
+  }, [tourActive]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -232,14 +281,20 @@ export function CarrierScene({
     const height = container.clientHeight || window.innerHeight;
     const aspect = width / Math.max(height, 1);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglUnavailable(true);
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
-    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.5);
+    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.5 : 1.75);
     renderer.setPixelRatio(basePixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -302,11 +357,8 @@ export function CarrierScene({
     });
     const skyEnvMesh = new THREE.Mesh(skyEnvGeo, skyEnvMat);
     skyEnvScene.add(skyEnvMesh);
-    const envRT = pmrem.fromScene(skyEnvScene, 0.025);
+    let envRT = pmrem.fromScene(skyEnvScene, 0.025);
     scene.environment = envRT.texture;
-    skyEnvGeo.dispose();
-    skyEnvMat.dispose();
-    pmrem.dispose();
 
     // Realistic Atmospheric Maritime Sky Dome (Rayleigh gradient + subtle Mie solar glow)
     const skyGeo = new THREE.SphereGeometry(290, 28, 16);
@@ -354,9 +406,9 @@ export function CarrierScene({
     });
     scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-    // Responsive FOV & OrbitControls
-    const initialFov = aspect < 0.75 ? 56 : aspect < 1.0 ? 50 : 44;
-    const camera = new THREE.PerspectiveCamera(initialFov, aspect, 0.5, 540);
+    // Responsive FOV & OrbitControls (gentle telephoto DSLR feel on desktop + extended far plane for clipmaps)
+    const initialFov = aspect < 0.75 ? 56 : aspect < 1.0 ? 50 : 40;
+    const camera = new THREE.PerspectiveCamera(initialFov, aspect, 0.5, 900);
     const initPreset = computeResponsivePreset('overview', aspect);
     camera.position.set(...initPreset.pos);
 
@@ -374,8 +426,16 @@ export function CarrierScene({
     controls.update();
 
     let camTransitionActive = false;
+    let tourIdx = 0;
+    let tourPauseTimer = 0;
+    let tourState: 'idle' | 'flying' | 'holding' = 'idle';
     controls.addEventListener('start', () => {
       camTransitionActive = false;
+      if (tourState !== 'idle') {
+        tourState = 'idle';
+        onTourStopChangeRef.current?.(null);
+        onTourCancelRef.current?.();
+      }
     });
 
     // Upgrade Three.js PCF shadow map chunk to denser 9-tap soft PCSS Vogel-disk filtering
@@ -452,18 +512,31 @@ export function CarrierScene({
 
       bloomPass = new UnrealBloomPass(
         new THREE.Vector2(hw, hh),
-        0.05, // strictly restrained glow for hot HDR rocket flames & nav beacons only
-        0.22,
-        2.0, // guarantees daylight hulls, white superstructures & foam NEVER bloom
+        0.045, // strictly restrained glow for hot HDR rocket flames & nav beacons only
+        0.20,
+        2.2, // creamy highlight roll-off: daylight hulls, white superstructures & foam NEVER blow out
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
     }
 
+    const sunDirVec = new THREE.Vector3(48, 68, 28).normalize();
+    let autoQualityCap: QualityTier = isSoftwareGl ? 'low' : useHighFx ? 'high' : 'med';
+    const getQualityTier = (): QualityTier => {
+      if (isSoftwareGl || liteGraphicsRef.current || autoQualityCap === 'low') return 'low';
+      if (autoQualityCap === 'med' || !useHighFx) return 'med';
+      return 'high';
+    };
+    let lastRayQuality: QualityTier = getQualityTier();
+
     // Raymarched Volumetric Cumulus Cloud Dome (3D FBM + Henyey-Greenstein silver lining scattering)
     const raymarchedClouds = createRaymarchedCloudDome(useHighFx);
     raymarchedClouds.setAtmosphere('afternoon');
     scene.add(raymarchedClouds.mesh);
+
+    // Lightweight Clamped Additive Crepuscular God-Rays synced to sun vector
+    const crepuscularRays = createCrepuscularRays(sunDirVec, lastRayQuality);
+    scene.add(crepuscularRays.group);
 
     // Distant Coastal Harbor Headland Island pushed back for clean uncrowded horizon framing
     const coastalIsland = buildCoastalIslandWithFractalTrees(foliageTex, oceanDispTex);
@@ -494,6 +567,10 @@ export function CarrierScene({
     oceanMesh.receiveShadow = true;
     oceanMesh.renderOrder = 1;
     scene.add(oceanMesh);
+
+    // Nested Concentric Horizon Bathymetry Clipmap Rings
+    const oceanClipmaps = createOceanClipmapRings(lastRayQuality);
+    scene.add(oceanClipmaps.group);
 
     const addBowSpray = (parent: THREE.Group, x: number, z: number, width: number, length: number) => {
       const m = new THREE.Mesh(
@@ -532,6 +609,29 @@ export function CarrierScene({
       (col) => col === 0,
     );
     addBowSpray(carrier.group, 0, -31.2, 7.6, 5.2);
+
+    // Lightweight GPU-Instanced Carrier Flight-Deck Perimeter Edge Lights (glow at Dusk & Night — 1 draw call!)
+    const edgeCoords: [number, number][] = [
+      [-6.8, -28], [-6.8, -20], [-6.8, -12], [-7.4, -4], [-8.8, 4], [-8.8, 12], [-7.6, 20], [-6.4, 26],
+      [6.4, -28], [6.8, -20], [7.2, -12], [7.4, -4], [7.4, 4], [7.4, 12], [6.8, 20], [6.0, 26],
+    ];
+    const edgeLightGeo = new THREE.SphereGeometry(0.18, 6, 6);
+    const edgeLightMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(2.4, 1.85, 0.72),
+      toneMapped: false,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const deckEdgeLights = new THREE.InstancedMesh(edgeLightGeo, edgeLightMat, edgeCoords.length);
+    const _edgeMat4 = new THREE.Matrix4();
+    edgeCoords.forEach(([ex, ez], idx) => {
+      _edgeMat4.makeTranslation(ex, DECK_TOP_Y + 0.14, ez);
+      deckEdgeLights.setMatrixAt(idx, _edgeMat4);
+    });
+    deckEdgeLights.instanceMatrix.needsUpdate = true;
+    deckEdgeLights.visible = false;
+    carrier.group.add(deckEdgeLights);
+
     scene.add(carrier.group);
 
     // Classic White Naval Academy Sailing Cutter gliding well outside the main fleet formation
@@ -1066,11 +1166,124 @@ export function CarrierScene({
       focusCamera(...p.pos, ...p.target);
     };
 
-    // Lock permanent crisp open-ocean daylight (no day/dawn/night switching)
-    oceanUniforms.uSunDir.value.set(48, 68, 28).normalize();
-    oceanUniforms.uSunColor.value.setHex(0xfff4de);
-    oceanUniforms.uSunIntensity.value = 0.72;
-    carrier.deckFloodLights.forEach((l) => (l.intensity = 0));
+    const applyTimeOfDay = (mode: TimeOfDay) => {
+      if (mode === 'dusk') {
+        sun.position.set(66, 22, 34);
+        sun.color.setHex(0xffc996);
+        sun.intensity = 1.65;
+        hemi.color.setHex(0xfde68a);
+        hemi.groundColor.setHex(0x1e293b);
+        hemi.intensity = 0.68;
+        rim.color.setHex(0x93c5fd);
+        rim.intensity = 0.52;
+        scene.background = new THREE.Color(0xd19f89);
+        (scene.fog as THREE.FogExp2).color.setHex(0xd19f89);
+        (scene.fog as THREE.FogExp2).density = 0.0024;
+        skyMat.uniforms.topColor.value.setHex(0x1f3564);
+        skyMat.uniforms.midColor.value.setHex(0x8e6b8a);
+        skyMat.uniforms.horizonColor.value.setHex(0xe6a882);
+        skyMat.uniforms.uSunDir.value.set(66, 22, 34).normalize();
+        skyMat.uniforms.uSunColor.value.setHex(0xffc68a);
+        skyMat.uniforms.uSunStrength.value = 0.72;
+        skyEnvMat.uniforms.uTop.value.setHex(0x1f3564);
+        skyEnvMat.uniforms.uMid.value.setHex(0x8e6b8a);
+        skyEnvMat.uniforms.uHorizon.value.setHex(0xe6a882);
+        skyEnvMat.uniforms.uSunDir.value.set(66, 22, 34).normalize();
+        oceanUniforms.uSunDir.value.set(66, 22, 34).normalize();
+        oceanUniforms.uSunColor.value.setHex(0xffc996);
+        oceanUniforms.uSunIntensity.value = 0.85;
+        raymarchedClouds.setAtmosphere('morning');
+        crepuscularRays.group.visible = getQualityTier() !== 'low';
+        carrier.deckFloodLights.forEach((l) => (l.intensity = 2.6));
+        deckEdgeLights.visible = true;
+        renderer.toneMappingExposure = 0.94;
+      } else if (mode === 'night') {
+        sun.position.set(-42, 54, 28);
+        sun.color.setHex(0x9ec5fe);
+        sun.intensity = 0.72;
+        hemi.color.setHex(0x334155);
+        hemi.groundColor.setHex(0x020617);
+        hemi.intensity = 0.42;
+        rim.color.setHex(0x38bdf8);
+        rim.intensity = 0.36;
+        scene.background = new THREE.Color(0x0a1628);
+        (scene.fog as THREE.FogExp2).color.setHex(0x0a1628);
+        (scene.fog as THREE.FogExp2).density = 0.0028;
+        skyMat.uniforms.topColor.value.setHex(0x040914);
+        skyMat.uniforms.midColor.value.setHex(0x0d213d);
+        skyMat.uniforms.horizonColor.value.setHex(0x183153);
+        skyMat.uniforms.uSunDir.value.set(-42, 54, 28).normalize();
+        skyMat.uniforms.uSunColor.value.setHex(0xbfdbfe);
+        skyMat.uniforms.uSunStrength.value = 0.32;
+        skyEnvMat.uniforms.uTop.value.setHex(0x040914);
+        skyEnvMat.uniforms.uMid.value.setHex(0x0d213d);
+        skyEnvMat.uniforms.uHorizon.value.setHex(0x183153);
+        skyEnvMat.uniforms.uSunDir.value.set(-42, 54, 28).normalize();
+        oceanUniforms.uSunDir.value.set(-42, 54, 28).normalize();
+        oceanUniforms.uSunColor.value.setHex(0x93c5fd);
+        oceanUniforms.uSunIntensity.value = 0.45;
+        raymarchedClouds.setAtmosphere('night');
+        crepuscularRays.group.visible = false;
+        carrier.deckFloodLights.forEach((l) => (l.intensity = 6.2));
+        deckEdgeLights.visible = true;
+        renderer.toneMappingExposure = 0.90;
+      } else {
+        sun.position.set(48, 68, 28);
+        sun.color.setHex(0xfff6e8);
+        sun.intensity = 1.95;
+        hemi.color.setHex(0xdbeafe);
+        hemi.groundColor.setHex(0x1e4a6e);
+        hemi.intensity = 0.88;
+        rim.color.setHex(0xc7e2f7);
+        rim.intensity = 0.44;
+        scene.background = new THREE.Color(horizonHex);
+        (scene.fog as THREE.FogExp2).color.setHex(horizonHex);
+        (scene.fog as THREE.FogExp2).density = 0.002;
+        skyMat.uniforms.topColor.value.setHex(0x1e5388);
+        skyMat.uniforms.midColor.value.setHex(0x74a3cb);
+        skyMat.uniforms.horizonColor.value.setHex(horizonHex);
+        skyMat.uniforms.uSunDir.value.set(48, 68, 28).normalize();
+        skyMat.uniforms.uSunColor.value.setHex(0xfff4de);
+        skyMat.uniforms.uSunStrength.value = 0.42;
+        skyEnvMat.uniforms.uTop.value.setHex(0x1b4e84);
+        skyEnvMat.uniforms.uMid.value.setHex(0x6da1cc);
+        skyEnvMat.uniforms.uHorizon.value.setHex(horizonHex);
+        skyEnvMat.uniforms.uSunDir.value.set(48, 68, 28).normalize();
+        oceanUniforms.uSunDir.value.set(48, 68, 28).normalize();
+        oceanUniforms.uSunColor.value.setHex(0xfff4de);
+        oceanUniforms.uSunIntensity.value = 0.72;
+        raymarchedClouds.setAtmosphere('afternoon');
+        crepuscularRays.group.visible = getQualityTier() !== 'low';
+        carrier.deckFloodLights.forEach((l) => (l.intensity = 0));
+        deckEdgeLights.visible = false;
+        renderer.toneMappingExposure = 0.95;
+      }
+      // Re-bake IBL ONCE per mode switch (never per frame)
+      const nextEnv = pmrem.fromScene(skyEnvScene, 0.025);
+      scene.environment = nextEnv.texture;
+      envRT.dispose();
+      envRT = nextEnv;
+      renderer.shadowMap.needsUpdate = true;
+    };
+
+    applyTimeOfDayRef.current = applyTimeOfDay;
+    applyTimeOfDay(timeOfDayRef.current);
+
+    triggerTourRef.current = (active: boolean) => {
+      if (!active) {
+        tourState = 'idle';
+        onTourStopChangeRef.current?.(null);
+        return;
+      }
+      tourIdx = 0;
+      tourPauseTimer = 0;
+      tourState = 'flying';
+      const stop = TOUR_STOPS[tourIdx];
+      const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+      const p = computeResponsivePreset(stop.preset, a);
+      focusCamera(...p.pos, ...p.target);
+      onTourStopChangeRef.current?.(tourIdx);
+    };
 
     const launchTimers: number[] = [];
 
@@ -1191,7 +1404,7 @@ export function CarrierScene({
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       const a = w / Math.max(h, 1);
-      camera.fov = a < 0.75 ? 58 : a < 1.0 ? 50 : 44;
+      camera.fov = a < 0.75 ? 58 : a < 1.0 ? 50 : 40;
       camera.aspect = a;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -1217,7 +1430,6 @@ export function CarrierScene({
     let puffTimer = 0;
     let frameCount = 0;
     let slowFrames = 0;
-    let autoDowngraded = false;
     const labelCache = new Map<string, { x: number; y: number; op: string; z: string; pe: string }>();
 
     function afterDraw(cb: () => void) {
@@ -1237,8 +1449,27 @@ export function CarrierScene({
       frameId = window.setTimeout(poll, 5);
     }
 
+    let tabHidden = typeof document !== 'undefined' && document.hidden;
+    const onVisibilityChange = () => {
+      tabHidden = document.hidden;
+      if (!tabHidden && !disposed) {
+        clock.getDelta(); // Flush huge delta accumulated while backgrounded
+        if (!isSoftwareGl && frameId === 0) {
+          frameId = requestAnimationFrame(animate);
+        }
+      } else if (tabHidden && frameId !== 0) {
+        cancelAnimationFrame(frameId);
+        window.clearTimeout(frameId);
+        frameId = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const animate = () => {
-      if (disposed) return;
+      if (disposed || tabHidden) {
+        frameId = 0;
+        return;
+      }
       const rawDt = clock.getDelta();
       const camDt = Math.min(rawDt, 0.05);
       const anyActiveLaunch = tabRuntimes.some((r) => r.launching);
@@ -1249,14 +1480,21 @@ export function CarrierScene({
       if (canEmitPuff) puffTimer = 0;
       frameCount++;
 
-      // Adaptive FPS Governor: silently drop heavy post-FX & lower DPR if GPU struggles
-      if (!isSoftwareGl && !autoDowngraded && frameCount > 24) {
+      // Adaptive FPS Governor: gracefully step High -> Med -> Low if GPU struggles
+      if (!isSoftwareGl && frameCount > 24 && autoQualityCap !== 'low') {
         if (rawDt > 0.032) {
           slowFrames++;
           if (slowFrames >= 18) {
-            autoDowngraded = true;
-            useComposer = false;
-            renderer.setPixelRatio(Math.min(1.0, basePixelRatio));
+            slowFrames = 0;
+            if (autoQualityCap === 'high') {
+              autoQualityCap = 'med';
+              useComposer = false;
+              renderer.setPixelRatio(Math.min(1.25, basePixelRatio));
+            } else {
+              autoQualityCap = 'low';
+              useComposer = false;
+              renderer.setPixelRatio(Math.min(1.0, basePixelRatio));
+            }
             renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
           }
         } else {
@@ -1295,7 +1533,14 @@ export function CarrierScene({
       // Verlet Cloth Physics: Naval Ensign Flag ripples naturally under gusting crosswind
       flagCloth.step(dt, elapsed, 4.8, 0.25, 2.4, 2.8);
 
-      // Raymarched Volumetric Clouds + GPU-Instanced Seabirds
+      // Raymarched Volumetric Clouds, Crepuscular God-Rays, Ocean Clipmaps + GPU-Instanced Seabirds
+      const desiredQuality = getQualityTier();
+      if (desiredQuality !== lastRayQuality) {
+        lastRayQuality = desiredQuality;
+        crepuscularRays.setQuality(desiredQuality);
+        oceanClipmaps.setQuality(desiredQuality);
+      }
+      crepuscularRays.update(elapsed);
       raymarchedClouds.update(elapsed);
       seabirds.update(elapsed);
 
@@ -1354,13 +1599,18 @@ export function CarrierScene({
         wc.rightArm.rotation.x = -Math.sin(elapsed * 5.2 + wc.phase) * 0.48;
       }
 
-      // Ambient gentle steam wisps leaking from bow catapult slots (CAT 1 & CAT 2)
+      // Ambient gentle steam wisps leaking from bow catapult slots (CAT 1 & CAT 2) + light deck-edge bow spray
       if (canEmitPuff && Math.random() < 0.24) {
         const slotX = Math.random() > 0.5 ? -3.2 : 2.2;
         const slotZ = -24.5 - Math.random() * 5.5;
         _smokePos.set(slotX, DECK_TOP_Y + 0.16, slotZ);
         carrier.group.localToWorld(_smokePos);
         spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, 0.3, 0.65, 0.9, 1.05, 1.2, 1.6, 0.24, 0xf1f5f9);
+      } else if (canEmitPuff && Math.random() < 0.18) {
+        const side = Math.random() > 0.5 ? 1 : -1;
+        _smokePos.set(side * 6.8, 0.85, -24.0 - Math.random() * 4.5);
+        carrier.group.localToWorld(_smokePos);
+        spawnWorldPuff(_smokePos.x, _smokePos.y, _smokePos.z, side * 1.15, 0.85, 2.2, 1.25, 0.95, 1.9, 0.22, 0xe8f4fb);
       }
 
       // Periodic ambient waist catapult (CAT 4) steam shot when no user tab launch is active (zero pin disruption!)
@@ -1550,7 +1800,7 @@ export function CarrierScene({
       if (frigate1.userData.radarBar) (frigate1.userData.radarBar as THREE.Object3D).rotation.y = elapsed * 2.5;
       if (frigate2.userData.radarBar) (frigate2.userData.radarBar as THREE.Object3D).rotation.y = -elapsed * 2.2;
 
-      // Ambient Orbiting 2-Ship Fighter CAP Formation along CatmullRomCurve3 splines with curvature banking!
+      // Ambient Orbiting 2-Ship Fighter CAP Formation along CatmullRomCurve3 splines with quaternion banking!
       const capU = (elapsed * 0.042) % 1.0;
       capSpline.getPointAt(capU, _splinePos);
       capSpline.getTangentAt(capU, _splineTan);
@@ -1560,9 +1810,19 @@ export function CarrierScene({
       const capSafeY = enforceAirborneMastClearance(_splinePos.x, _splinePos.y, _splinePos.z, 3.0, 0.8, allNavObstacles, 4.0);
       capJet.group.position.set(_splinePos.x, capSafeY, _splinePos.z);
       _lookTarget.copy(capJet.group.position).add(_splineTan);
-      capJet.group.lookAt(_lookTarget);
-      capJet.group.rotateY(Math.PI);
-      capJet.group.rotateZ(capBank);
+      _matLook.lookAt(capJet.group.position, _lookTarget, _upAxis);
+      _qLook.setFromRotationMatrix(_matLook);
+      _qBank.setFromAxisAngle(_zAxis, capBank);
+      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qBank);
+      capJet.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 8.5) : 1);
+      capJet.shockMat.uniforms.uTime.value = elapsed;
+      capJet.shockMat.uniforms.uThrottle.value = 0.72 + Math.abs(capBank) * 0.35;
+      const capVaporOp = THREE.MathUtils.clamp((Math.abs(capBank) - 0.34) * 1.15, 0, 0.34);
+      capJet.vaporCone.visible = capVaporOp > 0.015;
+      (capJet.vaporCone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = capVaporOp;
+      const capTrailOp = 0.24 + Math.min(Math.abs(capBank) * 0.55, 0.42);
+      (capTrailL.line.material as THREE.LineBasicMaterial).opacity = capTrailOp;
+      (capTrailR.line.material as THREE.LineBasicMaterial).opacity = capTrailOp;
       _wingTipL.set(-2.78, 0.65, 1.45);
       _wingTipR.set(2.78, 0.65, 1.45);
       capJet.group.localToWorld(_wingTipL);
@@ -1582,9 +1842,19 @@ export function CarrierScene({
       wingmanJet.group.position.set(_splinePos.x, wingSafeY, _splinePos.z);
       enforceAirToAirSeparation(wingmanJet.group.position, capJet.group.position, 6.5, 3.2);
       _lookTarget.copy(wingmanJet.group.position).add(_splineTan);
-      wingmanJet.group.lookAt(_lookTarget);
-      wingmanJet.group.rotateY(Math.PI);
-      wingmanJet.group.rotateZ(wingBank);
+      _matLook.lookAt(wingmanJet.group.position, _lookTarget, _upAxis);
+      _qLook.setFromRotationMatrix(_matLook);
+      _qBank.setFromAxisAngle(_zAxis, wingBank);
+      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qBank);
+      wingmanJet.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 8.5) : 1);
+      wingmanJet.shockMat.uniforms.uTime.value = elapsed + 0.37;
+      wingmanJet.shockMat.uniforms.uThrottle.value = 0.68 + Math.abs(wingBank) * 0.35;
+      const wingVaporOp = THREE.MathUtils.clamp((Math.abs(wingBank) - 0.36) * 1.1, 0, 0.30);
+      wingmanJet.vaporCone.visible = wingVaporOp > 0.015;
+      (wingmanJet.vaporCone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = wingVaporOp;
+      const wingTrailOp = 0.22 + Math.min(Math.abs(wingBank) * 0.52, 0.40);
+      (wingTrailL.line.material as THREE.LineBasicMaterial).opacity = wingTrailOp;
+      (wingTrailR.line.material as THREE.LineBasicMaterial).opacity = wingTrailOp;
       _wingTipL.set(-2.78, 0.65, 1.45);
       _wingTipR.set(2.78, 0.65, 1.45);
       wingmanJet.group.localToWorld(_wingTipL);
@@ -1594,7 +1864,7 @@ export function CarrierScene({
         wingTrailR.push(_wingTipR);
       }
 
-      // Airborne E-2D Hawkeye AWACS banking along CatmullRomCurve3 spline
+      // Airborne E-2D Hawkeye AWACS banking along CatmullRomCurve3 spline with quaternion slerp
       const awkU = (elapsed * 0.028 + 0.35) % 1.0;
       awacsSpline.getPointAt(awkU, _splinePos);
       awacsSpline.getTangentAt(awkU, _splineTan);
@@ -1606,9 +1876,11 @@ export function CarrierScene({
       enforceAirToAirSeparation(airHawkeye.group.position, capJet.group.position, 7.2, 3.8);
       enforceAirToAirSeparation(airHawkeye.group.position, wingmanJet.group.position, 7.2, 3.8);
       _lookTarget.copy(airHawkeye.group.position).add(_splineTan);
-      airHawkeye.group.lookAt(_lookTarget);
-      airHawkeye.group.rotateY(Math.PI);
-      airHawkeye.group.rotateZ(awkBank);
+      _matLook.lookAt(airHawkeye.group.position, _lookTarget, _upAxis);
+      _qLook.setFromRotationMatrix(_matLook);
+      _qBank.setFromAxisAngle(_zAxis, awkBank);
+      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qBank);
+      airHawkeye.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 6.5) : 1);
       airHawkeye.rotodome.rotation.y = elapsed * 2.6;
       airHawkeye.propL.rotation.z = elapsed * 32;
       airHawkeye.propR.rotation.z = elapsed * 32;
@@ -1619,9 +1891,12 @@ export function CarrierScene({
       const hz = Math.sin(heloAngle) * 34 + 4;
       const hy = enforceAirborneMastClearance(hx, 16.5 + Math.sin(elapsed * 1.9) * 0.72, hz, 2.8, 0.8, allNavObstacles, 3.0);
       patrolHelo.group.position.set(hx, hy, hz);
-      patrolHelo.group.lookAt(Math.cos(heloAngle - 0.05) * 42, hy, Math.sin(heloAngle - 0.05) * 34 + 4);
-      patrolHelo.group.rotateY(Math.PI);
-      patrolHelo.group.rotateX(-0.14); // authentic forward nose-down flight pitch
+      _lookTarget.set(Math.cos(heloAngle - 0.05) * 42, hy, Math.sin(heloAngle - 0.05) * 34 + 4);
+      _matLook.lookAt(patrolHelo.group.position, _lookTarget, _upAxis);
+      _qLook.setFromRotationMatrix(_matLook);
+      _qPitch.setFromAxisAngle(_xAxis, -0.14); // authentic forward nose-down flight pitch
+      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qPitch);
+      patrolHelo.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 7.5) : 1);
       patrolHelo.mainRotor.rotation.y = elapsed * 30;
       patrolHelo.tailRotor.rotation.x = elapsed * 38;
       patrolWashRing.position.set(hx, 0.22, hz);
@@ -1680,6 +1955,8 @@ export function CarrierScene({
           landingJet.group.position.set(lx, DECK_TOP_Y + 4.6 + p * 1.4, lz);
           landingJet.group.rotation.set(p * 0.18, 0.22 + p * 0.08, -p * 0.12);
           landingJet.afterburners.visible = true;
+          landingJet.shockMat.uniforms.uTime.value = elapsed;
+          landingJet.shockMat.uniforms.uThrottle.value = 0.95;
           landingJet.burnOuterL.scale.set(0.9, 0.9, 1.0 + Math.sin(elapsed * 55) * 0.2);
           landingJet.burnOuterR.scale.set(0.9, 0.9, 1.0 + Math.sin(elapsed * 55) * 0.2);
           if (canEmitPuff && p < 0.55) {
@@ -1696,9 +1973,12 @@ export function CarrierScene({
           landingJet.group.rotation.set(0.32, 0.30 + p * 0.22, -p * 0.38);
           landingJet.gearGroup.visible = p < 0.25;
           landingJet.afterburners.visible = true;
+          landingJet.shockMat.uniforms.uTime.value = elapsed;
+          landingJet.shockMat.uniforms.uThrottle.value = 1.05;
         }
       } else {
         landingJet.group.visible = false;
+        landingJet.vaporCone.visible = false;
       }
 
       // Raise Carrier Jet Blast Deflectors behind active catapult jets (+ periodic CAT 4 ambient steam test)
@@ -1745,6 +2025,9 @@ export function CarrierScene({
             rig.group.rotation.set(0, THREE.MathUtils.lerp(spec.localYaw, spec.launchYaw, taxiP), 0);
 
             rig.afterburners.visible = t > 0.42;
+            rig.shockMat.uniforms.uTime.value = elapsed;
+            rig.shockMat.uniforms.uThrottle.value = t > 0.42 ? 0.85 : 0.0;
+            rig.vaporCone.visible = false;
             rig.chockGroup.visible = false;
             const flick = 0.72 + Math.sin(elapsed * 48) * 0.22;
             rig.burnCoreL.scale.set(1, 1, flick * 0.85);
@@ -1779,6 +2062,11 @@ export function CarrierScene({
             );
             rig.group.rotation.set(pitchRad, spec.launchYaw, -climbT * 0.22);
             rig.afterburners.visible = true;
+            rig.shockMat.uniforms.uTime.value = elapsed;
+            rig.shockMat.uniforms.uThrottle.value = 1.2;
+            const launchVapor = lp > 0.52 && lp < 0.96 ? Math.sin(((lp - 0.52) / 0.44) * Math.PI) * 0.55 : 0;
+            rig.vaporCone.visible = launchVapor > 0.02;
+            (rig.vaporCone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = launchVapor;
             const blast = 1.25 + Math.sin(elapsed * 58) * 0.22;
             rig.burnOuterL.scale.set(1.15, 1.15, blast);
             rig.burnOuterR.scale.set(1.15, 1.15, blast);
@@ -1815,6 +2103,11 @@ export function CarrierScene({
             rig.group.rotateZ(-0.55);
             rig.vaporL.visible = true;
             rig.vaporR.visible = true;
+            rig.shockMat.uniforms.uTime.value = elapsed;
+            rig.shockMat.uniforms.uThrottle.value = 1.0;
+            const turnVapor = Math.sin(fp * Math.PI) * 0.36;
+            rig.vaporCone.visible = turnVapor > 0.02;
+            (rig.vaporCone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = turnVapor;
             rig.gearGroup.visible = false;
             rig.chockGroup.visible = false;
           } else if (t < 7.3) {
@@ -1827,6 +2120,7 @@ export function CarrierScene({
             );
             rig.group.rotation.set((1 - rp) * -0.15, spec.localYaw, 0);
             rig.afterburners.visible = false;
+            rig.vaporCone.visible = false;
             rig.vaporL.visible = false;
             rig.vaporR.visible = false;
             rig.gearGroup.visible = true;
@@ -1835,6 +2129,7 @@ export function CarrierScene({
             rig.group.position.set(...spec.localPos);
             rig.group.rotation.set(0, spec.localYaw, 0);
             rig.afterburners.visible = false;
+            rig.vaporCone.visible = false;
             rig.vaporL.visible = false;
             rig.vaporR.visible = false;
             rig.gearGroup.visible = true;
@@ -1861,6 +2156,8 @@ export function CarrierScene({
             rig.missileBody.visible = t > 0.16;
             rig.flameCore.visible = t > 0.36;
             rig.flameOuter.visible = t > 0.36;
+            rig.shockMat.uniforms.uTime.value = elapsed;
+            rig.shockMat.uniforms.uThrottle.value = t > 0.36 ? 0.9 : 0.0;
             const flick = 0.55 + Math.sin(elapsed * 55) * 0.25;
             rig.flameOuter.scale.set(0.7, flick, 0.7);
             rig.flameCore.scale.set(0.7, flick * 0.8, 0.7);
@@ -1894,6 +2191,8 @@ export function CarrierScene({
             rig.missileBody.quaternion.setFromUnitVectors(_upAxis, _splineTan);
             rig.flameCore.visible = true;
             rig.flameOuter.visible = true;
+            rig.shockMat.uniforms.uTime.value = elapsed;
+            rig.shockMat.uniforms.uThrottle.value = 1.25;
             const flare = 1.25 + Math.sin(elapsed * 60) * 0.3;
             rig.flameOuter.scale.set(1.1, flare * 1.4, 1.1);
             rig.flameCore.scale.set(1.0, flare * 1.2, 1.0);
@@ -2055,18 +2354,42 @@ export function CarrierScene({
         (p.sprite.material as THREE.SpriteMaterial).opacity = (1 - frac) * p.baseOpacity;
       }
 
+      // Guided Camera Tour progression (pauses 2.8s at each stop, loops cleanly or stops on drag)
+      if (tourState === 'holding') {
+        tourPauseTimer += camDt;
+        if (tourPauseTimer >= 2.8) {
+          tourPauseTimer = 0;
+          tourIdx = (tourIdx + 1) % TOUR_STOPS.length;
+          tourState = 'flying';
+          const nextStop = TOUR_STOPS[tourIdx];
+          const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+          const p = computeResponsivePreset(nextStop.preset, a);
+          focusCamera(...p.pos, ...p.target);
+          onTourStopChangeRef.current?.(tourIdx);
+        }
+      }
+
       if (camTransitionActive) {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camGoalPos.x, 4.0, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camGoalPos.y, 4.0, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camGoalPos.z, 4.0, dt);
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, _camGoalTarget.x, 4.4, dt);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, _camGoalTarget.y, 4.4, dt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, _camGoalTarget.z, 4.4, dt);
+        const lerpRate = motionPausedRef.current ? 12.0 : 4.2;
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, _camGoalPos.x, lerpRate, camDt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, _camGoalPos.y, lerpRate, camDt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camGoalPos.z, lerpRate, camDt);
+        controls.target.x = THREE.MathUtils.damp(controls.target.x, _camGoalTarget.x, lerpRate + 0.4, camDt);
+        controls.target.y = THREE.MathUtils.damp(controls.target.y, _camGoalTarget.y, lerpRate + 0.4, camDt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, _camGoalTarget.z, lerpRate + 0.4, camDt);
+        // Smooth quaternion slerp on camera orientation
+        _matCamLook.lookAt(camera.position, _camGoalTarget, _upAxis);
+        _qCamGoal.setFromRotationMatrix(_matCamLook);
+        camera.quaternion.slerp(_qCamGoal, Math.min(1, camDt * (lerpRate + 0.8)));
         if (
-          camera.position.distanceTo(_camGoalPos) < 0.28 &&
-          controls.target.distanceTo(_camGoalTarget) < 0.2
+          camera.position.distanceTo(_camGoalPos) < 0.35 &&
+          controls.target.distanceTo(_camGoalTarget) < 0.25
         ) {
           camTransitionActive = false;
+          if (tourState === 'flying') {
+            tourState = 'holding';
+            tourPauseTimer = 0;
+          }
         }
       }
 
@@ -2183,69 +2506,106 @@ export function CarrierScene({
       } else {
         renderer.render(scene, camera);
       }
+      if (frameCount === 1) {
+        setSceneReady(true);
+      }
 
-      // Update crisp WHITE projected tab callsigns with DOM-write caching (zero layout thrash!)
+      // Update compact translucent glassmorphic pins with carrier-deck avoidance & DOM caching
       const cw = container.clientWidth || window.innerWidth;
       const ch = container.clientHeight || window.innerHeight;
-      const isNarrow = cw < 640;
-      const padX = isNarrow ? 44 : 56;
-      const minY = isNarrow ? 68 : 78;
-      const maxY = isNarrow ? ch - 96 : ch - 90;
-      const gapX = isNarrow ? 68 : 96;
-      const gapY = isNarrow ? 24 : 28;
+      const isNarrow = cw < 1024;
+      const padX = isNarrow ? 52 : 64;
+      const minY = isNarrow ? 74 : 78;
+      const maxY = isNarrow ? ch - 108 : ch - 94;
+      const gapX = isNarrow ? 80 : 94;
+      const gapY = isNarrow ? 24 : 26;
       const placed: { x: number; y: number }[] = [];
 
-      for (const rt of tabRuntimes) {
-        const el = labelRefs.current[rt.spec.id];
-        if (!el) continue;
-
-        rt.anchorObj.getWorldPosition(_worldPos);
-        _worldPos.y += rt.spec.action === 'missile' ? 4.4 : rt.spec.action === 'helicopter' ? 2.4 : 2.55;
-        _projVec.copy(_worldPos).project(camera);
-        const onScreen = _projVec.z >= -1 && _projVec.z <= 1;
-
-        const prev = labelCache.get(rt.spec.id);
-        if (!onScreen || rt.phase === 'airborne' || (rt.spec.action === 'missile' && rt.phase === 'launch')) {
+      if (!showLabelsRef.current) {
+        for (const rt of tabRuntimes) {
+          const prev = labelCache.get(rt.spec.id);
           if (!prev || prev.op !== '0') {
-            el.style.opacity = '0';
-            el.style.pointerEvents = 'none';
+            const el = labelRefs.current[rt.spec.id];
+            if (el) {
+              el.style.opacity = '0';
+              el.style.pointerEvents = 'none';
+            }
             labelCache.set(rt.spec.id, { x: -999, y: -999, op: '0', z: '1', pe: 'none' });
           }
-          continue;
         }
+      } else {
+        // Compute projected carrier deck bounding rectangle so pins auto-offset clear of the flight deck
+        carrier.group.getWorldPosition(_worldPos);
+        _worldPos.y += DECK_TOP_Y;
+        _projVec.copy(_worldPos).project(camera);
+        const deckCx = (_projVec.x * 0.5 + 0.5) * cw;
+        const deckCy = (-_projVec.y * 0.5 + 0.5) * ch;
+        const deckHalfW = isNarrow ? Math.min(cw * 0.22, 92) : Math.min(cw * 0.14, 155);
+        const deckHalfH = isNarrow ? 34 : 52;
 
-        let sx = (_projVec.x * 0.5 + 0.5) * cw;
-        let sy = (-_projVec.y * 0.5 + 0.5) * ch;
+        for (const rt of tabRuntimes) {
+          const el = labelRefs.current[rt.spec.id];
+          if (!el) continue;
 
-        // Clamp horizontally & vertically inside safe UI region
-        sx = Math.max(padX, Math.min(cw - padX, sx));
-        sy = Math.max(minY, Math.min(maxY, sy));
+          rt.anchorObj.getWorldPosition(_worldPos);
+          _worldPos.y += rt.spec.action === 'missile' ? 4.4 : rt.spec.action === 'helicopter' ? 2.4 : 2.85;
+          _projVec.copy(_worldPos).project(camera);
+          const onScreen = _projVec.z >= -1 && _projVec.z <= 1;
 
-        // Repulse vertically so badges never overlap each other on mobile or desktop
-        for (let pass = 0; pass < 3; pass++) {
-          for (const p of placed) {
-            if (Math.abs(sx - p.x) < gapX && Math.abs(sy - p.y) < gapY) {
-              sy = p.y - (gapY + 2);
-              if (sy < minY) sy = p.y + (gapY + 2);
+          const prev = labelCache.get(rt.spec.id);
+          if (!onScreen || rt.phase === 'airborne' || (rt.spec.action === 'missile' && rt.phase === 'launch')) {
+            if (!prev || prev.op !== '0') {
+              el.style.opacity = '0';
+              el.style.pointerEvents = 'none';
+              labelCache.set(rt.spec.id, { x: -999, y: -999, op: '0', z: '1', pe: 'none' });
+            }
+            continue;
+          }
+
+          let sx = (_projVec.x * 0.5 + 0.5) * cw;
+          let sy = (-_projVec.y * 0.5 + 0.5) * ch;
+
+          // Push pin cleanly off the carrier's central flight deck silhouette
+          if (Math.abs(sx - deckCx) < deckHalfW && Math.abs(sy - deckCy) < deckHalfH) {
+            if (rt.spec.vessel === 'carrier') {
+              sy = Math.min(sy, deckCy - deckHalfH - 10);
+            } else {
+              const pushLeft = sx < deckCx;
+              sx = pushLeft ? deckCx - deckHalfW - 14 : deckCx + deckHalfW + 14;
             }
           }
-        }
-        sy = Math.max(minY, Math.min(maxY, sy));
-        placed.push({ x: sx, y: sy });
 
-        const rx = Math.round(sx * 2) / 2;
-        const ry = Math.round(sy * 2) / 2;
-        const isSelected = activeTabRef.current === rt.spec.id || rt.launching;
-        const op = isSelected ? '1' : '0.96';
-        const zi = isSelected ? '12' : '5';
+          // Clamp horizontally & vertically inside safe UI region
+          sx = Math.max(padX, Math.min(cw - padX, sx));
+          sy = Math.max(minY, Math.min(maxY, sy));
 
-        if (!prev || Math.abs(prev.x - rx) >= 0.5 || Math.abs(prev.y - ry) >= 0.5) {
-          el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
+          // Repulse vertically so pins never overlap each other
+          for (let pass = 0; pass < 4; pass++) {
+            for (const p of placed) {
+              if (Math.abs(sx - p.x) < gapX && Math.abs(sy - p.y) < gapY) {
+                sy = p.y - (gapY + 3);
+                if (sy < minY) sy = p.y + (gapY + 3);
+              }
+            }
+          }
+          sy = Math.max(minY, Math.min(maxY, sy));
+          placed.push({ x: sx, y: sy });
+
+          const rx = Math.round(sx * 2) / 2;
+          const ry = Math.round(sy * 2) / 2;
+          const isSelected = activeTabRef.current === rt.spec.id || rt.launching;
+          const anyFocused = activeTabRef.current !== null;
+          const op = isSelected ? '1' : anyFocused ? '0.42' : '0.92';
+          const zi = isSelected ? '12' : '5';
+
+          if (!prev || Math.abs(prev.x - rx) >= 0.5 || Math.abs(prev.y - ry) >= 0.5) {
+            el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
+          }
+          if (!prev || prev.op !== op) el.style.opacity = op;
+          if (!prev || prev.pe !== 'auto') el.style.pointerEvents = 'auto';
+          if (!prev || prev.z !== zi) el.style.zIndex = zi;
+          labelCache.set(rt.spec.id, { x: rx, y: ry, op, z: zi, pe: 'auto' });
         }
-        if (!prev || prev.op !== op) el.style.opacity = op;
-        if (!prev || prev.pe !== 'auto') el.style.pointerEvents = 'auto';
-        if (!prev || prev.z !== zi) el.style.zIndex = zi;
-        labelCache.set(rt.spec.id, { x: rx, y: ry, op, z: zi, pe: 'auto' });
       }
 
       if (isSoftwareGl) {
@@ -2263,11 +2623,15 @@ export function CarrierScene({
       cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
+      skyEnvGeo.dispose();
+      skyEnvMat.dispose();
+      pmrem.dispose();
       envRT.dispose();
       deckTex.dispose();
       deckRelief.bumpMap.dispose();
@@ -2290,6 +2654,9 @@ export function CarrierScene({
       voronoiSteel.bumpMap.dispose();
       voronoiSteel.roughnessMap.dispose();
       raymarchedClouds.dispose();
+      crepuscularRays.dispose();
+      oceanClipmaps.dispose();
+      (coastalIsland.userData.erodedDispose as (() => void) | undefined)?.();
       particles.dispose();
       composer?.dispose();
       scene.traverse((obj) => {
@@ -2310,7 +2677,37 @@ export function CarrierScene({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 
-      {/* Crisp White Floating 3D Vessel Tab Callsigns (Visible on BOTH Mobile & Desktop!) */}
+      {/* Minimal Instant-Load Naval HUD Placeholder (fades cleanly after first rendered frame) */}
+      {!webglUnavailable && (
+        <div
+          aria-hidden={sceneReady}
+          className={`pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-gradient-to-b from-[#0f3b66] via-[#1c5f94] to-[#0b2a47] transition-opacity duration-500 ${
+            sceneReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div className="w-48 space-y-2.5 text-center">
+            <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-sky-100/90">
+              Deploying Strike Group
+            </p>
+            <div className="h-1 w-full rounded-full bg-white/15 overflow-hidden">
+              <div className="h-full w-2/3 rounded-full bg-sky-300/90 animate-pulse" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {webglUnavailable && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#0A2540] to-[#1A6894] p-6 text-center">
+          <div className="max-w-sm rounded-2xl bg-white/95 border border-slate-200 p-5 shadow-xl text-slate-900 space-y-2">
+            <h2 className="font-display text-base font-semibold">3D scene unavailable on this device</h2>
+            <p className="text-xs text-slate-600">
+              Your browser couldn&apos;t start WebGL. You can still browse every section using the <strong>Index</strong>, <strong>CV</strong>, and <strong>Contact</strong> buttons above.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Compact Translucent Glassmorphic Floating Section Pills */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {FLEET_TABS.map((spec) => {
           const isActive = activeTabId === spec.id;
@@ -2324,17 +2721,16 @@ export function CarrierScene({
               onClick={() => onTabClick(spec.id)}
               title={`${spec.tabLabel} — ${spec.shortSubtitle}`}
               style={{
-                borderColor: isActive ? spec.accentHex : '#CBD5E1',
+                borderColor: isActive ? spec.accentHex : 'rgba(255, 255, 255, 0.72)',
                 opacity: 0,
                 willChange: 'transform',
               }}
-              className="absolute top-0 left-0 inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-white hover:bg-slate-50 border text-slate-900 text-[9px] sm:text-[11px] font-semibold tracking-tight sm:tracking-wide shadow-sm sm:shadow-md transition-colors cursor-pointer select-none whitespace-nowrap"
+              className="absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full bg-white/76 hover:bg-white/95 backdrop-blur-md border text-slate-900 text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-colors cursor-pointer select-none whitespace-nowrap"
             >
               <span
-                className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0"
+                className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: spec.accentHex }}
               />
-              <span className="hidden sm:inline font-mono text-[10px] text-slate-500">{spec.code}</span>
               <span>{spec.tabLabel}</span>
             </button>
           );

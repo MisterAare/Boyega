@@ -14,7 +14,18 @@ export type FleetTabId =
 
 export type VesselKind = 'carrier' | 'destroyer' | 'supply' | 'cruiser' | 'submarine' | 'frigate1' | 'frigate2';
 export type LaunchActionKind = 'jet' | 'missile' | 'helicopter';
-export type CameraPresetId = 'overview' | 'carrier' | 'destroyer' | 'cruiser' | 'supply' | 'submarine' | 'frigate1' | 'frigate2';
+export type CameraPresetId =
+  | 'overview'
+  | 'flightDeck'
+  | 'escortScreen'
+  | 'topDown'
+  | 'carrier'
+  | 'destroyer'
+  | 'cruiser'
+  | 'supply'
+  | 'submarine'
+  | 'frigate1'
+  | 'frigate2';
 export type LaunchPhase = 'parked' | 'preparing' | 'launch' | 'airborne' | 'returning';
 
 export interface FleetTabSpec {
@@ -273,6 +284,21 @@ export const CAMERA_PRESETS: Record<
     pos: [72, 38, 60],
     target: [-2, 2.0, -4],
   },
+  flightDeck: {
+    label: 'Flight Deck',
+    pos: [-11, 10.5, 29],
+    target: [-1.5, 3.6, -18],
+  },
+  escortScreen: {
+    label: 'Escort Screen',
+    pos: [96, 22, 16],
+    target: [-6, 2.0, -6],
+  },
+  topDown: {
+    label: 'Top-Down',
+    pos: [0, 128, 12],
+    target: [-2, 0, -4],
+  },
   carrier: {
     label: 'Carrier',
     pos: [-22, 16, 18],
@@ -319,3 +345,57 @@ export interface FleetLaunchState {
   phase: LaunchPhase;
   accentHex: string;
 }
+
+export type TimeOfDay = 'day' | 'dusk' | 'night';
+
+export interface TourStop {
+  tabId: FleetTabId;
+  preset: CameraPresetId;
+  vesselLabel: string;
+  title: string;
+  caption: string;
+  accentHex: string;
+}
+
+export const TOUR_STOPS: TourStop[] = [
+  {
+    tabId: 'summary',
+    preset: 'carrier',
+    vesselLabel: 'Carrier',
+    title: 'Executive Summary',
+    caption: 'Analytics, BI strategy & data engineering overview.',
+    accentHex: '#0284C7',
+  },
+  {
+    tabId: 'tech-core',
+    preset: 'destroyer',
+    vesselLabel: 'Destroyer',
+    title: 'Tech Core & Skills',
+    caption: 'SQL, Python, Power BI, cloud warehouses & ML stacks.',
+    accentHex: '#0EA5E9',
+  },
+  {
+    tabId: 'education',
+    preset: 'supply',
+    vesselLabel: 'Supply Ship',
+    title: 'Education & Certifications',
+    caption: 'Academic credentials and industry certifications.',
+    accentHex: '#10B981',
+  },
+  {
+    tabId: 'ml-projects',
+    preset: 'cruiser',
+    vesselLabel: 'Cruiser',
+    title: 'ML & Analytics Projects',
+    caption: 'Production dashboards, predictive models & pipelines.',
+    accentHex: '#2563EB',
+  },
+  {
+    tabId: 'contact',
+    preset: 'submarine',
+    vesselLabel: 'Submarine',
+    title: 'Direct Contact',
+    caption: 'Available for analytics, BI & data science roles.',
+    accentHex: '#F59E0B',
+  },
+];

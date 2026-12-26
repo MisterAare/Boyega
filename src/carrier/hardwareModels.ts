@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  createShockDiamondMaterial,
+  createVaporConeMesh,
+} from './atmosphereAndTerrain';
 
 export interface FighterJetRig {
   group: THREE.Group;
@@ -8,6 +12,8 @@ export interface FighterJetRig {
   burnCoreR: THREE.Mesh;
   burnOuterL: THREE.Mesh;
   burnOuterR: THREE.Mesh;
+  shockMat: THREE.ShaderMaterial;
+  vaporCone: THREE.Mesh;
   vaporL: THREE.Mesh;
   vaporR: THREE.Mesh;
   gearGroup: THREE.Group;
@@ -31,6 +37,7 @@ export interface MissileRig {
   hitProxy: THREE.Mesh;
   flameCore: THREE.Mesh;
   flameOuter: THREE.Mesh;
+  shockMat: THREE.ShaderMaterial;
   accentMat: THREE.MeshStandardMaterial;
 }
 
@@ -422,9 +429,21 @@ export function buildRealisticFighterJet(
   burnOuterL.position.set(-0.32, 0.58, 2.52);
   const burnOuterR = new THREE.Mesh(outerGeo, outerMat);
   burnOuterR.position.set(0.32, 0.58, 2.52);
-  afterburners.add(burnCoreL, burnCoreR, burnOuterL, burnOuterR);
+  const shockMat = createShockDiamondMaterial();
+  const shockGeo = new THREE.ConeGeometry(0.12, 2.35, 8, 1, true);
+  shockGeo.rotateX(Math.PI / 2);
+  shockGeo.translate(0, 0, 1.18);
+  const shockL = new THREE.Mesh(shockGeo, shockMat);
+  shockL.position.set(-0.32, 0.58, 2.52);
+  const shockR = new THREE.Mesh(shockGeo, shockMat);
+  shockR.position.set(0.32, 0.58, 2.52);
+
+  afterburners.add(burnCoreL, burnCoreR, burnOuterL, burnOuterR, shockL, shockR);
   afterburners.visible = false;
   group.add(afterburners);
+
+  const vaporCone = createVaporConeMesh();
+  group.add(vaporCone);
 
   // Subtle wingtip condensation vapor ribbons on high-G launch
   const vaporMat = new THREE.MeshBasicMaterial({
@@ -463,6 +482,8 @@ export function buildRealisticFighterJet(
     burnCoreR,
     burnOuterL,
     burnOuterR,
+    shockMat,
+    vaporCone,
     vaporL,
     vaporR,
     gearGroup,
@@ -921,6 +942,13 @@ export function buildRealisticMissile(accentHex: number, isInteractive = true): 
       toneMapped: false,
     }),
   );
+  const shockMat = createShockDiamondMaterial();
+  const missileShockGeo = new THREE.ConeGeometry(0.21, 3.1, 8, 1, true);
+  missileShockGeo.rotateX(Math.PI);
+  missileShockGeo.translate(0, -1.55, 0);
+  const missileShock = new THREE.Mesh(missileShockGeo, shockMat);
+  flameCore.add(missileShock);
+
   flameCore.position.y = 0.04;
   flameCore.visible = false;
   missileBody.add(flameCore);
@@ -955,7 +983,7 @@ export function buildRealisticMissile(accentHex: number, isInteractive = true): 
   }
   group.add(hitProxy);
 
-  return { group, missileBody, hatchDoorL, hatchDoorR, hitProxy, flameCore, flameOuter, accentMat };
+  return { group, missileBody, hatchDoorL, hatchDoorR, hitProxy, flameCore, flameOuter, shockMat, accentMat };
 }
 
 export interface OspreyRig {

@@ -356,6 +356,11 @@ export function createGerstnerOceanMaterial(
         float streakFine = oceanNoise(vec2(seaScroll.x * 1.15 + 3.7, seaScroll.y * 0.13));
         float speedStreak = smoothstep(0.69, 0.90, streakWide * 0.65 + streakFine * 0.35) * (0.42 + 0.58 * crestT);
 
+        // Broad slow-drifting distant cloud shadows across the open ocean for photographic contrast
+        float cloudShadow = oceanNoise(vec2(vWorldPos.x * 0.011 + uTime * 0.012, vWorldPos.z * 0.009 - uTime * 0.008));
+        float cloudBand = smoothstep(0.32, 0.78, cloudShadow);
+        baseOcean *= mix(0.76, 1.05, cloudBand);
+
         // Crest-breaking whitecaps + coastal surf
         float laceN = oceanNoise(seaScroll * 0.34 - vec2(uTime * 0.25, uTime * 0.15));
         float laceFine = oceanNoise(seaScroll * 1.25 + vec2(uTime * 0.18, -uTime * 0.22));
@@ -370,15 +375,16 @@ export function createGerstnerOceanMaterial(
           0.0,
           1.0
         );
-        whitecapMask = smoothstep(0.27, 0.72, whitecapMask);
+        whitecapMask = smoothstep(0.28, 0.74, whitecapMask);
 
-        vec3 foamColor = mix(vec3(0.74, 0.84, 0.90), vec3(0.95, 0.98, 1.0), laceFine) * (0.64 + 0.36 * uSunIntensity);
-        diffuseColor.rgb = mix(baseOcean, foamColor, whitecapMask * 0.84);
+        vec3 foamColor = mix(vec3(0.72, 0.82, 0.89), vec3(0.92, 0.96, 0.99), laceFine) * (0.62 + 0.34 * uSunIntensity) * mix(0.84, 1.0, cloudBand);
+        diffuseColor.rgb = mix(baseOcean, foamColor, whitecapMask * 0.78);
 
-        // Subtle crisp sunlight flecks across wave crests
+        // Subtle crisp sunlight flecks dancing across choppy wave-crest micro-ripples (zero glassy glare)
         vec3 hVec = normalize(sunDirN + viewDirW);
-        float specGlint = pow(max(dot(waveNorm, hVec), 0.0), 340.0) * (1.0 - whitecapMask) * uSunIntensity;
-        diffuseColor.rgb += uSunColor * specGlint * 0.32;`,
+        float glintRipple = oceanNoise(vec2(seaScroll.x * 1.65 + uTime * 0.42, seaScroll.y * 1.15 - uTime * 0.35));
+        float specGlint = pow(max(dot(waveNorm, hVec), 0.0), 260.0) * (0.45 + 0.95 * glintRipple) * (1.0 - whitecapMask) * uSunIntensity * cloudBand;
+        diffuseColor.rgb += uSunColor * specGlint * 0.38;`,
       );
   };
 

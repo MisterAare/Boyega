@@ -2,15 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ChevronUp,
   Compass,
+  Eye,
+  EyeOff,
   FileText,
   Gauge,
   LayoutGrid,
   Mail,
+  Moon,
   Pause,
   Play,
   RotateCcw,
+  Route,
   Search,
   Sparkles,
+  Square,
+  Sun,
+  Sunset,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -19,6 +26,7 @@ import { CarrierScene } from './components/CarrierScene';
 import { CommandPalette } from './components/CommandPalette';
 import { ContactModal } from './components/ContactModal';
 import { DeckContentDrawer } from './components/DeckContentDrawer';
+import { RadarMinimap } from './components/RadarMinimap';
 import { ResumeModal } from './components/ResumeModal';
 import {
   CAMERA_PRESETS,
@@ -28,6 +36,8 @@ import {
   FleetTabId,
   LaunchActionKind,
   LaunchPhase,
+  TimeOfDay,
+  TOUR_STOPS,
 } from './data/fleetData';
 import { PROFILE } from './data/villageData';
 import { NAVAL_THEME } from './utils/navalTheme';
@@ -70,7 +80,11 @@ export function App() {
   const [launchState, setLaunchState] = useState<FleetLaunchState | null>(null);
   const [activeTabId, setActiveTabId] = useState<FleetTabId | null>(null);
   const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
-  const [audioEnabled, setAudioEnabled] = useState(true);
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [showLabels, setShowLabels] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.innerWidth >= 1024;
+  });
   const [motionPaused, setMotionPaused] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -85,6 +99,9 @@ export function App() {
       return false;
     }
   });
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day');
+  const [tourActive, setTourActive] = useState(false);
+  const [tourStopIdx, setTourStopIdx] = useState<number | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -250,34 +267,86 @@ export function App() {
         setViewsMenuOpen((open) => !open);
       } else if (e.key.toLowerCase() === 'g') {
         setIndexOpen((open) => !open);
+      } else if (e.key.toLowerCase() === 'l') {
+        setShowLabels((v) => !v);
+      } else if (e.key === 'Escape' && !activeTabId && !commandOpen && !indexOpen && !resumeOpen && !contactOpen) {
+        setTourActive(false);
+        setTourStopIdx(null);
+        setViewsMenuOpen(false);
+        handleSelectCamera('overview');
       } else if (e.key === '1') {
+        setTourActive(false);
         handleSelectCamera('overview');
       } else if (e.key === '2') {
+        setTourActive(false);
         handleSelectCamera('carrier');
       } else if (e.key === '3') {
+        setTourActive(false);
         handleSelectCamera('destroyer');
       } else if (e.key === '4') {
+        setTourActive(false);
         handleSelectCamera('cruiser');
       } else if (e.key === '5') {
+        setTourActive(false);
         handleSelectCamera('supply');
       } else if (e.key === '6') {
+        setTourActive(false);
         handleSelectCamera('submarine');
       } else if (e.key === '7') {
+        setTourActive(false);
         handleSelectCamera('frigate1');
       } else if (e.key === '8') {
+        setTourActive(false);
         handleSelectCamera('frigate2');
       } else if (e.key.toLowerCase() === 'm') {
         handleToggleMotion();
       } else if (e.code === 'Space' && !activeTabId && !commandOpen && !indexOpen && !resumeOpen && !contactOpen) {
         e.preventDefault();
-        handleTriggerDemo();
+        handleToggleMotion();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTabId, commandOpen, indexOpen, resumeOpen, contactOpen, handleSelectCamera, handleTriggerDemo, handleToggleMotion]);
+  }, [activeTabId, commandOpen, indexOpen, resumeOpen, contactOpen, handleSelectCamera, handleToggleMotion]);
 
-  const cameraOrder: CameraPresetId[] = ['overview', 'carrier', 'destroyer', 'cruiser', 'supply', 'submarine', 'frigate1', 'frigate2'];
+  const handleCycleTimeOfDay = useCallback(() => {
+    setTimeOfDay((prev) => {
+      const next: TimeOfDay = prev === 'day' ? 'dusk' : prev === 'dusk' ? 'night' : 'day';
+      showToast(next === 'day' ? 'Daylight mode' : next === 'dusk' ? 'Golden hour dusk' : 'Night ops lighting');
+      return next;
+    });
+  }, [showToast]);
+
+  const handleTourCancel = useCallback(() => {
+    setTourActive(false);
+    setTourStopIdx(null);
+  }, []);
+
+  const handleRadarSelect = useCallback(
+    (preset: CameraPresetId, tabId: FleetTabId) => {
+      setTourActive(false);
+      setTourStopIdx(null);
+      handleSelectCamera(preset);
+      handleOpenDirect(tabId);
+    },
+    [handleSelectCamera, handleOpenDirect],
+  );
+
+  const activeTourStop = tourActive && tourStopIdx !== null ? TOUR_STOPS[tourStopIdx] : null;
+
+  const cameraOrder: CameraPresetId[] = [
+    'overview',
+    'flightDeck',
+    'escortScreen',
+    'topDown',
+    'carrier',
+    'destroyer',
+    'cruiser',
+    'supply',
+    'submarine',
+    'frigate1',
+    'frigate2',
+  ];
 
   return (
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1A6894] text-slate-900 select-none">
@@ -289,15 +358,20 @@ export function App() {
         airShowNonce={airShowNonce}
         activeTabId={activeTabId}
         audioEnabled={audioEnabled}
+        showLabels={showLabels}
         motionPaused={motionPaused}
         liteGraphics={liteGraphics}
+        timeOfDay={timeOfDay}
+        tourActive={tourActive}
+        onTourStopChange={setTourStopIdx}
+        onTourCancel={handleTourCancel}
         onTabClick={triggerTabLaunch}
         onLaunchStateChange={setLaunchState}
         onOpenTabReady={handleOpenTabReady}
       />
 
-      {/* Crisp White Top Bar */}
-      <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] sm:p-4 flex items-center justify-between gap-2">
+      {/* Crisp Glassmorphic Top Bar */}
+      <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] lg:p-4 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => {
@@ -306,13 +380,13 @@ export function App() {
             handleSelectCamera('overview');
           }}
           title="Return to default Overview"
-          className="pointer-events-auto text-left rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 px-3 py-1.5 sm:px-3.5 sm:py-2 shadow-md min-w-0 max-w-[62vw] sm:max-w-none transition-colors cursor-pointer"
+          className="pointer-events-auto text-left rounded-xl bg-white/88 backdrop-blur-md hover:bg-white border border-white/75 px-3 min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[44vw] sm:max-w-[50vw] lg:max-w-none transition-colors cursor-pointer"
         >
-          <h1 className="font-display text-xs sm:text-[15px] font-semibold text-slate-900 truncate">
+          <h1 className="font-display text-xs sm:text-sm lg:text-[15px] font-semibold text-slate-900 truncate leading-tight">
             <span className="sm:hidden">Aare Adegboyega</span>
             <span className="hidden sm:inline">{PROFILE.name}</span>
           </h1>
-          <p className="hidden sm:block text-[11px] text-slate-500 truncate mt-0.5">
+          <p className="hidden lg:block text-[11px] text-slate-500 truncate mt-0.5">
             {PROFILE.role}
           </p>
         </button>
@@ -323,12 +397,12 @@ export function App() {
             onClick={() => setIndexOpen(true)}
             aria-label="Open quick portfolio directory"
             title="All 12 Sections (G)"
-            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3 rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-11 w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-800 text-xs font-semibold shadow-md transition-colors"
           >
-            <LayoutGrid className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#0284C7] shrink-0" />
-            <span className="hidden sm:inline">Index</span>
+            <LayoutGrid className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7] shrink-0" />
+            <span className="hidden lg:inline">Index</span>
             {visitedIds.size > 0 && (
-              <span className="hidden md:inline font-mono text-[10px] text-slate-400">
+              <span className="hidden xl:inline font-mono text-[10px] text-slate-400">
                 {visitedIds.size}/12
               </span>
             )}
@@ -338,38 +412,69 @@ export function App() {
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label="Search portfolio"
-            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3 rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-11 w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-700 text-xs font-medium shadow-md transition-colors"
           >
-            <Search className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline font-mono text-[11px] text-slate-500">⌘K</span>
+            <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
+            <span className="hidden lg:inline font-mono text-[11px] text-slate-500">⌘K</span>
           </button>
 
           <button
             type="button"
             onClick={() => setResumeOpen(true)}
             aria-label="View CV"
-            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3.5 rounded-xl bg-white/95 hover:bg-slate-50 border border-slate-200 text-slate-900 text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-11 w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-900 text-xs font-semibold shadow-md transition-colors"
           >
-            <FileText className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#0284C7]" />
-            <span className="hidden sm:inline">CV</span>
+            <FileText className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7]" />
+            <span className="hidden lg:inline">CV</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleOpenContact()}
             aria-label="Contact Aare"
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 sm:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-11 min-w-[44px] px-3 lg:h-9 lg:min-w-0 lg:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
           >
-            <Mail className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            <span className="hidden sm:inline">Contact</span>
+            <Mail className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+            <span className="hidden lg:inline">Contact</span>
           </button>
         </div>
       </header>
 
+      {/* Compact Guided Tour Stop Caption Card */}
+      {activeTourStop && !activeTabId && !launchState && (
+        <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
+          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-white/92 backdrop-blur-md border border-white/80 px-3.5 py-2 shadow-lg">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: activeTourStop.accentHex }}
+            />
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] font-bold tracking-wide text-slate-900 whitespace-nowrap">
+                TOUR {(tourStopIdx ?? 0) + 1}/{TOUR_STOPS.length} · {activeTourStop.vesselLabel}
+              </div>
+              <div className="text-[11px] text-slate-600 truncate">
+                {activeTourStop.title} — {activeTourStop.caption}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTourActive(false);
+                setTourStopIdx(null);
+                handleOpenDirect(activeTourStop.tabId);
+              }}
+              className="min-h-[32px] px-2.5 rounded-lg bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[11px] font-semibold text-[#0284C7] whitespace-nowrap"
+            >
+              Open
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Crisp White Live Launch Callout Banner */}
       {launchState && launchState.phase !== 'parked' && !activeTabId && (
-        <div className="no-print pointer-events-none absolute top-[58px] sm:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
-          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-white/95 border border-slate-200 px-3.5 py-2 shadow-lg">
+        <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
+          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-white/94 backdrop-blur-md border border-white/80 px-3.5 py-2 shadow-lg">
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: launchState.accentHex }}
@@ -393,15 +498,15 @@ export function App() {
         </div>
       )}
 
-      {/* Minimal Crisp White Floating Bottom Pill (Zero overflow on mobile!) */}
+      {/* Minimal Crisp Glassmorphic Bottom Dock (Single-row scroll-safe on mobile/tablet, >=44px touch targets below lg) */}
       <div
-        className={`no-print pointer-events-none fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)] ${
-          activeTabId ? 'hidden sm:flex' : 'flex'
+        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[calc(100vw-1rem)] ${
+          activeTabId ? 'hidden lg:flex' : 'flex'
         }`}
       >
         {/* Clean Popover Camera Switcher Menu */}
         {viewsMenuOpen && (
-          <div className="pointer-events-auto rounded-2xl bg-white/98 border border-slate-200 shadow-2xl p-1.5 grid grid-cols-2 gap-1 min-w-[232px]">
+          <div className="pointer-events-auto rounded-2xl bg-white/94 backdrop-blur-md border border-white/80 shadow-2xl p-1.5 grid grid-cols-2 gap-1 min-w-[252px] max-w-[calc(100vw-1.5rem)] max-h-[55dvh] overflow-y-auto drawer-scroll">
             {cameraOrder.map((presetId, idx) => {
               const active = cameraPreset === presetId;
               return (
@@ -412,15 +517,15 @@ export function App() {
                     handleSelectCamera(presetId);
                     setViewsMenuOpen(false);
                   }}
-                  className={`flex items-center justify-between gap-2 px-3 min-h-[34px] rounded-xl text-[11px] font-semibold transition-colors ${
+                  className={`flex items-center justify-between gap-2 px-3 min-h-[44px] lg:min-h-[34px] rounded-xl text-[11px] font-semibold transition-colors ${
                     active
                       ? 'bg-slate-900 text-white'
                       : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
-                  <span>{CAMERA_PRESETS[presetId].label}</span>
-                  <span className={`font-mono text-[9.5px] ${active ? 'text-slate-300' : 'text-slate-400'}`}>
-                    {idx + 1}
+                  <span className="truncate">{CAMERA_PRESETS[presetId].label}</span>
+                  <span className={`font-mono text-[9.5px] shrink-0 ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                    {idx + 1 <= 9 ? idx + 1 : '·'}
                   </span>
                 </button>
               );
@@ -429,7 +534,7 @@ export function App() {
               <button
                 type="button"
                 onClick={handleToggleMotion}
-                className={`flex items-center justify-center gap-1.5 min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
+                className={`flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
                   motionPaused
                     ? 'bg-amber-100 text-amber-900'
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -441,7 +546,7 @@ export function App() {
               <button
                 type="button"
                 onClick={handleToggleLiteGfx}
-                className={`flex items-center justify-center gap-1.5 min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
+                className={`flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
                   liteGraphics
                     ? 'bg-[#0284C7]/12 text-[#0284C7]'
                     : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -457,7 +562,7 @@ export function App() {
                 handleSelectCamera('overview');
                 setViewsMenuOpen(false);
               }}
-              className="col-span-2 flex items-center justify-center gap-1.5 min-h-[32px] rounded-lg border-t border-slate-100 pt-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+              className="col-span-2 flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[32px] rounded-lg border-t border-slate-100 pt-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Camera</span>
@@ -465,8 +570,8 @@ export function App() {
           </div>
         )}
 
-        {/* Single Compact Crisp White Pill with Direct One-Click Overview Reset */}
-        <div className="pointer-events-auto rounded-full bg-white/96 border border-slate-200 shadow-xl px-1.5 py-1 flex items-center gap-1">
+        {/* Single Compact Scroll-Safe Glassmorphic Pill */}
+        <div className="pointer-events-auto rounded-full bg-white/90 backdrop-blur-md border border-white/75 shadow-xl px-1.5 py-1 flex flex-nowrap items-center gap-1 max-w-full overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => {
@@ -476,7 +581,7 @@ export function App() {
             }}
             title="Default Overview Camera (1)"
             aria-label="Reset to default Overview view"
-            className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            className={`inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
               cameraPreset === 'overview'
                 ? 'bg-[#0284C7] text-white'
                 : 'bg-sky-50 hover:bg-sky-100 text-[#0284C7]'
@@ -488,13 +593,49 @@ export function App() {
 
           <button
             type="button"
+            onClick={() => setShowLabels((v) => !v)}
+            aria-pressed={showLabels}
+            aria-label={showLabels ? 'Hide fleet labels' : 'Show fleet labels'}
+            title={showLabels ? 'Hide hotspot labels' : 'Show hotspot labels'}
+            className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] lg:min-h-[34px] lg:min-w-0 px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              showLabels
+                ? 'bg-slate-100 text-slate-900 hover:bg-slate-200'
+                : 'bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            {showLabels ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
+            <span className="hidden sm:inline">Labels</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setViewsMenuOpen((v) => !v)}
             aria-expanded={viewsMenuOpen}
             aria-label="Switch camera view"
-            className="inline-flex items-center gap-1.5 min-h-[34px] pl-3 pr-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] pl-3 pr-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
             <span>{cameraPreset === 'overview' ? 'Views' : CAMERA_PRESETS[cameraPreset].label}</span>
             <ChevronUp className={`w-3.5 h-3.5 transition-transform ${viewsMenuOpen ? '' : 'rotate-180'}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setViewsMenuOpen(false);
+              setActiveTabId(null);
+              setTourActive((v) => !v);
+            }}
+            aria-pressed={tourActive}
+            aria-label={tourActive ? 'Stop guided camera tour' : 'Start guided camera tour'}
+            title={tourActive ? 'Stop Tour' : 'Guided Camera Tour'}
+            className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] lg:min-h-[34px] lg:min-w-0 px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              tourActive
+                ? 'bg-[#0284C7] text-white'
+                : 'bg-sky-50 hover:bg-sky-100 text-[#0284C7]'
+            }`}
+          >
+            {tourActive ? <Square className="w-3 h-3 shrink-0" /> : <Route className="w-3.5 h-3.5 shrink-0" />}
+            <span className="hidden sm:inline">{tourActive ? 'Stop' : 'Tour'}</span>
           </button>
 
           <button
@@ -505,22 +646,52 @@ export function App() {
             }}
             title="Scramble Jet, Missile & Helicopter Air Show"
             aria-label="Launch Air Show"
-            className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold whitespace-nowrap transition-colors"
+            className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] lg:min-h-[34px] lg:min-w-0 px-2.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Show</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCycleTimeOfDay}
+            aria-label={`Switch lighting (current: ${timeOfDay})`}
+            title={`Lighting: ${timeOfDay === 'day' ? 'Day' : timeOfDay === 'dusk' ? 'Dusk' : 'Night'}`}
+            className={`w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              timeOfDay === 'night'
+                ? 'bg-slate-900 text-sky-300'
+                : timeOfDay === 'dusk'
+                ? 'bg-amber-100 text-amber-700'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            {timeOfDay === 'day' ? (
+              <Sun className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+            ) : timeOfDay === 'dusk' ? (
+              <Sunset className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+            ) : (
+              <Moon className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => setAudioEnabled((v) => !v)}
             aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            className="w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
           >
-            {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            {audioEnabled ? <Volume2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" /> : <VolumeX className="w-4 h-4 lg:w-3.5 lg:h-3.5" />}
           </button>
         </div>
       </div>
+
+      {/* Collapsible Translucent Tactical Radar Minimap (hidden on mobile <768px) */}
+      <RadarMinimap
+        activePreset={cameraPreset}
+        activeTabId={activeTabId}
+        timeOfDay={timeOfDay}
+        onSelectVessel={handleRadarSelect}
+      />
 
       {/* Compact Floating White Briefing Card (never blocks the ships!) */}
       <DeckContentDrawer
@@ -580,7 +751,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-900 text-xs font-medium shadow-lg whitespace-nowrap"
+          className="no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl bg-white/94 backdrop-blur-md border border-white/80 text-slate-900 text-xs font-medium shadow-lg whitespace-nowrap"
         >
           {toast}
         </div>

@@ -113,27 +113,27 @@ export function DeckContentDrawer({
 
   return (
     <>
-      <div className="no-print pointer-events-none fixed inset-0 z-30 flex items-end justify-center sm:items-start sm:justify-end sm:pt-[68px] sm:pr-4 sm:pb-[88px]">
+      <div className="no-print pointer-events-none fixed inset-0 z-30 flex items-end justify-center lg:items-start lg:justify-end lg:pt-[72px] lg:pr-4 lg:pb-[88px]">
         <aside
           role="dialog"
           aria-modal="false"
           aria-label={`${stop.title} details`}
-          className={`pointer-events-auto w-full sm:w-[392px] lg:w-[424px] ${
-            mobileExpanded ? 'max-h-[90dvh]' : 'max-h-[66dvh]'
-          } sm:max-h-full rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200/95 text-slate-900 shadow-2xl flex flex-col overflow-hidden transition-[max-height] duration-200`}
+          className={`pointer-events-auto w-full lg:w-[412px] ${
+            mobileExpanded ? 'max-h-[88dvh]' : 'max-h-[58dvh]'
+          } lg:max-h-full rounded-t-2xl lg:rounded-2xl bg-white/96 backdrop-blur-md border border-slate-200/90 text-slate-900 shadow-2xl flex flex-col overflow-hidden transition-[max-height] duration-200`}
         >
-          {/* Mobile grab handle (tap to expand/compact) */}
+          {/* Mobile & tablet collapsible grab handle */}
           <button
             type="button"
             onClick={() => setMobileExpanded((v) => !v)}
             aria-label={mobileExpanded ? 'Collapse sheet' : 'Expand sheet'}
-            className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0 w-full cursor-pointer"
+            className="lg:hidden flex justify-center items-center min-h-[28px] pt-2 pb-1 shrink-0 w-full cursor-pointer"
           >
             <span className="w-10 h-1 rounded-full bg-slate-300" />
           </button>
 
           {/* Header */}
-          <div className="px-4 py-3 border-b border-slate-200 bg-white flex items-center justify-between gap-2.5 shrink-0">
+          <div className="px-4 py-2.5 lg:py-3 border-b border-slate-200 bg-white/90 flex items-center justify-between gap-2.5 shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
                 <span
@@ -142,7 +142,7 @@ export function DeckContentDrawer({
                 />
                 <span className="truncate">{stop.discipline}</span>
               </div>
-              <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 leading-tight truncate mt-0.5">
+              <h2 className="font-display text-base lg:text-lg font-semibold text-slate-900 leading-tight truncate mt-0.5">
                 {stop.title}
               </h2>
             </div>
@@ -152,28 +152,28 @@ export function DeckContentDrawer({
                 type="button"
                 onClick={() => setMobileExpanded((v) => !v)}
                 aria-label={mobileExpanded ? 'Compact panel' : 'Expand panel'}
-                className="sm:hidden w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
+                className="lg:hidden w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
               >
-                {mobileExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                {mobileExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => handleCopy(deepLinkUrl, 'link')}
                 aria-label="Copy link to this section"
                 title="Copy shareable link"
-                className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
+                className="w-11 h-11 lg:w-9 lg:h-9 rounded-xl lg:rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 flex items-center justify-center transition-colors"
               >
                 {copiedKey === 'link' ? (
-                  <Check className="w-3.5 h-3.5 text-[#0284C7]" />
+                  <Check className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7]" />
                 ) : (
-                  <Link2 className="w-3.5 h-3.5" />
+                  <Link2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close panel"
-                className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors"
+                className="w-11 h-11 lg:w-9 lg:h-9 rounded-xl lg:rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -436,11 +436,11 @@ export function DeckContentDrawer({
 
           {/* Footer — Prev / Next Section */}
           {nextSpec && prevSpec && (
-            <div className="px-4 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] sm:py-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-4 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] lg:py-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => onLaunchNext(prevSpec.id)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 min-h-[38px] sm:min-h-[34px] min-w-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 min-h-[44px] lg:min-h-[34px] min-w-0 whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate max-w-[120px]">{prevSpec.tabLabel}</span>
@@ -448,13 +448,13 @@ export function DeckContentDrawer({
               <button
                 type="button"
                 onClick={() => onLaunchNext(nextSpec.id)}
-                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900 hover:text-[#0284C7] min-h-[38px] sm:min-h-[34px] min-w-0 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900 hover:text-[#0284C7] min-h-[44px] lg:min-h-[34px] min-w-0 whitespace-nowrap"
               >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: nextSpec.accentHex }}
                 />
-                <span className="truncate max-w-[140px] sm:max-w-none">{nextSpec.tabLabel}</span>
+                <span className="truncate max-w-[140px] lg:max-w-none">{nextSpec.tabLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>

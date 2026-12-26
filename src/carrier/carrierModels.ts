@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DECK_TOP_Y } from '../data/fleetData';
+import { createInteriorMappedGlassMaterial } from './atmosphereAndTerrain';
 import {
   buildCMVOsprey,
   buildE2Hawkeye,
@@ -221,14 +222,18 @@ function addHullSurfCollar(
         vec2 p = (vUv - 0.5) * 2.0;
         // Elliptical hull waterline ring hugging outer flanks & peaking at bow (-Z -> vUv.y ~ 1)
         float dist = length(vec2(p.x * 1.06, p.y * 0.98));
+        // Thin dark ambient-occlusion contact band right where steel hull meets water
+        float aoBand = (1.0 - smoothstep(0.42, 0.60, dist)) * smoothstep(0.24, 0.44, dist);
         float outerFade = 1.0 - smoothstep(0.68, 1.02, dist);
         float innerCut = smoothstep(0.46, 0.66, dist);
         float bowBoost = smoothstep(0.2, 0.95, p.y) * 0.55;
         float foam = sNoise(vec2(vUv.x * 12.0, vUv.y * 14.0 + uTime * 2.8));
         float fine = sNoise(vec2(vUv.x * 24.0 + 1.5, vUv.y * 22.0 + uTime * 3.8));
-        float alpha = (outerFade * innerCut + bowBoost * outerFade * 0.45) * (0.45 + 0.55 * (foam * 0.6 + fine * 0.4));
+        float foamAlpha = (outerFade * innerCut + bowBoost * outerFade * 0.45) * (0.45 + 0.55 * (foam * 0.6 + fine * 0.4));
+        float alpha = max(aoBand * 0.48, clamp(foamAlpha * 0.72, 0.0, 0.72));
         if (alpha < 0.03) discard;
-        gl_FragColor = vec4(vec3(0.92, 0.96, 1.0), clamp(alpha * 0.72, 0.0, 0.72));
+        vec3 col = mix(vec3(0.03, 0.08, 0.14), vec3(0.88, 0.93, 0.97), clamp(foamAlpha * 1.4, 0.0, 1.0));
+        gl_FragColor = vec4(col, alpha);
       }
     `,
   });
@@ -567,14 +572,7 @@ export function buildAircraftCarrier(
     metalness: 0.12,
     envMapIntensity: 0.72,
   });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0d1d2d,
-    roughness: 0.06,
-    metalness: 0.86,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.4,
-  });
+  const glassMat = createInteriorMappedGlassMaterial();
   const yellowMat = new THREE.MeshStandardMaterial({
     color: 0xeab308,
     roughness: 0.48,
@@ -965,6 +963,36 @@ export function buildAircraftCarrier(
   const tacanDome = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.72, 10), whiteMat);
   tacanDome.position.set(1.45, 9.95, -0.8);
   island.add(tacanDome);
+
+  // Thin naval rigging / guy-wire cables running from main mast & yardarms to island deckhouse (1 draw call)
+  const rigPts = [
+    0.1, 13.8, -0.8, -1.3, 6.2, -3.1,
+    0.1, 13.8, -0.8, 1.3, 6.2, -3.1,
+    0.1, 13.8, -0.8, -1.2, 6.2, 2.4,
+    0.1, 13.8, -0.8, 1.2, 6.2, 2.4,
+    -1.65, 9.6, -0.8, -1.35, 6.2, -0.8,
+    1.85, 9.6, -0.8, 1.35, 6.2, -0.8,
+  ];
+  const rigGeo = new THREE.BufferGeometry();
+  rigGeo.setAttribute('position', new THREE.Float32BufferAttribute(rigPts, 3));
+  island.add(new THREE.LineSegments(rigGeo, new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.7 })));
+
+  // Instanced white cylindrical life-raft canisters along carrier port & starboard catwalk edges (1 draw call)
+  const raftCoords: [number, number, number][] = [
+    [-7.1, 3.05, -16], [-7.1, 3.05, -14.8], [-8.9, 3.05, 6], [-8.9, 3.05, 7.2],
+    [-8.1, 3.05, 16], [-8.1, 3.05, 17.2], [7.3, 3.05, -14], [7.3, 3.05, -12.8],
+    [7.4, 3.05, 8], [7.4, 3.05, 9.2], [6.9, 3.05, 18], [6.9, 3.05, 19.2],
+  ];
+  const raftGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.62, 8);
+  raftGeo.rotateX(Math.PI / 2);
+  const raftMesh = new THREE.InstancedMesh(raftGeo, whiteMat, raftCoords.length);
+  const _raftMat4 = new THREE.Matrix4();
+  raftCoords.forEach(([rx, ry, rz], idx) => {
+    _raftMat4.makeTranslation(rx, ry, rz);
+    raftMesh.setMatrixAt(idx, _raftMat4);
+  });
+  raftMesh.instanceMatrix.needsUpdate = true;
+  group.add(raftMesh);
 
   // Night-ops deck floodlights (dim in daylight, bright crisp illumination in Night Ops!)
   for (const [fx, fz] of [[-1.6, -2.0], [-1.6, 2.2]] as [number, number][]) {
@@ -1402,14 +1430,7 @@ export function buildDestroyer(
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x732826, roughness: 0.9, metalness: 0.06, envMapIntensity: 0.25 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.28 });
   const spyMat = new THREE.MeshPhysicalMaterial({ color: 0x3b4855, roughness: 0.72, metalness: 0.24, clearcoat: 0.0, envMapIntensity: 0.38 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0d1d2d,
-    roughness: 0.06,
-    metalness: 0.86,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.4,
-  });
+  const glassMat = createInteriorMappedGlassMaterial();
 
   // Streamlined Hull with subtle Flight III flared transom
   const shape = new THREE.Shape();
@@ -2136,14 +2157,7 @@ export function buildCruiser(
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x732826, roughness: 0.9, metalness: 0.06, envMapIntensity: 0.25 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.28 });
   const spyMat = new THREE.MeshPhysicalMaterial({ color: 0x3b4855, roughness: 0.72, metalness: 0.24, clearcoat: 0.0, envMapIntensity: 0.38 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0d1d2d,
-    roughness: 0.06,
-    metalness: 0.86,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.4,
-  });
+  const glassMat = createInteriorMappedGlassMaterial();
 
   // Long cruiser hull (173m proportions)
   const shape = new THREE.Shape();
@@ -2317,14 +2331,7 @@ export function buildEscortFrigate(
     envMapIntensity: 0.48,
   });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.28 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0d1d2d,
-    roughness: 0.06,
-    metalness: 0.86,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.4,
-  });
+  const glassMat = createInteriorMappedGlassMaterial();
 
   const shape = new THREE.Shape();
   shape.moveTo(-1.75, -9.2);

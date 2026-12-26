@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildErodedIslandTerrain } from './atmosphereAndTerrain';
 
 /**
  * Upgrade Three.js 0.187 SHADOWMAP_TYPE_PCF chunk to a denser 9-tap Vogel disk soft PCSS filter
@@ -99,22 +100,10 @@ function buildFractalTree(
  */
 export function buildCoastalIslandWithFractalTrees(
   foliageAlphaTex: THREE.CanvasTexture,
-  displacementTex: THREE.CanvasTexture,
+  _displacementTex: THREE.CanvasTexture,
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x5c6864,
-    roughness: 0.92,
-    metalness: 0.04,
-    displacementMap: displacementTex,
-    displacementScale: 0.9,
-  });
-  const grassMat = new THREE.MeshStandardMaterial({
-    color: 0x3f623d,
-    roughness: 0.94,
-    metalness: 0.02,
-  });
   const barkMat = new THREE.MeshStandardMaterial({
     color: 0x4b3b2d,
     roughness: 0.95,
@@ -127,31 +116,20 @@ export function buildCoastalIslandWithFractalTrees(
     roughness: 0.82,
   });
 
-  // Layered rocky headland landmass
-  const mainGeo = new THREE.SphereGeometry(26, 20, 14);
-  mainGeo.scale(1.55, 0.46, 0.95);
-  const mainMass = new THREE.Mesh(mainGeo, rockMat);
-  mainMass.position.y = -2.2;
-  group.add(mainMass);
+  // Baked hydraulically eroded headland terrain with texture-splatting PBR shader
+  const eroded = buildErodedIslandTerrain(82, 56, 13.8);
+  group.add(eroded.mesh);
+  group.userData.erodedDispose = eroded.dispose;
 
-  const bluffGeo = new THREE.SphereGeometry(14, 16, 12);
-  bluffGeo.scale(1.3, 0.56, 1.0);
-  const bluff = new THREE.Mesh(bluffGeo, grassMat);
-  bluff.position.set(-8, 3.8, 2);
-  group.add(bluff);
-
-  const ridgeGeo = new THREE.SphereGeometry(11, 14, 10);
-  ridgeGeo.scale(1.2, 0.65, 0.9);
-  const ridge = new THREE.Mesh(ridgeGeo, rockMat);
-  ridge.position.set(16, 2.5, -2);
-  group.add(ridge);
-
-  // Small distant coastal lighthouse tower with warm emissive beacon (triggers subtle bloom!)
+  // Small distant coastal lighthouse tower perched cleanly on eastern eroded peak
+  const lhX = 16.0;
+  const lhZ = -2.2;
+  const lhBaseY = eroded.sampleHeight(lhX, lhZ);
   const tower = new THREE.Mesh(
     new THREE.CylinderGeometry(0.6, 1.05, 7.5, 10),
     new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 }),
   );
-  tower.position.set(18, 9.5, -2.5);
+  tower.position.set(lhX, lhBaseY + 3.4, lhZ);
   group.add(tower);
   const lamp = new THREE.Mesh(
     new THREE.SphereGeometry(0.65, 10, 8),
@@ -162,22 +140,24 @@ export function buildCoastalIslandWithFractalTrees(
       toneMapped: false,
     }),
   );
-  lamp.position.set(18, 13.7, -2.5);
+  lamp.position.set(lhX, lhBaseY + 7.5, lhZ);
   group.add(lamp);
 
-  // 7 Recursive 3D Fractal Trees perched naturally along the headland ridges
-  const treeSpots: [number, number, number, number, number][] = [
-    [-14, 8.6, 4.5, 1.25, 101],
-    [-9.5, 10.6, -1.2, 1.45, 207],
-    [-3.5, 9.8, 5.2, 1.15, 313],
-    [1.8, 9.2, -3.5, 1.32, 419],
-    [-16.5, 7.5, -2.8, 1.1, 523],
-    [8.2, 7.8, 2.5, 1.22, 641],
-    [13.0, 8.1, 1.2, 1.05, 757],
+  // 7 Recursive 3D Fractal Trees seated flush onto eroded terrain heightmap
+  const treeSpots: [number, number, number, number][] = [
+    [-14, 4.5, 1.25, 101],
+    [-9.5, -1.2, 1.45, 207],
+    [-3.5, 5.2, 1.15, 313],
+    [1.8, -3.5, 1.32, 419],
+    [-16.5, -2.8, 1.1, 523],
+    [8.2, 2.5, 1.22, 641],
+    [11.8, 1.2, 1.05, 757],
   ];
-  for (const [tx, ty, tz, scale, seed] of treeSpots) {
+  for (const [tx, tz, scale, seed] of treeSpots) {
+    const ty = eroded.sampleHeight(tx, tz);
+    if (ty < 1.2) continue;
     const t = buildFractalTree(foliageMat, barkMat, seed);
-    t.position.set(tx, ty, tz);
+    t.position.set(tx, ty - 0.15, tz);
     t.scale.setScalar(scale);
     group.add(t);
   }
