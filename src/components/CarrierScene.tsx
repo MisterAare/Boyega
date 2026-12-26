@@ -17,6 +17,8 @@ import {
   FleetLaunchState,
   FleetTabId,
   FleetTabSpec,
+  FleetTelemetry,
+  FpvMode,
   FRIGATE1_POS,
   FRIGATE2_POS,
   SUBMARINE_POS,
@@ -118,6 +120,7 @@ interface CarrierSceneProps {
   onTabClick: (tabId: FleetTabId) => void;
   onLaunchStateChange: (state: FleetLaunchState | null) => void;
   onOpenTabReady: (tabId: FleetTabId) => void;
+  telemetryRef?: React.MutableRefObject<FleetTelemetry>;
 }
 
 interface ActiveTabRuntime {
@@ -167,7 +170,13 @@ const _qPitch = new THREE.Quaternion();
 const _qTarget = new THREE.Quaternion();
 const _qCamGoal = new THREE.Quaternion();
 const _matCamLook = new THREE.Matrix4();
-const _qRotYPi = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+const _fpvPos = new THREE.Vector3();
+const _fpvLook = new THREE.Vector3();
+const _fpvUp = new THREE.Vector3();
+const _fpvForward = new THREE.Vector3();
+const _fpvRight = new THREE.Vector3();
+const _lastOrbitTarget = new THREE.Vector3();
+const _lastOrbitPos = new THREE.Vector3();
 
 function computeResponsivePreset(
   preset: CameraPresetId,
@@ -202,6 +211,7 @@ export function CarrierScene({
   onTabClick,
   onLaunchStateChange,
   onOpenTabReady,
+  telemetryRef,
 }: CarrierSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -220,6 +230,8 @@ export function CarrierScene({
   const liteGraphicsRef = useRef(liteGraphics);
   const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
   const tourActiveRef = useRef(tourActive);
+  const fpvTelemetryRef = useRef(telemetryRef);
+  const fpvModeRef = useRef<FpvMode>('none');
 
   onTabClickRef.current = onTabClick;
   onLaunchStateRef.current = onLaunchStateChange;
@@ -233,6 +245,7 @@ export function CarrierScene({
   liteGraphicsRef.current = liteGraphics;
   timeOfDayRef.current = timeOfDay;
   tourActiveRef.current = tourActive;
+  fpvTelemetryRef.current = telemetryRef;
 
   const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean, focusOnly?: boolean) => void) | null>(null);
   const triggerAirShowRef = useRef<(() => void) | null>(null);
@@ -1192,8 +1205,55 @@ export function CarrierScene({
       camTransitionActive = true;
     };
 
+    let savedOrbitValid = false;
+    const applyOrbitFov = (a: number) => {
+      camera.fov = a < 0.75 ? 58 : a < 1.0 ? 50 : 40;
+      camera.updateProjectionMatrix();
+    };
+    const applyFpvFov = (mode: FpvMode, a: number) => {
+      if (mode === 'jetPilot') camera.fov = a < 0.75 ? 70 : 62;
+      else if (mode === 'heloPilot') camera.fov = a < 0.75 ? 68 : 60;
+      else if (mode === 'carrierCaptain') camera.fov = a < 0.75 ? 60 : 50;
+      else applyOrbitFov(a);
+      camera.updateProjectionMatrix();
+    };
+    const exitFpvIfActive = () => {
+      if (fpvModeRef.current === 'none') return;
+      fpvModeRef.current = 'none';
+      const tel = fpvTelemetryRef.current?.current;
+      if (tel) tel.hud.mode = 'none';
+      controls.enabled = true;
+      camera.up.set(0, 1, 0);
+      const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+      applyOrbitFov(a);
+      if (savedOrbitValid) {
+        camera.position.copy(_lastOrbitPos);
+        controls.target.copy(_lastOrbitTarget);
+        controls.update();
+      }
+    };
+
     triggerCameraRef.current = (preset: CameraPresetId) => {
       const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+      if (preset === 'jetPilot' || preset === 'heloPilot' || preset === 'carrierCaptain') {
+        if (fpvModeRef.current === 'none') {
+          _lastOrbitPos.copy(camera.position);
+          _lastOrbitTarget.copy(controls.target);
+          savedOrbitValid = true;
+        }
+        camTransitionActive = false;
+        if (tourState !== 'idle') {
+          tourState = 'idle';
+          onTourStopChangeRef.current?.(null);
+        }
+        fpvModeRef.current = preset;
+        const tel = fpvTelemetryRef.current?.current;
+        if (tel) tel.hud.mode = preset;
+        controls.enabled = false;
+        applyFpvFov(preset, a);
+        return;
+      }
+      exitFpvIfActive();
       const p = computeResponsivePreset(preset, a);
       focusCamera(...p.pos, ...p.target);
     };
@@ -1337,6 +1397,7 @@ export function CarrierScene({
     const focusCameraOnTab = (tabId: FleetTabId) => {
       const target = tabRuntimes.find((r) => r.spec.id === tabId);
       if (!target) return;
+      exitFpvIfActive();
       if (tourState !== 'idle') {
         tourState = 'idle';
         onTourStopChangeRef.current?.(null);
@@ -1448,9 +1509,8 @@ export function CarrierScene({
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       const a = w / Math.max(h, 1);
-      camera.fov = a < 0.75 ? 58 : a < 1.0 ? 50 : 40;
       camera.aspect = a;
-      camera.updateProjectionMatrix();
+      applyFpvFov(fpvModeRef.current, a);
       renderer.setSize(w, h);
       if (composer) {
         composer.setSize(w, h);
@@ -1575,8 +1635,12 @@ export function CarrierScene({
         const stepZ = -FLEET_SEA_SPEED * dt;
         fleetZ += stepZ;
         // Moving-frame camera tracking: OrbitControls & active camera travel seamlessly with the flagship
-        camera.position.z += stepZ;
+        if (fpvModeRef.current === 'none') {
+          camera.position.z += stepZ;
+        }
         controls.target.z += stepZ;
+        _lastOrbitPos.z += stepZ;
+        _lastOrbitTarget.z += stepZ;
 
         // Floating-origin wrap at 2000 units so the fleet sails endlessly with zero precision jitter
         if (fleetZ < -ORIGIN_WRAP_DISTANCE) {
@@ -1585,6 +1649,8 @@ export function CarrierScene({
           worldOffsetZ -= wrap;
           camera.position.z += wrap;
           controls.target.z += wrap;
+          _lastOrbitPos.z += wrap;
+          _lastOrbitTarget.z += wrap;
           coastalIsland.position.z += wrap;
           particles.shiftZ(wrap);
           for (const p of puffPool) p.sprite.position.z += wrap;
@@ -1943,7 +2009,7 @@ export function CarrierScene({
       _matLook.lookAt(capJet.group.position, _lookTarget, _upAxis);
       _qLook.setFromRotationMatrix(_matLook);
       _qBank.setFromAxisAngle(_zAxis, capBank);
-      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qBank);
+      _qTarget.copy(_qLook).multiply(_qBank);
       capJet.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 8.5) : 1);
       capJet.shockMat.uniforms.uTime.value = elapsed;
       capJet.shockMat.uniforms.uThrottle.value = 0.72 + Math.abs(capBank) * 0.35;
@@ -1975,7 +2041,7 @@ export function CarrierScene({
       _matLook.lookAt(wingmanJet.group.position, _lookTarget, _upAxis);
       _qLook.setFromRotationMatrix(_matLook);
       _qBank.setFromAxisAngle(_zAxis, wingBank);
-      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qBank);
+      _qTarget.copy(_qLook).multiply(_qBank);
       wingmanJet.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 8.5) : 1);
       wingmanJet.shockMat.uniforms.uTime.value = elapsed + 0.37;
       wingmanJet.shockMat.uniforms.uThrottle.value = 0.68 + Math.abs(wingBank) * 0.35;
@@ -2009,7 +2075,7 @@ export function CarrierScene({
       _matLook.lookAt(airHawkeye.group.position, _lookTarget, _upAxis);
       _qLook.setFromRotationMatrix(_matLook);
       _qBank.setFromAxisAngle(_zAxis, awkBank);
-      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qBank);
+      _qTarget.copy(_qLook).multiply(_qBank);
       airHawkeye.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 6.5) : 1);
       airHawkeye.rotodome.rotation.y = elapsed * 2.6;
       airHawkeye.propL.rotation.z = elapsed * 32;
@@ -2025,7 +2091,7 @@ export function CarrierScene({
       _matLook.lookAt(patrolHelo.group.position, _lookTarget, _upAxis);
       _qLook.setFromRotationMatrix(_matLook);
       _qPitch.setFromAxisAngle(_xAxis, -0.14); // authentic forward nose-down flight pitch
-      _qTarget.copy(_qLook).multiply(_qRotYPi).multiply(_qPitch);
+      _qTarget.copy(_qLook).multiply(_qPitch);
       patrolHelo.group.quaternion.slerp(_qTarget, dt > 0 ? Math.min(1, dt * 7.5) : 1);
       patrolHelo.mainRotor.rotation.y = elapsed * 30;
       patrolHelo.tailRotor.rotation.x = elapsed * 38;
@@ -2648,10 +2714,91 @@ export function CarrierScene({
         if (allSettled) entryDone = true;
       }
 
-      controls.update();
-      // Hard waterline & target guardrails so users never clip underwater
-      if (controls.target.y < 0.5) controls.target.y = 0.5;
-      if (camera.position.y < 2.4) camera.position.y = 2.4;
+      // First-Person Camera Attachment (zero allocations, pooled vectors) or OrbitControls
+      const activeFpv = fpvModeRef.current;
+      if (activeFpv === 'jetPilot') {
+        _fpvPos.set(0, 1.38, -1.78);
+        _fpvLook.set(0, 1.24, -40.0);
+        capJet.group.localToWorld(_fpvPos);
+        capJet.group.localToWorld(_fpvLook);
+        _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
+        camera.position.copy(_fpvPos);
+        camera.up.copy(_fpvUp);
+        camera.lookAt(_fpvLook);
+      } else if (activeFpv === 'heloPilot') {
+        _fpvPos.set(0, 0.94, -2.25);
+        _fpvLook.set(-5.5, -3.8, -28.0);
+        patrolHelo.group.localToWorld(_fpvPos);
+        patrolHelo.group.localToWorld(_fpvLook);
+        _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
+        camera.position.copy(_fpvPos);
+        camera.up.copy(_fpvUp);
+        camera.lookAt(_fpvLook);
+      } else if (activeFpv === 'carrierCaptain') {
+        _fpvPos.set(4.95, 10.15, 7.05);
+        _fpvLook.set(-2.2, 3.8, -24.0);
+        carrier.group.localToWorld(_fpvPos);
+        carrier.group.localToWorld(_fpvLook);
+        _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+        camera.position.copy(_fpvPos);
+        camera.up.copy(_fpvUp);
+        camera.lookAt(_fpvLook);
+      } else {
+        controls.update();
+        // Hard waterline & target guardrails so users never clip underwater
+        if (controls.target.y < 0.5) controls.target.y = 0.5;
+        if (camera.position.y < 2.4) camera.position.y = 2.4;
+      }
+
+      // Write live PPI radar contacts & HUD telemetry in-place (zero React setState, zero GC)
+      const tel = fpvTelemetryRef.current?.current;
+      if (tel) {
+        tel.carrierHeadingRad = carrierYaw;
+        const cArr = tel.contacts;
+        if (cArr.length >= 13) {
+          cArr[0].x = carrier.group.position.x; cArr[0].z = carrier.group.position.z; cArr[0].heading = carrierYaw;
+          cArr[1].x = ddX; cArr[1].z = ddZ; cArr[1].heading = ddYaw;
+          cArr[2].x = crX; cArr[2].z = crZ; cArr[2].heading = crYaw;
+          cArr[3].x = supX; cArr[3].z = supZ; cArr[3].heading = supYaw;
+          cArr[4].x = subX; cArr[4].z = subZ; cArr[4].heading = subYaw;
+          cArr[5].x = f1x; cArr[5].z = f1z; cArr[5].heading = f1Yaw;
+          cArr[6].x = f2x; cArr[6].z = f2z; cArr[6].heading = f2Yaw;
+          cArr[7].x = capJet.group.position.x; cArr[7].z = capJet.group.position.z;
+          _fpvForward.set(0, 0, -1).applyQuaternion(capJet.group.quaternion);
+          cArr[7].heading = Math.atan2(_fpvForward.x, -_fpvForward.z);
+          cArr[8].x = wingmanJet.group.position.x; cArr[8].z = wingmanJet.group.position.z;
+          _fpvForward.set(0, 0, -1).applyQuaternion(wingmanJet.group.quaternion);
+          cArr[8].heading = Math.atan2(_fpvForward.x, -_fpvForward.z);
+          cArr[9].x = airHawkeye.group.position.x; cArr[9].z = airHawkeye.group.position.z;
+          _fpvForward.set(0, 0, -1).applyQuaternion(airHawkeye.group.quaternion);
+          cArr[9].heading = Math.atan2(_fpvForward.x, -_fpvForward.z);
+          cArr[10].x = patrolHelo.group.position.x; cArr[10].z = patrolHelo.group.position.z;
+          cArr[11].x = aswHoverHelo.group.position.x; cArr[11].z = aswHoverHelo.group.position.z;
+          cArr[12].x = vertrepHelo.group.position.x; cArr[12].z = vertrepHelo.group.position.z;
+        }
+        const h = tel.hud;
+        h.mode = activeFpv;
+        if (activeFpv === 'jetPilot') {
+          _fpvForward.set(0, 0, -1).applyQuaternion(capJet.group.quaternion).normalize();
+          _fpvRight.set(1, 0, 0).applyQuaternion(capJet.group.quaternion);
+          _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
+          h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
+          h.pitchDeg = THREE.MathUtils.clamp((Math.asin(THREE.MathUtils.clamp(_fpvForward.y, -1, 1)) * 180) / Math.PI, -45, 45);
+          h.rollDeg = THREE.MathUtils.clamp((Math.atan2(_fpvRight.y, _fpvUp.y) * 180) / Math.PI, -65, 65);
+          h.airspeedKts = 365 + Math.sin(elapsed * 0.5) * 18 + Math.abs(capBank) * 42;
+          h.altitudeFt = Math.round(capSafeY * 145);
+        } else if (activeFpv === 'heloPilot') {
+          _fpvForward.set(0, 0, -1).applyQuaternion(patrolHelo.group.quaternion).normalize();
+          h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
+          h.radarAltFt = Math.round(hy * 14);
+          h.airspeedKts = 92 + Math.cos(elapsed * 0.7) * 6;
+          h.torquePct = Math.round(74 + Math.sin(elapsed * 1.4) * 5);
+        } else if (activeFpv === 'carrierCaptain') {
+          h.fleetSpeedKts = 22.4 + Math.sin(elapsed * 0.28) * 0.6;
+          h.fleetCourseDeg = (360 + (carrierYaw * 180) / Math.PI) % 360;
+          h.windOverDeckKts = 28.5 + Math.sin(elapsed * 0.45) * 1.8;
+        }
+      }
 
       if (composer && useComposer && !liteGraphicsRef.current) {
         composer.render();
@@ -2674,7 +2821,8 @@ export function CarrierScene({
       const placed: { x: number; y: number }[] = [];
 
       const hideMobilePinsForSheet = cw < 768 && activeTabRef.current !== null;
-      if (!showLabelsRef.current || hideMobilePinsForSheet) {
+      const hidePinsForCockpit = activeFpv === 'jetPilot' || activeFpv === 'heloPilot';
+      if (!showLabelsRef.current || hideMobilePinsForSheet || hidePinsForCockpit) {
         for (const rt of tabRuntimes) {
           const prev = labelCache.get(rt.spec.id);
           if (!prev || prev.op !== '0') {

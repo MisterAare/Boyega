@@ -644,8 +644,8 @@ export function buildRealisticSeahawk(accentHex = 0x64748b, isInteractive = fals
     bevelSize: 0.14,
     bevelSegments: 3,
   });
-  fuseGeo.rotateY(Math.PI / 2);
-  fuseGeo.translate(-0.39, 0.12, 0);
+  fuseGeo.rotateY(-Math.PI / 2);
+  fuseGeo.translate(0.39, 0.12, 0);
   const cabin = new THREE.Mesh(fuseGeo, bodyMat);
   cabin.castShadow = true;
   cabin.receiveShadow = true;
@@ -703,8 +703,8 @@ export function buildRealisticSeahawk(accentHex = 0x64748b, isInteractive = fals
     bevelSize: 0.06,
     bevelSegments: 2,
   });
-  glassGeo.rotateY(Math.PI / 2);
-  glassGeo.translate(-0.48, 0.16, 0);
+  glassGeo.rotateY(-Math.PI / 2);
+  glassGeo.translate(0.48, 0.16, 0);
   group.add(new THREE.Mesh(glassGeo, heloGlassMat));
 
   // Center windshield mullion pillar for crisp faceted realism
@@ -847,7 +847,7 @@ export function buildRealisticSeahawk(accentHex = 0x64748b, isInteractive = fals
   stabShape.lineTo(-0.84, -0.34);
   stabShape.closePath();
   const stabGeo = new THREE.ExtrudeGeometry(stabShape, { depth: 0.05, bevelEnabled: false });
-  stabGeo.rotateX(Math.PI / 2);
+  stabGeo.rotateX(-Math.PI / 2);
   const stabilator = new THREE.Mesh(stabGeo, bodyMat);
   stabilator.position.set(0, 0.84, 4.02);
   group.add(stabilator);

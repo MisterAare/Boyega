@@ -85,6 +85,19 @@
   animation: sheet-swap-fade 110ms ease-out;
 }
 
+@keyframes helo-rotor-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.helo-rotor-bar {
+  animation: helo-rotor-sweep 0.28s linear infinite;
+}
+
 @media print {
   @page {
     margin: 12mm;

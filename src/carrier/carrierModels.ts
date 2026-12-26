@@ -311,8 +311,8 @@ function makeTowTractor(yellowMat: THREE.MeshStandardMaterial, darkMat: THREE.Me
     bevelSize: 0.04,
     bevelSegments: 2,
   });
-  bodyGeo.rotateY(Math.PI / 2);
-  bodyGeo.translate(-0.48, 0, 0);
+  bodyGeo.rotateY(-Math.PI / 2);
+  bodyGeo.translate(0.48, 0, 0);
   const chassis = new THREE.Mesh(bodyGeo, yellowMat);
   chassis.castShadow = true;
   g.add(chassis);
@@ -1201,8 +1201,8 @@ export function buildAircraftCarrier(
     bevelSize: 0.04,
     bevelSegments: 2,
   });
-  ftBodyGeo.rotateY(Math.PI / 2);
-  ftBodyGeo.translate(-0.72, 0, 0);
+  ftBodyGeo.rotateY(-Math.PI / 2);
+  ftBodyGeo.translate(0.72, 0, 0);
   const ftBody = new THREE.Mesh(ftBodyGeo, fireRedMat);
   ftBody.castShadow = true;
   fireTruck.add(ftBody);
@@ -1213,7 +1213,7 @@ export function buildAircraftCarrier(
 
   // Sloped wrap-around dark glass cab windshield
   const ftGlass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.44, 0.68), glassMat);
-  ftGlass.position.set(0, 1.26, -1.24);
+  ftGlass.position.set(0, 1.24, -1.32);
   ftGlass.rotation.x = 0.56;
   fireTruck.add(ftGlass);
 

@@ -25,7 +25,11 @@ export type CameraPresetId =
   | 'supply'
   | 'submarine'
   | 'frigate1'
-  | 'frigate2';
+  | 'frigate2'
+  | 'jetPilot'
+  | 'heloPilot'
+  | 'carrierCaptain';
+export type FpvMode = 'none' | 'jetPilot' | 'heloPilot' | 'carrierCaptain';
 export type LaunchPhase = 'parked' | 'preparing' | 'launch' | 'airborne' | 'returning';
 
 export interface FleetTabSpec {
@@ -334,7 +338,90 @@ export const CAMERA_PRESETS: Record<
     pos: [78, 11, -16],
     target: [58, 2.0, -34],
   },
+  jetPilot: {
+    label: 'Jet Pilot',
+    pos: [0, 31, -56],
+    target: [0, 31, -80],
+  },
+  heloPilot: {
+    label: 'Helo Pilot',
+    pos: [42, 16.5, 4],
+    target: [0, 4, 0],
+  },
+  carrierCaptain: {
+    label: 'Bridge Wing',
+    pos: [4.95, 10.15, 7.05],
+    target: [-2.2, 3.8, -24],
+  },
 };
+
+export type RadarContactKind = 'carrier' | 'ship' | 'sub' | 'jet' | 'helo';
+
+export interface RadarContactSnapshot {
+  id: string;
+  label: string;
+  kind: RadarContactKind;
+  x: number;
+  z: number;
+  heading: number;
+  preset: CameraPresetId;
+  tabId?: FleetTabId;
+  color: string;
+}
+
+export interface FlightHudSnapshot {
+  mode: FpvMode;
+  headingDeg: number;
+  pitchDeg: number;
+  rollDeg: number;
+  airspeedKts: number;
+  altitudeFt: number;
+  radarAltFt: number;
+  torquePct: number;
+  fleetSpeedKts: number;
+  fleetCourseDeg: number;
+  windOverDeckKts: number;
+}
+
+export interface FleetTelemetry {
+  carrierHeadingRad: number;
+  contacts: RadarContactSnapshot[];
+  hud: FlightHudSnapshot;
+}
+
+export function createInitialFleetTelemetry(): FleetTelemetry {
+  return {
+    carrierHeadingRad: 0,
+    contacts: [
+      { id: 'carrier', label: 'CVN-78', kind: 'carrier', x: 0, z: 0, heading: 0, preset: 'carrier', tabId: 'summary', color: '#38bdf8' },
+      { id: 'destroyer', label: 'DDG-104', kind: 'ship', x: DESTROYER_POS[0], z: DESTROYER_POS[2], heading: 0, preset: 'destroyer', tabId: 'tech-core', color: '#22d3ee' },
+      { id: 'cruiser', label: 'CG-52', kind: 'ship', x: CRUISER_POS[0], z: CRUISER_POS[2], heading: 0, preset: 'cruiser', tabId: 'ml-projects', color: '#60a5fa' },
+      { id: 'supply', label: 'AOE-6', kind: 'ship', x: SUPPLY_SHIP_POS[0], z: SUPPLY_SHIP_POS[2], heading: 0, preset: 'supply', tabId: 'education', color: '#34d399' },
+      { id: 'submarine', label: 'SSN', kind: 'sub', x: SUBMARINE_POS[0], z: SUBMARINE_POS[2], heading: 0, preset: 'submarine', tabId: 'contact', color: '#fbbf24' },
+      { id: 'frigate1', label: 'FFG-1', kind: 'ship', x: FRIGATE1_POS[0], z: FRIGATE1_POS[2], heading: 0, preset: 'frigate1', tabId: 'hobbies', color: '#94a3b8' },
+      { id: 'frigate2', label: 'FFG-2', kind: 'ship', x: FRIGATE2_POS[0], z: FRIGATE2_POS[2], heading: 0, preset: 'frigate2', tabId: 'viz-projects', color: '#2dd4bf' },
+      { id: 'cap1', label: 'CAP-1', kind: 'jet', x: 0, z: -56, heading: 0, preset: 'jetPilot', color: '#4ade80' },
+      { id: 'cap2', label: 'CAP-2', kind: 'jet', x: -8, z: -64, heading: 0, preset: 'jetPilot', color: '#4ade80' },
+      { id: 'awacs', label: 'E-2D', kind: 'jet', x: 58, z: -16, heading: 0, preset: 'overview', color: '#a78bfa' },
+      { id: 'helo1', label: 'MH-60R', kind: 'helo', x: 42, z: 4, heading: 0, preset: 'heloPilot', color: '#facc15' },
+      { id: 'helo2', label: 'ASW', kind: 'helo', x: 34, z: 22, heading: 0, preset: 'heloPilot', color: '#fde047' },
+      { id: 'vertrep', label: 'VERTREP', kind: 'helo', x: -18, z: 10, heading: 0, preset: 'heloPilot', color: '#fde047' },
+    ],
+    hud: {
+      mode: 'none',
+      headingDeg: 0,
+      pitchDeg: 0,
+      rollDeg: 0,
+      airspeedKts: 365,
+      altitudeFt: 4500,
+      radarAltFt: 230,
+      torquePct: 74,
+      fleetSpeedKts: 22.4,
+      fleetCourseDeg: 0,
+      windOverDeckKts: 28.5,
+    },
+  };
+}
 
 export interface FleetLaunchState {
   tabId: FleetTabId;

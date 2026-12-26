@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   ChevronUp,
@@ -28,14 +28,18 @@ import { CarrierScene } from './components/CarrierScene';
 import { CommandPalette } from './components/CommandPalette';
 import { ContactModal } from './components/ContactModal';
 import { DeckContentDrawer } from './components/DeckContentDrawer';
+import { CockpitHud } from './components/CockpitHud';
 import { RadarMinimap } from './components/RadarMinimap';
 import { ResumeModal } from './components/ResumeModal';
 import {
   CAMERA_PRESETS,
   CameraPresetId,
+  createInitialFleetTelemetry,
   FLEET_TABS,
   FleetLaunchState,
   FleetTabId,
+  FleetTelemetry,
+  FpvMode,
   LaunchActionKind,
   LaunchPhase,
   TimeOfDay,
@@ -77,6 +81,7 @@ function getPhaseLabel(action: LaunchActionKind, phase: LaunchPhase): string {
 export function App() {
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('overview');
   const [cameraNonce, setCameraNonce] = useState(0);
+  const telemetryRef = useRef<FleetTelemetry>(createInitialFleetTelemetry());
   const [launchRequest, setLaunchRequest] = useState<{
     tabId: FleetTabId;
     nonce: number;
@@ -160,6 +165,9 @@ export function App() {
     (tabId: FleetTabId) => {
       setTourActive(false);
       setTourStopIdx(null);
+      setCameraPreset((prev) =>
+        prev === 'jetPilot' || prev === 'heloPilot' || prev === 'carrierCaptain' ? 'overview' : prev,
+      );
       markVisited(tabId);
       setActiveTabId(tabId);
       setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1, focusOnly: false }));
@@ -174,6 +182,9 @@ export function App() {
     (tabId: FleetTabId) => {
       setTourActive(false);
       setTourStopIdx(null);
+      setCameraPreset((prev) =>
+        prev === 'jetPilot' || prev === 'heloPilot' || prev === 'carrierCaptain' ? 'overview' : prev,
+      );
       markVisited(tabId);
       setActiveTabId(tabId);
       setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1, focusOnly: true }));
@@ -188,6 +199,9 @@ export function App() {
     (tabId: FleetTabId) => {
       setTourActive(false);
       setTourStopIdx(null);
+      setCameraPreset((prev) =>
+        prev === 'jetPilot' || prev === 'heloPilot' || prev === 'carrierCaptain' ? 'overview' : prev,
+      );
       markVisited(tabId);
       setActiveTabId(tabId);
       setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1, focusOnly: true }));
@@ -200,6 +214,7 @@ export function App() {
 
   const handleTriggerDemo = useCallback(() => {
     setActiveTabId(null);
+    setCameraPreset('overview');
     setMotionPaused(false);
     setAirShowNonce((n) => n + 1);
     showToast('Strike Group demo: Jet, Missile & Helo launched');
@@ -349,14 +364,24 @@ export function App() {
   }, []);
 
   const handleRadarSelect = useCallback(
-    (preset: CameraPresetId, tabId: FleetTabId) => {
+    (preset: CameraPresetId, tabId?: FleetTabId) => {
       setTourActive(false);
       setTourStopIdx(null);
-      handleSelectCamera(preset);
-      handleOpenDirect(tabId);
+      if (tabId) {
+        handleSelectCamera(preset);
+        handleOpenDirect(tabId);
+      } else {
+        setActiveTabId(null);
+        handleSelectCamera(preset);
+      }
     },
     [handleSelectCamera, handleOpenDirect],
   );
+
+  const activeFpvMode: FpvMode =
+    cameraPreset === 'jetPilot' || cameraPreset === 'heloPilot' || cameraPreset === 'carrierCaptain'
+      ? cameraPreset
+      : 'none';
 
   const activeTourStop = tourActive && tourStopIdx !== null ? TOUR_STOPS[tourStopIdx] : null;
 
@@ -442,7 +467,17 @@ export function App() {
         onTabClick={triggerTabLaunch}
         onLaunchStateChange={setLaunchState}
         onOpenTabReady={handleOpenTabReady}
+        telemetryRef={telemetryRef}
       />
+
+      {/* Lazy-Mounted First-Person Cockpit / Bridge HUD (only mounted when FPV view is active) */}
+      {activeFpvMode !== 'none' && (
+        <CockpitHud
+          mode={activeFpvMode}
+          telemetryRef={telemetryRef}
+          onExit={() => handleSelectCamera('overview')}
+        />
+      )}
 
       {/* Crisp Glassmorphic Top Bar (auto-adapts contrast across Day, Dusk & Night) */}
       <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] lg:p-4 flex items-center justify-between gap-2">
@@ -639,6 +674,39 @@ export function App() {
                 </button>
               );
             })}
+            {/* First-Person Cockpit & Bridge Views */}
+            <div className={`col-span-2 border-t pt-1.5 mt-0.5 ${isDarkUi ? 'border-white/10' : 'border-slate-900/[0.08]'}`}>
+              <div className={`px-2 pb-1 font-mono text-[9px] font-bold uppercase tracking-widest ${isDarkUi ? 'text-emerald-300/80' : 'text-slate-500'}`}>
+                First-Person Views
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['jetPilot', 'heloPilot', 'carrierCaptain'] as const).map((fpvId) => {
+                  const active = cameraPreset === fpvId;
+                  return (
+                    <button
+                      key={fpvId}
+                      type="button"
+                      onClick={() => {
+                        setActiveTabId(null);
+                        handleSelectCamera(fpvId);
+                        setViewsMenuOpen(false);
+                      }}
+                      className={`px-2 min-h-[38px] lg:min-h-[32px] rounded-xl text-[10.5px] font-semibold active:scale-95 transition-all duration-150 whitespace-nowrap ${
+                        active
+                          ? isDarkUi
+                            ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                            : 'bg-[#0F172A] text-white shadow-sm'
+                          : isDarkUi
+                            ? 'bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20'
+                            : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {CAMERA_PRESETS[fpvId].label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className={`col-span-2 grid grid-cols-2 gap-1 border-t pt-1.5 mt-0.5 ${isDarkUi ? 'border-white/10' : 'border-slate-900/[0.08]'}`}>
               <button
                 type="button"
@@ -984,8 +1052,9 @@ export function App() {
         </nav>
       </div>
 
-      {/* Collapsible Translucent Tactical Radar Minimap (hidden on mobile <768px) */}
+      {/* Left-Side Tactical PPI Radar Scope (desktop pinned + mobile 44px auto-collapse toggle) */}
       <RadarMinimap
+        telemetryRef={telemetryRef}
         activePreset={cameraPreset}
         activeTabId={activeTabId}
         timeOfDay={timeOfDay}
