@@ -88,10 +88,7 @@ export function App() {
   const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
-  const [showLabels, setShowLabels] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    return window.innerWidth >= 1024;
-  });
+  const [showLabels, setShowLabels] = useState<boolean>(true);
   const [motionPaused, setMotionPaused] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

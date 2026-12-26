@@ -32,16 +32,16 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   const dh = h;
 
   // Base weathered non-skid charcoal asphalt
-  ctx.fillStyle = '#2B3139';
+  ctx.fillStyle = '#252B33';
   ctx.fillRect(0, 0, dw, dh);
 
   // Fine non-skid grit speckle for crisp realism close-up
-  for (let i = 0; i < 8500; i++) {
+  for (let i = 0; i < 11000; i++) {
     const x = Math.random() * dw;
     const y = Math.random() * dh;
-    const v = 26 + Math.floor(Math.random() * 38);
-    ctx.fillStyle = `rgba(${v},${v + 3},${v + 7},0.32)`;
-    ctx.fillRect(x, y, 4, 4);
+    const v = 22 + Math.floor(Math.random() * 38);
+    ctx.fillStyle = `rgba(${v},${v + 3},${v + 7},0.34)`;
+    ctx.fillRect(x, y, 3, 3);
   }
 
   // Broad oil/salt weathering washes
@@ -83,13 +83,13 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   ctx.strokeRect(42, 46, dw - 84, dh - 92);
   ctx.setLineDash([]);
 
-  // Bow hull number "78" weathered crisp white
+  // Bow hull number "78" weathered matte off-white (never clips in harsh midday sun)
   ctx.save();
-  ctx.fillStyle = '#E8EEF4';
+  ctx.fillStyle = '#D8E0E8';
   ctx.font = 'bold 178px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.globalAlpha = 0.88;
+  ctx.globalAlpha = 0.84;
   ctx.fillText('78', dw * 0.56, 195);
   ctx.restore();
 
@@ -161,37 +161,50 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   ctx.translate(dw * 0.28, dh * 0.58);
   ctx.rotate(-0.19);
 
-  // Heavy rubber tire touchdown streaks (realistic carrier landing wear!)
+  // Heavy rubber tire touchdown streaks & subtle hydraulic oil wear in landing zone
   const skidGrad = ctx.createLinearGradient(0, -400, 0, 540);
-  skidGrad.addColorStop(0, 'rgba(10,12,16,0.1)');
-  skidGrad.addColorStop(0.55, 'rgba(10,12,16,0.58)');
-  skidGrad.addColorStop(1, 'rgba(10,12,16,0.2)');
+  skidGrad.addColorStop(0, 'rgba(10,12,16,0.08)');
+  skidGrad.addColorStop(0.55, 'rgba(10,12,16,0.62)');
+  skidGrad.addColorStop(1, 'rgba(10,12,16,0.22)');
   ctx.fillStyle = skidGrad;
-  ctx.fillRect(-72, -620, 144, 1280);
+  ctx.fillRect(-76, -620, 152, 1280);
+  // Individual main-gear twin tire tracks
+  ctx.fillStyle = 'rgba(7,9,12,0.52)';
+  for (const tx of [-34, -22, 22, 34]) {
+    ctx.fillRect(tx, -380, 6, 860);
+  }
+  for (let i = 0; i < 10; i++) {
+    const oy = -180 + i * 74;
+    const og = ctx.createRadialGradient((i % 2 === 0 ? -18 : 16), oy, 2, (i % 2 === 0 ? -18 : 16), oy, 28);
+    og.addColorStop(0, 'rgba(8,10,14,0.34)');
+    og.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = og;
+    ctx.fillRect(-48, oy - 28, 96, 56);
+  }
 
-  // Outer crisp white foul lines with red warning dashes
-  ctx.fillStyle = '#E2E8F0';
+  // Outer crisp off-white foul lines with red warning dashes
+  ctx.fillStyle = '#D5DDE6';
   ctx.fillRect(-194, -685, 16, 1370);
   ctx.fillRect(178, -685, 16, 1370);
-  ctx.fillStyle = '#C83E3B';
+  ctx.fillStyle = '#B83936';
   for (let y = -685; y < 685; y += 84) {
     ctx.fillRect(-194, y, 16, 40);
     ctx.fillRect(178, y, 16, 40);
   }
 
   // Yellow shoulder guide rails
-  ctx.fillStyle = '#E5B84B';
+  ctx.fillStyle = '#D8AE45';
   ctx.fillRect(-152, -685, 9, 1370);
   ctx.fillRect(143, -685, 9, 1370);
 
-  // Dashed white landing centerline & optical touchdown boxes
-  ctx.fillStyle = '#F8FAFC';
+  // Dashed off-white landing centerline & optical touchdown boxes
+  ctx.fillStyle = '#DFE6EE';
   for (let y = -640; y < 640; y += 108) {
     ctx.fillRect(-8, y, 16, 56);
   }
 
-  // Aft white landing threshold chevrons
-  ctx.fillStyle = '#F1F5F9';
+  // Aft landing threshold chevrons
+  ctx.fillStyle = '#DCE3EB';
   for (const cx of [-92, -32, 32, 92]) {
     ctx.fillRect(cx - 12, 575, 24, 52);
   }
@@ -240,8 +253,8 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   ctx.stroke();
   ctx.restore();
 
-  // Elevator boundary yellow stripes & numbered deck parking spots
-  ctx.strokeStyle = 'rgba(241,245,249,0.58)';
+  // Elevator boundary yellow seams & stenciled elevator numbers (1–4)
+  ctx.strokeStyle = 'rgba(216,174,69,0.62)';
   ctx.lineWidth = 4;
   ctx.setLineDash([16, 10]);
   for (let i = 0; i < 5; i++) {
@@ -252,6 +265,15 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.save();
+  ctx.fillStyle = 'rgba(220,227,235,0.64)';
+  ctx.font = 'bold 34px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('1', dw * 0.92, 610);
+  ctx.fillText('2', dw * 0.92, 860);
+  ctx.fillText('3', dw * 0.92, 1390);
+  ctx.fillText('4', dw * 0.08, 1290);
+  ctx.restore();
 
   // Aft edge chevron bar
   ctx.strokeStyle = '#E5B84B';
@@ -326,35 +348,36 @@ export function createHullSteelTexture(renderer: THREE.WebGLRenderer, baseHex = 
     }
   }
 
-  // Vertical salt crystal & rust drain streaks from scuppers & anchor pockets
-  for (let i = 0; i < 240; i++) {
+  // Vertical salt crystal, rust bleed & upper exhaust soot drain streaks from scuppers & hawsepipes
+  for (let i = 0; i < 300; i++) {
     const x = rand() * size;
     const y = rand() * size * 0.78;
-    const len = 45 + rand() * 210;
-    const w = 1.5 + rand() * 5;
+    const len = 48 + rand() * 230;
+    const w = 1.5 + rand() * 5.5;
     const grad = ctx.createLinearGradient(x, y, x, y + len);
-    if (i % 4 === 0) {
-      grad.addColorStop(0, 'rgba(104,60,36,0.22)');
-      grad.addColorStop(0.55, 'rgba(92,54,34,0.09)');
+    if (i % 3 === 0) {
+      grad.addColorStop(0, 'rgba(112,62,34,0.28)');
+      grad.addColorStop(0.55, 'rgba(92,52,32,0.12)');
       grad.addColorStop(1, 'rgba(0,0,0,0)');
-    } else if (i % 3 === 0) {
-      grad.addColorStop(0, 'rgba(226,238,248,0.14)');
+    } else if (i % 4 === 0) {
+      grad.addColorStop(0, 'rgba(216,228,238,0.13)');
       grad.addColorStop(1, 'rgba(0,0,0,0)');
     } else {
-      grad.addColorStop(0, 'rgba(30,42,54,0.16)');
+      grad.addColorStop(0, 'rgba(22,30,40,0.24)');
       grad.addColorStop(1, 'rgba(0,0,0,0)');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, w, len);
   }
 
-  // Subtle weathered boot-top darkening & sea-spray waterline fouling near bottom edge
-  const grime = ctx.createLinearGradient(0, size * 0.72, 0, size);
-  grime.addColorStop(0, 'rgba(18,28,36,0)');
-  grime.addColorStop(0.65, 'rgba(20,30,38,0.26)');
-  grime.addColorStop(1, 'rgba(12,22,28,0.48)');
+  // Dark weathered boot-top band & sea-spray waterline fouling near bottom edge
+  const grime = ctx.createLinearGradient(0, size * 0.70, 0, size);
+  grime.addColorStop(0, 'rgba(16,24,32,0)');
+  grime.addColorStop(0.55, 'rgba(18,26,34,0.34)');
+  grime.addColorStop(0.84, 'rgba(12,19,25,0.68)');
+  grime.addColorStop(1, 'rgba(10,16,22,0.78)');
   ctx.fillStyle = grime;
-  ctx.fillRect(0, size * 0.72, size, size * 0.28);
+  ctx.fillRect(0, size * 0.70, size, size * 0.30);
 
   return setupTex(c, renderer, true, 4, 1);
 }
@@ -394,7 +417,7 @@ export function createHullSteelReliefMaps(renderer: THREE.WebGLRenderer): {
       bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
       bctx.fillRect(x + off + 1, y + 1, 62, 30);
 
-      const rv = 152 + Math.floor(rand() * 48);
+      const rv = 158 + Math.floor(rand() * 44);
       rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
       rctx.fillRect(x + off + 1, y + 1, 62, 30);
     }
@@ -480,9 +503,9 @@ export function createWakeTexture(renderer: THREE.WebGLRenderer): THREE.CanvasTe
   const drawWakeArm = (sign: -1 | 1) => {
     for (let layer = 0; layer < 2; layer++) {
       const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, layer === 0 ? 'rgba(255,255,255,0.92)' : 'rgba(232,248,255,0.44)');
-      grad.addColorStop(0.45, layer === 0 ? 'rgba(236,249,255,0.48)' : 'rgba(210,236,252,0.2)');
-      grad.addColorStop(1, 'rgba(200,230,248,0)');
+      grad.addColorStop(0, layer === 0 ? 'rgba(232,240,247,0.86)' : 'rgba(214,232,244,0.40)');
+      grad.addColorStop(0.45, layer === 0 ? 'rgba(216,232,244,0.44)' : 'rgba(196,222,240,0.18)');
+      grad.addColorStop(1, 'rgba(185,216,236,0)');
       ctx.strokeStyle = grad;
       ctx.lineWidth = layer === 0 ? 9 : 26;
       ctx.lineCap = 'round';

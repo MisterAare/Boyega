@@ -1210,7 +1210,7 @@ export function CarrierScene({
         rim.intensity = 0.52;
         scene.background = new THREE.Color(0xd19f89);
         (scene.fog as THREE.FogExp2).color.setHex(0xd19f89);
-        (scene.fog as THREE.FogExp2).density = 0.0024;
+        (scene.fog as THREE.FogExp2).density = 0.0026;
         skyMat.uniforms.topColor.value.setHex(0x1f3564);
         skyMat.uniforms.midColor.value.setHex(0x8e6b8a);
         skyMat.uniforms.horizonColor.value.setHex(0xe6a882);
@@ -1228,7 +1228,7 @@ export function CarrierScene({
         crepuscularRays.group.visible = getQualityTier() !== 'low';
         carrier.deckFloodLights.forEach((l) => (l.intensity = 2.6));
         deckEdgeLights.visible = true;
-        renderer.toneMappingExposure = 0.94;
+        renderer.toneMappingExposure = 0.90;
       } else if (mode === 'night') {
         sunBaseOffset.set(-42, 54, 28);
         sun.color.setHex(0x9ec5fe);
@@ -1240,7 +1240,7 @@ export function CarrierScene({
         rim.intensity = 0.36;
         scene.background = new THREE.Color(0x0a1628);
         (scene.fog as THREE.FogExp2).color.setHex(0x0a1628);
-        (scene.fog as THREE.FogExp2).density = 0.0028;
+        (scene.fog as THREE.FogExp2).density = 0.0030;
         skyMat.uniforms.topColor.value.setHex(0x040914);
         skyMat.uniforms.midColor.value.setHex(0x0d213d);
         skyMat.uniforms.horizonColor.value.setHex(0x183153);
@@ -1258,37 +1258,37 @@ export function CarrierScene({
         crepuscularRays.group.visible = false;
         carrier.deckFloodLights.forEach((l) => (l.intensity = 6.2));
         deckEdgeLights.visible = true;
-        renderer.toneMappingExposure = 0.90;
+        renderer.toneMappingExposure = 0.88;
       } else {
         sunBaseOffset.set(48, 68, 28);
-        sun.color.setHex(0xfff6e8);
-        sun.intensity = 1.95;
-        hemi.color.setHex(0xdbeafe);
-        hemi.groundColor.setHex(0x1e4a6e);
-        hemi.intensity = 0.88;
-        rim.color.setHex(0xc7e2f7);
-        rim.intensity = 0.44;
+        sun.color.setHex(0xfff1d6);
+        sun.intensity = 1.82;
+        hemi.color.setHex(0xb4d8ff);
+        hemi.groundColor.setHex(0x163852);
+        hemi.intensity = 0.94;
+        rim.color.setHex(0xbfe0fa);
+        rim.intensity = 0.38;
         scene.background = new THREE.Color(horizonHex);
         (scene.fog as THREE.FogExp2).color.setHex(horizonHex);
-        (scene.fog as THREE.FogExp2).density = 0.002;
+        (scene.fog as THREE.FogExp2).density = 0.00235;
         skyMat.uniforms.topColor.value.setHex(0x1e5388);
         skyMat.uniforms.midColor.value.setHex(0x74a3cb);
         skyMat.uniforms.horizonColor.value.setHex(horizonHex);
         skyMat.uniforms.uSunDir.value.set(48, 68, 28).normalize();
-        skyMat.uniforms.uSunColor.value.setHex(0xfff4de);
-        skyMat.uniforms.uSunStrength.value = 0.42;
+        skyMat.uniforms.uSunColor.value.setHex(0xfff2d8);
+        skyMat.uniforms.uSunStrength.value = 0.38;
         skyEnvMat.uniforms.uTop.value.setHex(0x1b4e84);
         skyEnvMat.uniforms.uMid.value.setHex(0x6da1cc);
         skyEnvMat.uniforms.uHorizon.value.setHex(horizonHex);
         skyEnvMat.uniforms.uSunDir.value.set(48, 68, 28).normalize();
         oceanUniforms.uSunDir.value.set(48, 68, 28).normalize();
-        oceanUniforms.uSunColor.value.setHex(0xfff4de);
-        oceanUniforms.uSunIntensity.value = 0.72;
+        oceanUniforms.uSunColor.value.setHex(0xfff2d8);
+        oceanUniforms.uSunIntensity.value = 0.66;
         raymarchedClouds.setAtmosphere('afternoon');
         crepuscularRays.group.visible = getQualityTier() !== 'low';
         carrier.deckFloodLights.forEach((l) => (l.intensity = 0));
         deckEdgeLights.visible = false;
-        renderer.toneMappingExposure = 0.95;
+        renderer.toneMappingExposure = 0.91;
       }
       // Re-bake IBL ONCE per mode switch (never per frame)
       const nextEnv = pmrem.fromScene(skyEnvScene, 0.025);
