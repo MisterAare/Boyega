@@ -15,6 +15,9 @@ export interface GerstnerWaveSpec {
  */
 export const FLEET_SEA_SPEED = 5.4;
 
+/** Floating-origin wrap distance so the strike group sails endlessly with zero float jitter */
+export const ORIGIN_WRAP_DISTANCE = 2000;
+
 /**
  * 4-wave directional ocean spectrum — single source of truth shared identically between
  * the GPU vertex/fragment shaders and CPU 4-point hull buoyancy sampling.
@@ -39,6 +42,7 @@ export function sampleGerstnerSurface(
   z: number,
   time: number,
   out: GerstnerSample,
+  worldOffsetZ = 0,
 ): GerstnerSample {
   let y = 0;
   let dHdx = 0;
@@ -47,8 +51,8 @@ export function sampleGerstnerSurface(
   let jzz = 1;
   let jxz = 0;
 
-  // Sea moves backward (+Z) relative to ships cruising forward (-Z)
-  const zEff = z - time * FLEET_SEA_SPEED;
+  // True world-space Z coordinate (stationary ocean swells sliced by the moving strike group)
+  const zEff = z + worldOffsetZ;
 
   for (let i = 0; i < GERSTNER_WAVES.length; i++) {
     const w = GERSTNER_WAVES[i];
@@ -99,14 +103,15 @@ export function applyHullBuoyancy(
   damping = 4.2,
   yawOffset = 0,
   rollBias = 0,
+  worldOffsetZ = 0,
 ): void {
   const sinY = Math.sin(yawOffset);
   const cosY = Math.cos(yawOffset);
 
-  sampleGerstnerSurface(worldX - sinY * halfLength, worldZ - cosY * halfLength, time, _sBow);
-  sampleGerstnerSurface(worldX + sinY * halfLength, worldZ + cosY * halfLength, time, _sStern);
-  sampleGerstnerSurface(worldX - cosY * halfWidth, worldZ + sinY * halfWidth, time, _sPort);
-  sampleGerstnerSurface(worldX + cosY * halfWidth, worldZ - sinY * halfWidth, time, _sStbd);
+  sampleGerstnerSurface(worldX - sinY * halfLength, worldZ - cosY * halfLength, time, _sBow, worldOffsetZ);
+  sampleGerstnerSurface(worldX + sinY * halfLength, worldZ + cosY * halfLength, time, _sStern, worldOffsetZ);
+  sampleGerstnerSurface(worldX - cosY * halfWidth, worldZ + sinY * halfWidth, time, _sPort, worldOffsetZ);
+  sampleGerstnerSurface(worldX + cosY * halfWidth, worldZ - sinY * halfWidth, time, _sStbd, worldOffsetZ);
 
   const avgY = (_sBow.height + _sStern.height + _sPort.height + _sStbd.height) * 0.25;
   const targetY = baseY + avgY * 0.62 * stiffness;
@@ -126,6 +131,7 @@ function buildGerstnerGlsl(): string {
 
   return `
     uniform float uTime;
+    uniform float uWorldOffsetZ;
     uniform float uSunIntensity;
     uniform vec3 uSunDir;
     uniform vec3 uSunColor;
@@ -151,8 +157,8 @@ function buildGerstnerGlsl(): string {
       speeds[2] = ${speeds.split(', ')[2]};
       speeds[3] = ${speeds.split(', ')[3]};
 
-      // Scroll ocean backward (+Z) opposite the Strike Group heading (-Z)
-      vec2 xzEff = vec2(xz.x, xz.y - t * float(${FLEET_SEA_SPEED.toFixed(2)}));
+      // True world-space ocean coordinates (stationary swells sliced by moving hulls)
+      vec2 xzEff = vec2(xz.x, xz.y + uWorldOffsetZ);
 
       disp = vec3(0.0);
       vec3 tangent = vec3(1.0, 0.0, 0.0);
@@ -200,6 +206,7 @@ function buildGerstnerGlsl(): string {
 
 export interface OceanUniforms {
   uTime: { value: number };
+  uWorldOffsetZ: { value: number };
   uSunIntensity: { value: number };
   uSunDir: { value: THREE.Vector3 };
   uSunColor: { value: THREE.Color };
@@ -212,8 +219,8 @@ export interface OceanUniforms {
 /**
  * Matte Open-Ocean Surface (zero glassy clearcoat or mirror glare):
  * Uses MeshStandardMaterial with high roughness + very low envMapIntensity so the ocean
- * reads like crisp dark maritime seawater with choppy directional swells, whitecaps, and
- * bow-to-stern speed streaks rushing past the moving Carrier Strike Group.
+ * reads like crisp dark maritime seawater with choppy directional swells and whitecaps
+ * physically stationary in world space while the Carrier Strike Group advances through them.
  */
 export function createGerstnerOceanMaterial(
   flowMap: THREE.CanvasTexture,
@@ -222,6 +229,7 @@ export function createGerstnerOceanMaterial(
 ): { material: THREE.MeshStandardMaterial; uniforms: OceanUniforms } {
   const uniforms: OceanUniforms = {
     uTime: { value: 0 },
+    uWorldOffsetZ: { value: 0 },
     uSunIntensity: { value: 1.0 },
     uSunDir: { value: new THREE.Vector3(48, 68, 28).normalize() },
     uSunColor: { value: new THREE.Color(0xfff4de) },
@@ -255,7 +263,7 @@ export function createGerstnerOceanMaterial(
         vec3 _gNorm;
         float _gJac;
         evalGerstner(_gWp.xz, uTime, _gDisp, _gNorm, _gJac);
-        float _distAtten = 1.0 - smoothstep(140.0, 260.0, length(_gWp.xz));
+        float _distAtten = 1.0 - smoothstep(140.0, 260.0, length(_gWp.xz - vec2(0.0, cameraPosition.z)));
         objectNormal = normalize(mix(objectNormal, _gNorm, _distAtten));`,
       )
       .replace(
@@ -274,6 +282,7 @@ export function createGerstnerOceanMaterial(
         '#include <common>',
         `#include <common>
         uniform float uTime;
+        uniform float uWorldOffsetZ;
         uniform float uSunIntensity;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
@@ -304,9 +313,9 @@ export function createGerstnerOceanMaterial(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // Scrolling world coordinates moving backward (+Z) as the fleet steams forward (-Z)
-        vec2 seaScroll = vec2(vWorldPos.x, vWorldPos.z - uTime * float(${FLEET_SEA_SPEED.toFixed(2)}));
-        vec2 flowDir = (texture2D(uFlowMap, vOceanUv).rg * 2.0 - 1.0) * 0.07;
+        // True world-space ocean coordinates (stationary waves sliced by moving hulls)
+        vec2 seaScroll = vec2(vWorldPos.x, vWorldPos.z + uWorldOffsetZ);
+        vec2 flowDir = (texture2D(uFlowMap, seaScroll * 0.0045).rg * 2.0 - 1.0) * 0.07;
 
         // Multi-directional normal-map wave sampling via finite differences on uDispMap
         vec2 uvA = seaScroll * 0.032 + flowDir * 0.35;
@@ -356,8 +365,8 @@ export function createGerstnerOceanMaterial(
         float streakFine = oceanNoise(vec2(seaScroll.x * 1.15 + 3.7, seaScroll.y * 0.13));
         float speedStreak = smoothstep(0.69, 0.90, streakWide * 0.65 + streakFine * 0.35) * (0.42 + 0.58 * crestT);
 
-        // Broad slow-drifting distant cloud shadows across the open ocean for photographic contrast
-        float cloudShadow = oceanNoise(vec2(vWorldPos.x * 0.011 + uTime * 0.012, vWorldPos.z * 0.009 - uTime * 0.008));
+        // Broad slow-drifting distant cloud shadows anchored in true world space
+        float cloudShadow = oceanNoise(vec2(seaScroll.x * 0.011 + uTime * 0.012, seaScroll.y * 0.009 - uTime * 0.008));
         float cloudBand = smoothstep(0.32, 0.78, cloudShadow);
         baseOcean *= mix(0.76, 1.05, cloudBand);
 

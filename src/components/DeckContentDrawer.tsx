@@ -53,7 +53,50 @@ function ProjectThumb({ imageUrl, title, tool, isMl }: { imageUrl?: string; titl
     </div>
   );
 }
+function TechTagChips({ tool }: { tool: string }) {
+  const tags = tool
+    .split(/\s*(?:·|\||,|\/|•)\s*/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (tags.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tags.map((tag) => (
+        <span
+          key={tag}
+          className="inline-flex items-center px-2 py-0.5 rounded-md bg-sky-50 text-[#0369A1] border border-sky-200/70 text-[10.5px] font-medium leading-tight"
+        >
+          {tag}
+        </span>
+      ))}
+    </div>
+  );
+}
 
+function ProjectDescription({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = text.length > 130;
+  return (
+    <div>
+      <p
+        className={`text-[15px] leading-[1.5] md:text-[11px] md:leading-relaxed text-slate-600 ${
+          canExpand && !expanded ? 'line-clamp-3 md:line-clamp-none' : ''
+        }`}
+      >
+        {text}
+      </p>
+      {canExpand && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="md:hidden mt-1 text-xs font-semibold text-[#0284C7] hover:text-[#0369A1] transition-colors"
+        >
+          {expanded ? 'Show less' : 'Read more'}
+        </button>
+      )}
+    </div>
+  );
+}
 interface DeckContentDrawerProps {
   tabId: FleetTabId | null;
   onClose: () => void;
@@ -73,26 +116,77 @@ export function DeckContentDrawer({
   const [liveEmbed, setLiveEmbed] = useState<{ title: string; url: string } | null>(null);
   const [snapDvh, setSnapDvh] = useState<45 | 68 | 92>(68);
   const [dragDvh, setDragDvh] = useState<number | null>(null);
+  const [renderedTabId, setRenderedTabId] = useState<FleetTabId | null>(tabId);
+  const [isEntered, setIsEntered] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const wasOpenRef = useRef(false);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef({ y: 0, startDvh: 68, dragging: false });
+  const swipeRef = useRef({ x: 0, y: 0, active: false });
 
-  const stop = useMemo(() => VILLAGE_STOPS.find((s) => s.id === tabId) ?? null, [tabId]);
-  const specIdx = FLEET_TABS.findIndex((j) => j.id === tabId);
+  useEffect(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (tabId) {
+      const openingFromClosed = !wasOpenRef.current;
+      wasOpenRef.current = true;
+      setRenderedTabId(tabId);
+      setIsClosing(false);
+      setDragDvh(null);
+      if (openingFromClosed) {
+        setSnapDvh(68);
+        setIsEntered(false);
+        const raf = window.requestAnimationFrame(() => setIsEntered(true));
+        return () => window.cancelAnimationFrame(raf);
+      }
+      setIsEntered(true);
+      bodyScrollRef.current?.scrollTo({ top: 0 });
+    } else {
+      wasOpenRef.current = false;
+      setLiveEmbed(null);
+      setIsEntered(false);
+      setIsClosing(false);
+      setRenderedTabId(null);
+    }
+  }, [tabId]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const activeId = tabId ?? renderedTabId;
+  const stop = useMemo(() => VILLAGE_STOPS.find((s) => s.id === activeId) ?? null, [activeId]);
+  const specIdx = FLEET_TABS.findIndex((j) => j.id === activeId);
   const spec = specIdx >= 0 ? FLEET_TABS[specIdx] : null;
   const prevSpec = specIdx >= 0 ? FLEET_TABS[(specIdx - 1 + FLEET_TABS.length) % FLEET_TABS.length] : null;
   const nextSpec = specIdx >= 0 ? FLEET_TABS[(specIdx + 1) % FLEET_TABS.length] : null;
 
-  useEffect(() => {
-    if (!tabId) {
-      setLiveEmbed(null);
+  const handleAnimatedClose = () => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      onClose();
       return;
     }
-    setSnapDvh(68);
+    if (isClosing) return;
+    setIsClosing(true);
     setDragDvh(null);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, 260);
+  };
+
+  useEffect(() => {
+    if (!tabId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (liveEmbed) setLiveEmbed(null);
-        else onClose();
+        else handleAnimatedClose();
       } else if (!liveEmbed && e.key === 'ArrowRight' && nextSpec) {
         onLaunchNext(nextSpec.id);
       } else if (!liveEmbed && e.key === 'ArrowLeft' && prevSpec) {
@@ -101,7 +195,8 @@ export function DeckContentDrawer({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tabId, onClose, liveEmbed, nextSpec, prevSpec, onLaunchNext]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabId, onClose, liveEmbed, nextSpec, prevSpec, onLaunchNext, isClosing]);
 
   const handleCopy = (val: string, key: string) => {
     if (navigator.clipboard) navigator.clipboard.writeText(val).catch(() => {});
@@ -109,17 +204,22 @@ export function DeckContentDrawer({
     setTimeout(() => setCopiedKey(null), 1600);
   };
 
-  if (!tabId || !stop || !spec) return null;
+  if (!activeId || !stop || !spec) return null;
 
   const whatsappHref = `https://wa.me/${PROFILE.phone.replace(/[^0-9]/g, '')}`;
   const deepLinkUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}#tab=${tabId}` : '';
+    typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}#tab=${activeId}` : '';
 
   const activeDvh = dragDvh ?? snapDvh;
+  const sheetOffsetDvh = !isEntered || isClosing ? 96 : Math.max(0, 92 - activeDvh);
+  const visibleMobileOffsetDvh = Math.max(0, 92 - activeDvh);
+  const scrimVisible = isEntered && !isClosing;
+
   const cycleSnap = () => {
     setSnapDvh((prev) => (prev === 68 ? 92 : prev === 92 ? 45 : 68));
   };
   const onHandlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    swipeRef.current.active = false;
     dragStartRef.current.y = e.clientY;
     dragStartRef.current.startDvh = snapDvh;
     dragStartRef.current.dragging = true;
@@ -129,7 +229,7 @@ export function DeckContentDrawer({
     if (!dragStartRef.current.dragging) return;
     const deltaPx = dragStartRef.current.y - e.clientY;
     const vh = Math.max(window.innerHeight, 1);
-    const next = Math.max(36, Math.min(94, dragStartRef.current.startDvh + (deltaPx / vh) * 100));
+    const next = Math.max(18, Math.min(92, dragStartRef.current.startDvh + (deltaPx / vh) * 100));
     setDragDvh(next);
   };
   const onHandlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -141,6 +241,10 @@ export function DeckContentDrawer({
     // Tap without dragging toggles between reading (68) and full (92)
     if (Math.abs(dragStartRef.current.y - e.clientY) < 6) {
       setSnapDvh((prev) => (prev === 92 ? 68 : 92));
+      return;
+    }
+    if (current < 28) {
+      handleAnimatedClose();
       return;
     }
     const snaps: (45 | 68 | 92)[] = [45, 68, 92];
@@ -156,16 +260,69 @@ export function DeckContentDrawer({
     setSnapDvh(nearest);
   };
 
+  const onSheetTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (typeof window === 'undefined' || window.innerWidth >= 768 || liveEmbed || dragStartRef.current.dragging) {
+      swipeRef.current.active = false;
+      return;
+    }
+    const t = e.touches[0];
+    if (!t) return;
+    swipeRef.current = { x: t.clientX, y: t.clientY, active: true };
+  };
+
+  const onSheetTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    if (!swipeRef.current.active) return;
+    swipeRef.current.active = false;
+    if (typeof window === 'undefined' || window.innerWidth >= 768 || liveEmbed || dragStartRef.current.dragging) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - swipeRef.current.x;
+    const dy = t.clientY - swipeRef.current.y;
+    if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+      if (dx < 0 && nextSpec) onLaunchNext(nextSpec.id);
+      else if (dx > 0 && prevSpec) onLaunchNext(prevSpec.id);
+    }
+  };
+
+  const mobilePrimaryCta = stop.repoUrl
+    ? { type: 'link' as const, label: stop.repoUrl.label, url: stop.repoUrl.url, icon: 'code' as const }
+    : stop.projects && stop.projects.length > 0
+      ? {
+          type: 'link' as const,
+          label: stop.projects[0].ctaLabel || 'View Project',
+          url: stop.projects[0].url,
+          icon: 'external' as const,
+        }
+      : stop.isSummary
+        ? { type: 'button' as const, label: 'Open CV', onClick: onOpenResume, icon: 'file' as const }
+        : stop.isContactHub
+          ? { type: 'button' as const, label: 'Message', onClick: () => onOpenContact(), icon: 'mail' as const }
+          : null;
+
   return (
     <>
+      {/* Dimmed Mobile Backdrop Scrim — taps dismiss sheet & block accidental 3D fleet clicks */}
+      <div
+        aria-hidden="true"
+        onClick={handleAnimatedClose}
+        className={`no-print md:hidden fixed inset-0 z-30 bg-[rgba(10,20,35,0.42)] transition-opacity duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          scrimVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      />
+
       <div className="no-print pointer-events-none fixed inset-0 z-30 flex items-end justify-center lg:items-start lg:justify-end lg:pt-[72px] lg:pr-4 lg:pb-[88px]">
         <aside
           role="dialog"
           aria-modal="false"
           aria-label={`${stop.title} details`}
-          style={{ ['--sheet-h' as string]: `${activeDvh}dvh` }}
-          className={`pointer-events-auto w-full lg:w-[412px] h-[var(--sheet-h)] md:h-auto md:max-h-[76dvh] lg:max-h-full rounded-t-2xl lg:rounded-2xl bg-white/97 backdrop-blur-md border border-slate-200/90 text-slate-900 shadow-2xl flex flex-col overflow-hidden ${
-            dragDvh === null ? 'transition-[height,max-height] duration-200 ease-out' : ''
+          onTouchStart={onSheetTouchStart}
+          onTouchEnd={onSheetTouchEnd}
+          style={{
+            ['--sheet-y' as string]: `${sheetOffsetDvh}dvh`,
+            ['--body-pad-b' as string]: `calc(${visibleMobileOffsetDvh}dvh + ${mobilePrimaryCta ? 88 : 44}px + env(safe-area-inset-bottom))`,
+          }}
+          className={`pointer-events-auto w-full lg:w-[412px] max-md:h-[92dvh] max-md:[transform:translate3d(0,var(--sheet-y),0)] max-md:will-change-transform md:h-auto md:max-h-[76dvh] lg:max-h-full rounded-t-2xl lg:rounded-2xl max-md:bg-white/99 md:bg-white/97 md:backdrop-blur-md border border-slate-200/90 text-slate-900 shadow-2xl flex flex-col overflow-hidden ${
+            dragDvh === null ? 'max-md:transition-transform max-md:duration-[260ms] max-md:ease-[cubic-bezier(0.22,1,0.36,1)]' : ''
           }`}
         >
           {/* Mobile & tablet draggable grab handle (snaps: 45 / 68 / 92 dvh) */}
@@ -184,7 +341,7 @@ export function DeckContentDrawer({
 
           {/* Header: full-width wrapping title + compact 36px corner icons */}
           <div className="px-4 pb-2.5 pt-0.5 lg:py-3 border-b border-slate-200 bg-white/95 flex items-start justify-between gap-2 shrink-0">
-            <div className="min-w-0 flex-1 pr-1">
+            <div key={activeId} className="min-w-0 flex-1 pr-1 sheet-swap-fade">
               <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-slate-500">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
@@ -222,7 +379,7 @@ export function DeckContentDrawer({
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleAnimatedClose}
                 aria-label="Close panel"
                 className="w-9 h-9 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 flex items-center justify-center transition-colors"
               >
@@ -232,9 +389,14 @@ export function DeckContentDrawer({
           </div>
 
           {/* Scrollable Body with smooth momentum scrolling */}
-          <div className="drawer-scroll flex-1 overflow-y-auto overscroll-contain px-4 py-3 space-y-3.5 bg-white">
+          <div
+            ref={bodyScrollRef}
+            onTouchMove={(e) => e.stopPropagation()}
+            className="drawer-scroll flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 pt-3 max-md:pb-[var(--body-pad-b)] md:pb-3 bg-white"
+          >
+            <div key={activeId} className="space-y-3.5 sheet-swap-fade">
             {stop.summaryText && (
-              <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+              <p className="text-[15px] leading-[1.5] md:text-[13px] md:leading-relaxed text-slate-700">
                 {stop.summaryText}
               </p>
             )}
@@ -294,7 +456,7 @@ export function DeckContentDrawer({
                         {entry.meta}
                       </p>
                     )}
-                    <p className="text-xs text-slate-600 leading-relaxed">{entry.detail}</p>
+                    <p className="text-[15px] leading-[1.5] md:text-xs md:leading-relaxed text-slate-600">{entry.detail}</p>
                   </article>
                 ))}
               </div>
@@ -353,13 +515,13 @@ export function DeckContentDrawer({
                 href={stop.repoUrl.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-2 text-xs font-medium text-slate-800 transition-colors"
+                className="flex items-center justify-between gap-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] px-4 py-2.5 text-sm md:text-xs font-semibold text-white shadow-sm transition-colors"
               >
-                <span className="inline-flex items-center gap-1.5 truncate">
-                  <Code2 className="w-3.5 h-3.5 text-[#0284C7] shrink-0" />
+                <span className="inline-flex items-center gap-2 truncate">
+                  <Code2 className="w-4 h-4 md:w-3.5 md:h-3.5 text-sky-300 shrink-0" />
                   <span className="truncate">{stop.repoUrl.label}</span>
                 </span>
-                <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <ExternalLink className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-300 shrink-0" />
               </a>
             )}
 
@@ -379,12 +541,12 @@ export function DeckContentDrawer({
                         tool={proj.tool}
                         isMl={isMl}
                       />
-                      <div className="p-3 space-y-1.5">
-                        <p className="font-mono text-[10px] font-medium text-[#0284C7]">{proj.tool}</p>
-                        <h3 className="font-display text-xs sm:text-[13px] font-semibold text-slate-900 leading-snug">
+                      <div className="p-3 space-y-2">
+                        <TechTagChips tool={proj.tool} />
+                        <h3 className="font-display text-[15px] md:text-[13px] font-semibold text-slate-900 leading-snug">
                           {proj.title}
                         </h3>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">{proj.description}</p>
+                        <ProjectDescription text={proj.description} />
                         <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                           {isPowerBi && (
                             <button
@@ -483,11 +645,12 @@ export function DeckContentDrawer({
                 </div>
               </div>
             )}
+            </div>
           </div>
 
-          {/* Slim Sticky Footer — Prev / Next Section (44px tall) */}
+          {/* Slim Sticky Footer — Prev / Next Section (tablet & desktop) */}
           {nextSpec && prevSpec && (
-            <div className="sticky bottom-0 px-4 pb-[env(safe-area-inset-bottom)] border-t border-slate-200 bg-slate-50/95 backdrop-blur-sm flex items-center justify-between gap-3 shrink-0 min-h-[44px]">
+            <div className="hidden md:flex sticky bottom-0 px-4 pb-[env(safe-area-inset-bottom)] border-t border-slate-200 bg-slate-50/95 backdrop-blur-sm items-center justify-between gap-3 shrink-0 min-h-[44px]">
               <button
                 type="button"
                 onClick={() => onLaunchNext(prevSpec.id)}
@@ -511,6 +674,66 @@ export function DeckContentDrawer({
             </div>
           )}
         </aside>
+      </div>
+
+      {/* Mobile Fixed Sticky Primary CTA + Pagination Dots (<768px) — stays pinned at bottom edge across GPU translate3d snap states */}
+      <div
+        style={{ transform: scrimVisible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 100%, 0)' }}
+        className="no-print md:hidden fixed inset-x-0 bottom-0 z-40 px-4 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-slate-200 bg-white/99 flex flex-col gap-2 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+      >
+        {mobilePrimaryCta &&
+          (mobilePrimaryCta.type === 'link' ? (
+            <a
+              href={mobilePrimaryCta.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full h-11 px-4 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-colors"
+            >
+              {mobilePrimaryCta.icon === 'code' ? (
+                <Code2 className="w-4 h-4 text-sky-300 shrink-0" />
+              ) : (
+                <ExternalLink className="w-4 h-4 text-sky-300 shrink-0" />
+              )}
+              <span className="truncate">{mobilePrimaryCta.label}</span>
+              <ArrowUpRight className="w-4 h-4 text-slate-300 shrink-0" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={mobilePrimaryCta.onClick}
+              className="w-full h-11 px-4 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-colors"
+            >
+              {mobilePrimaryCta.icon === 'file' ? (
+                <FileText className="w-4 h-4 text-sky-300 shrink-0" />
+              ) : (
+                <Mail className="w-4 h-4 text-sky-300 shrink-0" />
+              )}
+              <span className="truncate">{mobilePrimaryCta.label}</span>
+            </button>
+          ))}
+        <div
+          className="flex items-center justify-center gap-1.5 py-0.5"
+          role="tablist"
+          aria-label="Portfolio sections"
+        >
+          {FLEET_TABS.map((item) => {
+            const active = item.id === activeId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={item.tabLabel}
+                onClick={() => onLaunchNext(item.id)}
+                style={active ? { backgroundColor: spec.accentHex } : undefined}
+                className={`h-1.5 rounded-full transition-all duration-200 ${
+                  active ? 'w-4' : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                }`}
+              />
+            );
+          })}
+        </div>
       </div>
 
       {/* Live Interactive Power BI Report Modal */}

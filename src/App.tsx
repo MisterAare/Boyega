@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Camera,
   ChevronUp,
   Compass,
   Eye,
@@ -9,6 +10,7 @@ import {
   LayoutGrid,
   Mail,
   Moon,
+  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
@@ -75,11 +77,16 @@ function getPhaseLabel(action: LaunchActionKind, phase: LaunchPhase): string {
 export function App() {
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>('overview');
   const [cameraNonce, setCameraNonce] = useState(0);
-  const [launchRequest, setLaunchRequest] = useState<{ tabId: FleetTabId; nonce: number } | null>(null);
+  const [launchRequest, setLaunchRequest] = useState<{
+    tabId: FleetTabId;
+    nonce: number;
+    focusOnly?: boolean;
+  } | null>(null);
   const [airShowNonce, setAirShowNonce] = useState(0);
   const [launchState, setLaunchState] = useState<FleetLaunchState | null>(null);
   const [activeTabId, setActiveTabId] = useState<FleetTabId | null>(null);
   const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [showLabels, setShowLabels] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
@@ -154,9 +161,25 @@ export function App() {
 
   const triggerTabLaunch = useCallback(
     (tabId: FleetTabId) => {
+      setTourActive(false);
+      setTourStopIdx(null);
       markVisited(tabId);
-      setActiveTabId(null);
-      setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1 }));
+      setActiveTabId(tabId);
+      setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1, focusOnly: false }));
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', `#tab=${tabId}`);
+      }
+    },
+    [markVisited],
+  );
+
+  const handleSwitchSection = useCallback(
+    (tabId: FleetTabId) => {
+      setTourActive(false);
+      setTourStopIdx(null);
+      markVisited(tabId);
+      setActiveTabId(tabId);
+      setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1, focusOnly: true }));
       if (typeof window !== 'undefined') {
         window.history.replaceState(null, '', `#tab=${tabId}`);
       }
@@ -166,8 +189,11 @@ export function App() {
 
   const handleOpenDirect = useCallback(
     (tabId: FleetTabId) => {
+      setTourActive(false);
+      setTourStopIdx(null);
       markVisited(tabId);
       setActiveTabId(tabId);
+      setLaunchRequest((prev) => ({ tabId, nonce: (prev?.nonce ?? 0) + 1, focusOnly: true }));
       if (typeof window !== 'undefined') {
         window.history.replaceState(null, '', `#tab=${tabId}`);
       }
@@ -206,7 +232,7 @@ export function App() {
   const handleOpenTabReady = useCallback(
     (tabId: FleetTabId) => {
       markVisited(tabId);
-      setActiveTabId(tabId);
+      setActiveTabId((prev) => prev ?? tabId);
     },
     [markVisited],
   );
@@ -269,6 +295,9 @@ export function App() {
         setIndexOpen((open) => !open);
       } else if (e.key.toLowerCase() === 'l') {
         setShowLabels((v) => !v);
+      } else if (e.key === 'Escape' && (viewsMenuOpen || moreMenuOpen)) {
+        setViewsMenuOpen(false);
+        setMoreMenuOpen(false);
       } else if (e.key === 'Escape' && !activeTabId && !commandOpen && !indexOpen && !resumeOpen && !contactOpen) {
         setTourActive(false);
         setTourStopIdx(null);
@@ -307,7 +336,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTabId, commandOpen, indexOpen, resumeOpen, contactOpen, handleSelectCamera, handleToggleMotion]);
+  }, [activeTabId, commandOpen, indexOpen, resumeOpen, contactOpen, viewsMenuOpen, moreMenuOpen, handleSelectCamera, handleToggleMotion]);
 
   const handleCycleTimeOfDay = useCallback(() => {
     setTimeOfDay((prev) => {
@@ -348,8 +377,56 @@ export function App() {
     'frigate2',
   ];
 
+  const [showGestureHint, setShowGestureHint] = useState(true);
+
+  useEffect(() => {
+    const dismiss = () => setShowGestureHint(false);
+    const timer = window.setTimeout(dismiss, 3200);
+    window.addEventListener('pointerdown', dismiss, { once: true, passive: true });
+    window.addEventListener('touchstart', dismiss, { once: true, passive: true });
+    window.addEventListener('wheel', dismiss, { once: true, passive: true });
+    window.addEventListener('keydown', dismiss, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', dismiss);
+      window.removeEventListener('touchstart', dismiss);
+      window.removeEventListener('wheel', dismiss);
+      window.removeEventListener('keydown', dismiss);
+    };
+  }, []);
+
+  const isDarkUi = timeOfDay !== 'day';
+  const glassSurface =
+    timeOfDay === 'night'
+      ? 'max-md:bg-slate-950/92 md:bg-slate-950/78 border-sky-400/25 text-slate-100'
+      : timeOfDay === 'dusk'
+        ? 'max-md:bg-slate-900/90 md:bg-slate-900/72 border-amber-200/25 text-slate-100'
+        : 'max-md:bg-white/95 md:bg-white/90 border-white/75 text-slate-900';
+  const glassBtnHover = isDarkUi ? 'hover:bg-slate-900/92' : 'hover:bg-white';
+  const mutedText = isDarkUi ? 'text-slate-300' : 'text-slate-500';
+  const handleBrandReset = useCallback(() => {
+    setTourActive(false);
+    setTourStopIdx(null);
+    setActiveTabId(null);
+    setViewsMenuOpen(false);
+    setMoreMenuOpen(false);
+    setIndexOpen(false);
+    setCommandOpen(false);
+    setResumeOpen(false);
+    setContactOpen(false);
+    handleSelectCamera('overview');
+  }, [handleSelectCamera]);
+
   return (
-    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1A6894] text-slate-900 select-none">
+    <div
+      className={`relative w-screen h-[100dvh] overflow-hidden select-none transition-colors duration-500 ${
+        timeOfDay === 'night'
+          ? 'bg-[#081321] text-slate-100'
+          : timeOfDay === 'dusk'
+            ? 'bg-[#2c3552] text-slate-100'
+            : 'bg-[#1A6894] text-slate-900'
+      }`}
+    >
       {/* Full-Viewport 3D Aircraft Carrier Strike Group */}
       <CarrierScene
         cameraPreset={cameraPreset}
@@ -370,23 +447,20 @@ export function App() {
         onOpenTabReady={handleOpenTabReady}
       />
 
-      {/* Crisp Glassmorphic Top Bar */}
+      {/* Crisp Glassmorphic Top Bar (auto-adapts contrast across Day, Dusk & Night) */}
       <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] lg:p-4 flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => {
-            setActiveTabId(null);
-            setViewsMenuOpen(false);
-            handleSelectCamera('overview');
-          }}
+          onClick={handleBrandReset}
+          aria-label="Reset camera to Overview and close open panels"
           title="Return to default Overview"
-          className="pointer-events-auto text-left rounded-xl bg-white/88 backdrop-blur-md hover:bg-white border border-white/75 px-3 h-10 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[44vw] sm:max-w-[50vw] lg:max-w-none transition-colors cursor-pointer"
+          className={`pointer-events-auto text-left rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3 h-9 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[44vw] sm:max-w-[50vw] lg:max-w-none transition-colors cursor-pointer ${glassSurface} ${glassBtnHover}`}
         >
-          <h1 className="font-display text-xs sm:text-sm lg:text-[15px] font-semibold text-slate-900 truncate leading-tight">
+          <h1 className="font-display text-xs sm:text-sm lg:text-[15px] font-semibold truncate leading-tight">
             <span className="sm:hidden">Aare Adegboyega</span>
             <span className="hidden sm:inline">{PROFILE.name}</span>
           </h1>
-          <p className="hidden lg:block text-[11px] text-slate-500 truncate mt-0.5">
+          <p className={`hidden lg:block text-[11px] truncate mt-0.5 ${mutedText}`}>
             {PROFILE.role}
           </p>
         </button>
@@ -397,12 +471,12 @@ export function App() {
             onClick={() => setIndexOpen(true)}
             aria-label="Open quick portfolio directory"
             title="All 12 Sections (G)"
-            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-800 text-xs font-semibold shadow-md transition-colors"
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-semibold shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
           >
-            <LayoutGrid className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7] shrink-0" />
+            <LayoutGrid className={`w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0 ${isDarkUi ? 'text-sky-400' : 'text-[#0284C7]'}`} />
             <span className="hidden lg:inline">Index</span>
             {visitedIds.size > 0 && (
-              <span className="hidden xl:inline font-mono text-[10px] text-slate-400">
+              <span className={`hidden xl:inline font-mono text-[10px] ${isDarkUi ? 'text-slate-400' : 'text-slate-400'}`}>
                 {visitedIds.size}/12
               </span>
             )}
@@ -412,19 +486,19 @@ export function App() {
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label="Search portfolio"
-            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-700 text-xs font-medium shadow-md transition-colors"
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-medium shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
           >
             <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
-            <span className="hidden lg:inline font-mono text-[11px] text-slate-500">⌘K</span>
+            <span className={`hidden lg:inline font-mono text-[11px] ${mutedText}`}>⌘K</span>
           </button>
 
           <button
             type="button"
             onClick={() => setResumeOpen(true)}
             aria-label="View CV"
-            className="inline-flex items-center justify-center gap-1.5 h-10 w-10 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl bg-white/90 hover:bg-white backdrop-blur-md border border-white/75 text-slate-900 text-xs font-semibold shadow-md transition-colors"
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-semibold shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
           >
-            <FileText className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#0284C7]" />
+            <FileText className={`w-4 h-4 lg:w-3.5 lg:h-3.5 ${isDarkUi ? 'text-sky-400' : 'text-[#0284C7]'}`} />
             <span className="hidden lg:inline">CV</span>
           </button>
 
@@ -432,7 +506,7 @@ export function App() {
             type="button"
             onClick={() => handleOpenContact()}
             aria-label="Contact Aare"
-            className="inline-flex items-center justify-center gap-1.5 h-10 min-w-[40px] md:h-11 md:min-w-[44px] px-2.5 md:px-3 lg:h-9 lg:min-w-0 lg:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-9 min-w-[36px] md:h-11 md:min-w-[44px] px-2.5 md:px-3 lg:h-9 lg:min-w-0 lg:px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold shadow-md transition-colors"
           >
             <Mail className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
             <span className="hidden lg:inline">Contact</span>
@@ -443,16 +517,16 @@ export function App() {
       {/* Compact Guided Tour Stop Caption Card */}
       {activeTourStop && !activeTabId && !launchState && (
         <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
-          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-white/92 backdrop-blur-md border border-white/80 px-3.5 py-2 shadow-lg">
+          <div className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3.5 py-2 shadow-lg transition-colors ${glassSurface}`}>
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: activeTourStop.accentHex }}
             />
             <div className="min-w-0">
-              <div className="font-mono text-[10px] font-bold tracking-wide text-slate-900 whitespace-nowrap">
+              <div className="font-mono text-[10px] font-bold tracking-wide whitespace-nowrap">
                 TOUR {(tourStopIdx ?? 0) + 1}/{TOUR_STOPS.length} · {activeTourStop.vesselLabel}
               </div>
-              <div className="text-[11px] text-slate-600 truncate">
+              <div className={`text-[11px] truncate ${mutedText}`}>
                 {activeTourStop.title} — {activeTourStop.caption}
               </div>
             </div>
@@ -463,7 +537,11 @@ export function App() {
                 setTourStopIdx(null);
                 handleOpenDirect(activeTourStop.tabId);
               }}
-              className="min-h-[32px] px-2.5 rounded-lg bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[11px] font-semibold text-[#0284C7] whitespace-nowrap"
+              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                isDarkUi
+                  ? 'bg-sky-400/20 hover:bg-sky-400/30 text-sky-200'
+                  : 'bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[#0284C7]'
+              }`}
             >
               Open
             </button>
@@ -471,26 +549,30 @@ export function App() {
         </div>
       )}
 
-      {/* Crisp White Live Launch Callout Banner */}
+      {/* Live Launch Callout Banner */}
       {launchState && launchState.phase !== 'parked' && !activeTabId && (
         <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
-          <div className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-white/94 backdrop-blur-md border border-white/80 px-3.5 py-2 shadow-lg">
+          <div className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3.5 py-2 shadow-lg transition-colors ${glassSurface}`}>
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: launchState.accentHex }}
             />
             <div className="min-w-0">
-              <div className="font-mono text-[10px] font-bold tracking-wide text-slate-900 whitespace-nowrap">
+              <div className="font-mono text-[10px] font-bold tracking-wide whitespace-nowrap">
                 {ACTION_LABEL[launchState.action]} {launchState.code} · {launchState.callsign}
               </div>
-              <div className="text-[11px] text-slate-500 truncate">
+              <div className={`text-[11px] truncate ${mutedText}`}>
                 {getPhaseLabel(launchState.action, launchState.phase)}
               </div>
             </div>
             <button
               type="button"
               onClick={() => setActiveTabId(launchState.tabId)}
-              className="min-h-[30px] px-2.5 rounded-lg bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[11px] font-semibold text-[#0284C7] whitespace-nowrap"
+              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
+                isDarkUi
+                  ? 'bg-sky-400/20 hover:bg-sky-400/30 text-sky-200'
+                  : 'bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[#0284C7]'
+              }`}
             >
               Open now
             </button>
@@ -498,15 +580,41 @@ export function App() {
         </div>
       )}
 
-      {/* Minimal Crisp Glassmorphic Bottom Dock (Single-row scroll-safe on mobile/tablet, >=44px touch targets below lg) */}
+      {/* Auto-Dismissing First-Time Gesture Hint Pill */}
+      {!activeTabId && !tourActive && !indexOpen && !commandOpen && !resumeOpen && !contactOpen && (
+        <div
+          aria-hidden={!showGestureHint}
+          className={`no-print pointer-events-none fixed bottom-[76px] lg:bottom-[68px] left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 ${
+            showGestureHint ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <div
+            className={`px-3 py-1 rounded-full max-md:backdrop-blur-none md:backdrop-blur-md border text-[10.5px] font-medium whitespace-nowrap shadow-sm ${
+              isDarkUi
+                ? 'max-md:bg-slate-950/85 md:bg-slate-950/68 border-white/15 text-slate-100'
+                : 'max-md:bg-slate-900/82 md:bg-slate-900/60 border-white/25 text-white'
+            }`}
+          >
+            Drag to orbit · Tap a ship
+          </div>
+        </div>
+      )}
+
+      {/* Cohesive Adaptive Frosted-Glass Bottom Dock — Zero horizontal overflow on mobile */}
       <div
-        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[calc(100vw-1rem)] ${
+        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[calc(100vw-24px)] ${
           activeTabId ? 'hidden lg:flex' : 'flex'
         }`}
       >
-        {/* Clean Popover Camera Switcher Menu */}
+        {/* Camera Views Popover */}
         {viewsMenuOpen && (
-          <div className="pointer-events-auto rounded-2xl bg-white/94 backdrop-blur-md border border-white/80 shadow-2xl p-1.5 grid grid-cols-2 gap-1 min-w-[252px] max-w-[calc(100vw-1.5rem)] max-h-[55dvh] overflow-y-auto drawer-scroll">
+          <div
+            className={`pointer-events-auto rounded-2xl backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 grid grid-cols-2 gap-1 min-w-[252px] max-w-[calc(100vw-24px)] max-h-[55dvh] overflow-y-auto drawer-scroll transition-colors ${
+              isDarkUi
+                ? 'bg-[rgba(15,23,42,0.82)] border-white/15 text-slate-100'
+                : 'bg-[rgba(255,255,255,0.84)] border-[rgba(255,255,255,0.65)] text-slate-900'
+            }`}
+          >
             {cameraOrder.map((presetId, idx) => {
               const active = cameraPreset === presetId;
               return (
@@ -517,27 +625,35 @@ export function App() {
                     handleSelectCamera(presetId);
                     setViewsMenuOpen(false);
                   }}
-                  className={`flex items-center justify-between gap-2 px-3 min-h-[44px] lg:min-h-[34px] rounded-xl text-[11px] font-semibold transition-colors ${
+                  className={`flex items-center justify-between gap-2 px-3 min-h-[40px] lg:min-h-[34px] rounded-xl text-[11px] font-semibold active:scale-95 transition-all duration-150 ${
                     active
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-700 hover:bg-slate-100'
+                      ? isDarkUi
+                        ? 'bg-white text-[#0F172A] shadow-sm'
+                        : 'bg-[#0F172A] text-white shadow-sm'
+                      : isDarkUi
+                        ? 'text-slate-200 hover:bg-white/10'
+                        : 'text-slate-700 hover:bg-slate-900/[0.06]'
                   }`}
                 >
                   <span className="truncate">{CAMERA_PRESETS[presetId].label}</span>
-                  <span className={`font-mono text-[9.5px] shrink-0 ${active ? 'text-slate-300' : 'text-slate-400'}`}>
+                  <span className={`font-mono text-[9.5px] shrink-0 ${active ? (isDarkUi ? 'text-slate-500' : 'text-slate-300') : 'text-slate-400'}`}>
                     {idx + 1 <= 9 ? idx + 1 : '·'}
                   </span>
                 </button>
               );
             })}
-            <div className="col-span-2 grid grid-cols-2 gap-1 border-t border-slate-100 pt-1.5 mt-0.5">
+            <div className={`col-span-2 grid grid-cols-2 gap-1 border-t pt-1.5 mt-0.5 ${isDarkUi ? 'border-white/10' : 'border-slate-900/[0.08]'}`}>
               <button
                 type="button"
                 onClick={handleToggleMotion}
-                className={`flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
+                className={`flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[34px] rounded-xl text-[11px] font-medium active:scale-95 transition-all duration-150 ${
                   motionPaused
-                    ? 'bg-amber-100 text-amber-900'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? isDarkUi
+                      ? 'bg-white text-[#0F172A]'
+                      : 'bg-[#0F172A] text-white'
+                    : isDarkUi
+                      ? 'bg-white/5 text-slate-200 hover:bg-white/12'
+                      : 'bg-slate-900/[0.04] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900'
                 }`}
               >
                 {motionPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
@@ -546,10 +662,14 @@ export function App() {
               <button
                 type="button"
                 onClick={handleToggleLiteGfx}
-                className={`flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[34px] rounded-xl text-[11px] font-medium transition-colors ${
+                className={`flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[34px] rounded-xl text-[11px] font-medium active:scale-95 transition-all duration-150 ${
                   liteGraphics
-                    ? 'bg-[#0284C7]/12 text-[#0284C7]'
-                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? isDarkUi
+                      ? 'bg-white text-[#0F172A]'
+                      : 'bg-[#0F172A] text-white'
+                    : isDarkUi
+                      ? 'bg-white/5 text-slate-200 hover:bg-white/12'
+                      : 'bg-slate-900/[0.04] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900'
                 }`}
               >
                 <Gauge className="w-3 h-3" />
@@ -562,7 +682,11 @@ export function App() {
                 handleSelectCamera('overview');
                 setViewsMenuOpen(false);
               }}
-              className="col-span-2 flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[32px] rounded-lg border-t border-slate-100 pt-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+              className={`col-span-2 flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[32px] rounded-lg border-t pt-1 text-[11px] font-medium active:scale-95 transition-all duration-150 ${
+                isDarkUi
+                  ? 'border-white/10 text-slate-300 hover:text-white'
+                  : 'border-slate-900/[0.08] text-slate-500 hover:text-slate-900'
+              }`}
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Camera</span>
@@ -570,72 +694,278 @@ export function App() {
           </div>
         )}
 
-        {/* Single Compact Scroll-Safe Glassmorphic Pill */}
-        <div className="pointer-events-auto rounded-full bg-white/90 backdrop-blur-md border border-white/75 shadow-xl px-1.5 py-1 flex flex-nowrap items-center gap-1 max-w-full overflow-x-auto no-scrollbar">
+        {/* Mobile Secondary Controls Popover (Tour, Show, Lighting, Audio) */}
+        {moreMenuOpen && (
+          <div
+            className={`md:hidden pointer-events-auto rounded-2xl backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 grid grid-cols-2 gap-1 min-w-[236px] max-w-[calc(100vw-24px)] transition-colors ${
+              isDarkUi
+                ? 'bg-[rgba(15,23,42,0.84)] border-white/15 text-slate-100'
+                : 'bg-[rgba(255,255,255,0.86)] border-[rgba(255,255,255,0.65)] text-slate-900'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                setViewsMenuOpen(false);
+                setActiveTabId(null);
+                setTourActive((v) => !v);
+              }}
+              aria-pressed={tourActive}
+              aria-label={tourActive ? 'Stop guided camera tour' : 'Start guided camera tour'}
+              className={`flex items-center gap-2 px-3 h-10 rounded-xl text-[12px] font-semibold active:scale-95 transition-all duration-150 ${
+                tourActive
+                  ? isDarkUi
+                    ? 'bg-white text-[#0F172A]'
+                    : 'bg-[#0F172A] text-white'
+                  : isDarkUi
+                    ? 'text-slate-200 hover:bg-white/10'
+                    : 'text-slate-700 hover:bg-slate-900/[0.06]'
+              }`}
+            >
+              {tourActive ? <Square className="w-3.5 h-3.5 shrink-0" /> : <Route className="w-3.5 h-3.5 shrink-0" />}
+              <span>{tourActive ? 'Stop Tour' : 'Tour'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMoreMenuOpen(false);
+                handleTriggerDemo();
+              }}
+              aria-label="Launch Air Show"
+              className={`flex items-center gap-2 px-3 h-10 rounded-xl text-[12px] font-semibold active:scale-95 transition-all duration-150 ${
+                isDarkUi
+                  ? 'text-slate-200 hover:bg-white/10'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Air Show</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCycleTimeOfDay}
+              aria-label={`Switch lighting (current: ${timeOfDay})`}
+              className={`flex items-center gap-2 px-3 h-10 rounded-xl text-[12px] font-semibold active:scale-95 transition-all duration-150 ${
+                isDarkUi
+                  ? 'text-slate-200 hover:bg-white/10'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06]'
+              }`}
+            >
+              {timeOfDay === 'day' ? (
+                <Sun className="w-3.5 h-3.5 shrink-0" />
+              ) : timeOfDay === 'dusk' ? (
+                <Sunset className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span className="capitalize">{timeOfDay}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAudioEnabled((v) => !v)}
+              aria-pressed={audioEnabled}
+              aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
+              className={`flex items-center gap-2 px-3 h-10 rounded-xl text-[12px] font-semibold active:scale-95 transition-all duration-150 ${
+                audioEnabled
+                  ? isDarkUi
+                    ? 'bg-white text-[#0F172A]'
+                    : 'bg-[#0F172A] text-white'
+                  : isDarkUi
+                    ? 'text-slate-200 hover:bg-white/10'
+                    : 'text-slate-700 hover:bg-slate-900/[0.06]'
+              }`}
+            >
+              {audioEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
+              <span>{audioEnabled ? 'Sound On' : 'Muted'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Single Refined Frosted-Glass Pill — Zero Clipping on Every Viewport */}
+        <nav
+          aria-label="Fleet controls"
+          className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_10px_30px_rgba(15,23,42,0.14)] px-1.5 py-1 flex items-center gap-1 transition-colors ${
+            isDarkUi
+              ? 'bg-[rgba(15,23,42,0.72)] border-white/15 text-slate-100 shadow-[0_10px_30px_rgba(2,6,23,0.42)]'
+              : 'bg-[rgba(255,255,255,0.72)] border-[rgba(255,255,255,0.45)] text-slate-800'
+          }`}
+        >
+          {/* Navigation Group */}
           <button
             type="button"
             onClick={() => {
               setActiveTabId(null);
               setViewsMenuOpen(false);
+              setMoreMenuOpen(false);
               handleSelectCamera('overview');
             }}
-            title="Default Overview Camera (1)"
-            aria-label="Reset to default Overview view"
-            className={`inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-              cameraPreset === 'overview'
-                ? 'bg-[#0284C7] text-white'
-                : 'bg-sky-50 hover:bg-sky-100 text-[#0284C7]'
+            title="Overview (1)"
+            aria-label="Overview camera"
+            aria-pressed={cameraPreset === 'overview' && !viewsMenuOpen}
+            className={`inline-flex items-center justify-center gap-1.5 h-10 w-10 md:w-auto md:px-3 lg:h-9 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+              cameraPreset === 'overview' && !viewsMenuOpen && !tourActive
+                ? isDarkUi
+                  ? 'bg-white text-[#0F172A] shadow-sm'
+                  : 'bg-[#0F172A] text-white shadow-sm'
+                : isDarkUi
+                  ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
             }`}
           >
-            <Compass className="w-3.5 h-3.5 shrink-0" />
-            <span>Overview</span>
+            <Compass className="w-4 h-4 md:w-3.5 md:h-3.5 shrink-0" />
+            <span className="hidden md:inline">Overview</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowLabels((v) => !v)}
             aria-pressed={showLabels}
-            aria-label={showLabels ? 'Hide fleet labels' : 'Show fleet labels'}
-            title={showLabels ? 'Hide hotspot labels' : 'Show hotspot labels'}
-            className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] lg:min-h-[34px] lg:min-w-0 px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+            aria-label={showLabels ? 'Hide fleet pins' : 'Show fleet pins'}
+            title={showLabels ? 'Hide pins' : 'Show pins'}
+            className={`inline-flex items-center justify-center gap-1.5 h-10 w-10 md:w-auto md:px-2.5 lg:h-9 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
               showLabels
-                ? 'bg-slate-100 text-slate-900 hover:bg-slate-200'
-                : 'bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                ? isDarkUi
+                  ? 'bg-white/14 text-white hover:bg-white/20'
+                  : 'bg-slate-900/[0.08] text-[#0F172A] hover:bg-slate-900/[0.12]'
+                : isDarkUi
+                  ? 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-950'
             }`}
           >
-            {showLabels ? <Eye className="w-3.5 h-3.5 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
-            <span className="hidden sm:inline">Labels</span>
+            {showLabels ? <Eye className="w-4 h-4 md:w-3.5 md:h-3.5 shrink-0" /> : <EyeOff className="w-4 h-4 md:w-3.5 md:h-3.5 shrink-0" />}
+            <span className="hidden md:inline">Pins</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setViewsMenuOpen((v) => !v)}
+            onClick={() => {
+              setMoreMenuOpen(false);
+              setViewsMenuOpen((v) => !v);
+            }}
             aria-expanded={viewsMenuOpen}
-            aria-label="Switch camera view"
-            className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[34px] pl-3 pr-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+            aria-label="Camera views"
+            title="Switch camera view"
+            className={`inline-flex items-center justify-center gap-1 h-10 px-2.5 md:px-3 lg:h-9 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+              viewsMenuOpen || (cameraPreset !== 'overview' && !tourActive)
+                ? isDarkUi
+                  ? 'bg-white text-[#0F172A] shadow-sm'
+                  : 'bg-[#0F172A] text-white shadow-sm'
+                : isDarkUi
+                  ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
+            }`}
           >
-            <span>{cameraPreset === 'overview' ? 'Views' : CAMERA_PRESETS[cameraPreset].label}</span>
-            <ChevronUp className={`w-3.5 h-3.5 transition-transform ${viewsMenuOpen ? '' : 'rotate-180'}`} />
+            <Camera className="w-4 h-4 md:hidden shrink-0" />
+            <span className="hidden md:inline">
+              {cameraPreset === 'overview' ? 'Views' : CAMERA_PRESETS[cameraPreset].label}
+            </span>
+            <ChevronUp className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${viewsMenuOpen ? '' : 'rotate-180'}`} />
           </button>
 
           <button
             type="button"
             onClick={() => {
               setViewsMenuOpen(false);
+              setMoreMenuOpen(false);
               setActiveTabId(null);
               setTourActive((v) => !v);
             }}
             aria-pressed={tourActive}
             aria-label={tourActive ? 'Stop guided camera tour' : 'Start guided camera tour'}
             title={tourActive ? 'Stop Tour' : 'Guided Camera Tour'}
-            className={`inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] lg:min-h-[34px] lg:min-w-0 px-2.5 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+            className={`hidden md:inline-flex items-center justify-center gap-1.5 h-10 lg:h-9 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
               tourActive
-                ? 'bg-[#0284C7] text-white'
-                : 'bg-sky-50 hover:bg-sky-100 text-[#0284C7]'
+                ? isDarkUi
+                  ? 'bg-white text-[#0F172A] shadow-sm'
+                  : 'bg-[#0F172A] text-white shadow-sm'
+                : isDarkUi
+                  ? 'text-slate-200 hover:bg-white/10 hover:text-white'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
             }`}
           >
             {tourActive ? <Square className="w-3 h-3 shrink-0" /> : <Route className="w-3.5 h-3.5 shrink-0" />}
-            <span className="hidden sm:inline">{tourActive ? 'Stop' : 'Tour'}</span>
+            <span>{tourActive ? 'Stop' : 'Tour'}</span>
+          </button>
+
+          {/* Subtle Vertical Divider — Navigation | Environment */}
+          <span
+            aria-hidden="true"
+            className={`mx-0.5 h-5 w-px shrink-0 ${isDarkUi ? 'bg-white/15' : 'bg-slate-900/12'}`}
+          />
+
+          {/* Mobile Expandable Controls Trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              setViewsMenuOpen(false);
+              setMoreMenuOpen((v) => !v);
+            }}
+            aria-expanded={moreMenuOpen}
+            aria-label="More controls: Tour, Air Show, Lighting, and Audio"
+            title="More controls"
+            className={`md:hidden relative inline-flex items-center justify-center h-10 w-10 rounded-full shrink-0 active:scale-95 transition-all duration-150 ${
+              moreMenuOpen
+                ? isDarkUi
+                  ? 'bg-white text-[#0F172A] shadow-sm'
+                  : 'bg-[#0F172A] text-white shadow-sm'
+                : isDarkUi
+                  ? 'text-slate-200 hover:bg-white/10'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06]'
+            }`}
+          >
+            <MoreHorizontal className="w-4 h-4" />
+            {!moreMenuOpen && (tourActive || audioEnabled || timeOfDay !== 'day') && (
+              <span
+                aria-hidden="true"
+                className={`absolute top-2 right-2 w-1.5 h-1.5 rounded-full ${
+                  isDarkUi ? 'bg-white' : 'bg-[#0F172A]'
+                }`}
+              />
+            )}
+          </button>
+
+          {/* Tablet & Desktop Environment Controls */}
+          <button
+            type="button"
+            onClick={handleCycleTimeOfDay}
+            aria-label={`Switch lighting (current: ${timeOfDay})`}
+            title={`Lighting: ${timeOfDay === 'day' ? 'Day' : timeOfDay === 'dusk' ? 'Dusk' : 'Night'}`}
+            className={`hidden md:flex w-10 h-10 lg:w-9 lg:h-9 rounded-full items-center justify-center shrink-0 active:scale-95 transition-all duration-150 ${
+              isDarkUi
+                ? 'text-slate-200 hover:text-white hover:bg-white/10'
+                : 'text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.06]'
+            }`}
+          >
+            {timeOfDay === 'day' ? (
+              <Sun className="w-3.5 h-3.5" />
+            ) : timeOfDay === 'dusk' ? (
+              <Sunset className="w-3.5 h-3.5" />
+            ) : (
+              <Moon className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAudioEnabled((v) => !v)}
+            aria-pressed={audioEnabled}
+            aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
+            title={audioEnabled ? 'Mute audio' : 'Unmute audio'}
+            className={`hidden md:flex w-10 h-10 lg:w-9 lg:h-9 rounded-full items-center justify-center shrink-0 active:scale-95 transition-all duration-150 ${
+              audioEnabled
+                ? isDarkUi
+                  ? 'bg-white/14 text-white hover:bg-white/20'
+                  : 'bg-slate-900/[0.08] text-[#0F172A] hover:bg-slate-900/[0.12]'
+                : isDarkUi
+                  ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                  : 'text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.06]'
+            }`}
+          >
+            {audioEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
 
           <button
@@ -644,45 +974,17 @@ export function App() {
               setViewsMenuOpen(false);
               handleTriggerDemo();
             }}
-            title="Scramble Jet, Missile & Helicopter Air Show"
+            title="Launch Air Show (Jet, Missile & Helo)"
             aria-label="Launch Air Show"
-            className="inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] lg:min-h-[34px] lg:min-w-0 px-2.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Show</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleCycleTimeOfDay}
-            aria-label={`Switch lighting (current: ${timeOfDay})`}
-            title={`Lighting: ${timeOfDay === 'day' ? 'Day' : timeOfDay === 'dusk' ? 'Dusk' : 'Night'}`}
-            className={`w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-              timeOfDay === 'night'
-                ? 'bg-slate-900 text-sky-300'
-                : timeOfDay === 'dusk'
-                ? 'bg-amber-100 text-amber-700'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            className={`hidden md:flex w-10 h-10 lg:w-9 lg:h-9 rounded-full items-center justify-center shrink-0 active:scale-95 transition-all duration-150 ${
+              isDarkUi
+                ? 'text-slate-200 hover:text-white hover:bg-white/10'
+                : 'text-slate-600 hover:text-slate-950 hover:bg-slate-900/[0.06]'
             }`}
           >
-            {timeOfDay === 'day' ? (
-              <Sun className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-            ) : timeOfDay === 'dusk' ? (
-              <Sunset className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-            ) : (
-              <Moon className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
-            )}
+            <Sparkles className="w-3.5 h-3.5" />
           </button>
-
-          <button
-            type="button"
-            onClick={() => setAudioEnabled((v) => !v)}
-            aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
-            className="w-11 h-11 lg:w-8 lg:h-8 rounded-full flex items-center justify-center shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-          >
-            {audioEnabled ? <Volume2 className="w-4 h-4 lg:w-3.5 lg:h-3.5" /> : <VolumeX className="w-4 h-4 lg:w-3.5 lg:h-3.5" />}
-          </button>
-        </div>
+        </nav>
       </div>
 
       {/* Collapsible Translucent Tactical Radar Minimap (hidden on mobile <768px) */}
@@ -697,7 +999,7 @@ export function App() {
       <DeckContentDrawer
         tabId={activeTabId}
         onClose={() => setActiveTabId(null)}
-        onLaunchNext={triggerTabLaunch}
+        onLaunchNext={handleSwitchSection}
         onOpenResume={() => setResumeOpen(true)}
         onOpenContact={handleOpenContact}
       />
@@ -746,12 +1048,12 @@ export function App() {
         initialMessage={contactMessage}
       />
 
-      {/* Transient White Toast */}
+      {/* Transient Toast */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl bg-white/94 backdrop-blur-md border border-white/80 text-slate-900 text-xs font-medium shadow-lg whitespace-nowrap"
+          className={`no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-medium shadow-lg whitespace-nowrap transition-colors ${glassSurface}`}
         >
           {toast}
         </div>

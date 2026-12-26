@@ -296,7 +296,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-[6vh] sm:pt-[11vh] px-2.5 sm:px-4 bg-slate-900/45 backdrop-blur-[2px]"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-[6vh] sm:pt-[11vh] px-2.5 sm:px-4 max-md:bg-slate-900/60 md:bg-slate-900/45 md:backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Search portfolio and quick actions"

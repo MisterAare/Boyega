@@ -52,7 +52,7 @@ export function RadarMinimap({
   onSelectVessel,
 }: RadarMinimapProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const isDark = timeOfDay === 'night';
+  const isDark = timeOfDay !== 'day';
 
   return (
     <div className="no-print hidden md:block fixed left-4 bottom-4 z-20 pointer-events-auto">

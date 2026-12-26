@@ -31,6 +31,14 @@
     font-variant-numeric: tabular-nums;
   }
 
+  button:focus-visible,
+  a:focus-visible,
+  [role='button']:focus-visible,
+  [role='tab']:focus-visible {
+    outline: 2px solid #0ea5e9;
+    outline-offset: 2px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -62,6 +70,19 @@
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+@keyframes sheet-swap-fade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-swap-fade {
+  animation: sheet-swap-fade 110ms ease-out;
 }
 
 @media print {

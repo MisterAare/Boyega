@@ -64,6 +64,8 @@ import {
 import {
   applyHullBuoyancy,
   createGerstnerOceanMaterial,
+  FLEET_SEA_SPEED,
+  ORIGIN_WRAP_DISTANCE,
 } from '../carrier/oceanPhysics';
 import {
   createFleetColliders,
@@ -84,7 +86,9 @@ import {
 import {
   buildCoastalIslandWithFractalTrees,
   createFleetParticleSystem,
+  createWorldWakeRibbon,
   enablePcssSoftShadows,
+  type WorldWakeRibbon,
 } from '../carrier/carrierEffects';
 import {
   createCrepuscularRays,
@@ -100,7 +104,7 @@ import {
 interface CarrierSceneProps {
   cameraPreset: CameraPresetId;
   cameraRequestNonce: number;
-  launchRequest: { tabId: FleetTabId; nonce: number } | null;
+  launchRequest: { tabId: FleetTabId; nonce: number; focusOnly?: boolean } | null;
   airShowNonce: number;
   activeTabId: FleetTabId | null;
   audioEnabled: boolean;
@@ -202,7 +206,7 @@ export function CarrierScene({
   const mountRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const [sceneReady, setSceneReady] = useState(false);
+  const [canvasVisible, setCanvasVisible] = useState(false);
 
   const onTabClickRef = useRef(onTabClick);
   const onLaunchStateRef = useRef(onLaunchStateChange);
@@ -230,7 +234,7 @@ export function CarrierScene({
   timeOfDayRef.current = timeOfDay;
   tourActiveRef.current = tourActive;
 
-  const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean) => void) | null>(null);
+  const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean, focusOnly?: boolean) => void) | null>(null);
   const triggerAirShowRef = useRef<(() => void) | null>(null);
   const triggerCameraRef = useRef<((preset: CameraPresetId) => void) | null>(null);
   const applyTimeOfDayRef = useRef<((mode: TimeOfDay) => void) | null>(null);
@@ -238,7 +242,7 @@ export function CarrierScene({
 
   useEffect(() => {
     if (!launchRequest) return;
-    triggerLaunchRef.current?.(launchRequest.tabId, false);
+    triggerLaunchRef.current?.(launchRequest.tabId, false, Boolean(launchRequest.focusOnly));
   }, [launchRequest]);
 
   useEffect(() => {
@@ -294,7 +298,7 @@ export function CarrierScene({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
-    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.5 : 1.75);
+    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2);
     renderer.setPixelRatio(basePixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -404,7 +408,8 @@ export function CarrierScene({
         }
       `,
     });
-    scene.add(new THREE.Mesh(skyGeo, skyMat));
+    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(skyMesh);
 
     // Responsive FOV & OrbitControls (gentle telephoto DSLR feel on desktop + extended far plane for clipmaps)
     const initialFov = aspect < 0.75 ? 56 : aspect < 1.0 ? 50 : 40;
@@ -415,14 +420,14 @@ export function CarrierScene({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...initPreset.target);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.095;
-    controls.rotateSpeed = isMobile ? 0.68 : 0.9;
-    controls.zoomSpeed = isMobile ? 0.85 : 0.95;
+    controls.dampingFactor = 0.08;
+    controls.rotateSpeed = isMobile ? 0.78 : 0.92;
+    controls.zoomSpeed = isMobile ? 0.9 : 0.98;
     controls.enablePan = !isMobile;
-    controls.maxPolarAngle = Math.PI * 0.482;
+    controls.maxPolarAngle = Math.PI * 0.465;
     controls.minPolarAngle = 0.14;
-    controls.minDistance = 12;
-    controls.maxDistance = 158;
+    controls.minDistance = 16;
+    controls.maxDistance = 148;
     controls.update();
 
     let camTransitionActive = false;
@@ -461,10 +466,13 @@ export function CarrierScene({
     sun.shadow.camera.bottom = -82;
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.032;
+    const sunBaseOffset = new THREE.Vector3(48, 68, 28);
+    const rimBaseOffset = new THREE.Vector3(-46, 28, -40);
     scene.add(sun);
+    scene.add(sun.target);
 
     const rim = new THREE.DirectionalLight(0xc7e2f7, 0.44);
-    rim.position.set(-46, 28, -40);
+    rim.position.copy(rimBaseOffset);
     scene.add(rim);
 
     // Full Procedural PBR Texture Suite (Albedo, Bump, Roughness, Displacement, Flow Map, Alpha Masks, Military Livery)
@@ -546,9 +554,13 @@ export function CarrierScene({
     coastalIsland.add(buildInstancedCoastalRocks());
     scene.add(coastalIsland);
 
+    // Shared Strike Group Formation Root — physically advances forward along -Z!
+    const fleetRoot = new THREE.Group();
+    scene.add(fleetRoot);
+
     // GPU-Instanced soaring seabirds / albatrosses gliding over the strike group (1 draw call)
     const seabirds = buildInstancedSeabirds();
-    scene.add(seabirds.mesh);
+    fleetRoot.add(seabirds.mesh);
 
     // GPU Vertex-Shader Particle System (`THREE.Points`, ballistic kinematics computed on GPU)
     const particles = createFleetParticleSystem(steamTex, useHighFx ? 320 : 140);
@@ -632,24 +644,24 @@ export function CarrierScene({
     deckEdgeLights.visible = false;
     carrier.group.add(deckEdgeLights);
 
-    scene.add(carrier.group);
+    fleetRoot.add(carrier.group);
 
     // Classic White Naval Academy Sailing Cutter gliding well outside the main fleet formation
     const sailingCutter = buildSailingCutterWithClothSails(wakeTex);
     sailingCutter.group.position.set(-68, 0, 66);
-    scene.add(sailingCutter.group);
+    fleetRoot.add(sailingCutter.group);
 
     // 2. Accompanying Guided-Missile Destroyer Flight III (Starboard Forward — hosts 3 vertical-launch Missile tabs!)
     const destroyer = buildDestroyer(hullTex, wakeTex, vlsTex, hullRelief, voronoiSteel);
     destroyer.group.position.set(...DESTROYER_POS);
     addBowSpray(destroyer.group, 0, -13.2, 4.6, 4.0);
-    scene.add(destroyer.group);
+    fleetRoot.add(destroyer.group);
 
     // 3. Naval Supply Ship / Replenishment Oiler (Port Side — hosts 3 Helicopter tabs on open helipads!)
     const supplyShip = buildSupplyShip(hullTex, wakeTex, hullRelief, voronoiSteel);
     supplyShip.group.position.set(...SUPPLY_SHIP_POS);
     addBowSpray(supplyShip.group, 0, -14.2, 5.4, 4.2);
-    scene.add(supplyShip.group);
+    fleetRoot.add(supplyShip.group);
 
     // 3b. Authentic Replenishment-at-Sea (RAS) Catenary Highline Transfer Cables + Animated Cargo Trolley (Supply Ship -> Carrier)
     const rasMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.85 });
@@ -662,7 +674,7 @@ export function CarrierScene({
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
       rasCurves.push(curve);
       const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(16));
-      scene.add(new THREE.Line(geo, idx === 1 ? rasHoseMat : rasMat));
+      fleetRoot.add(new THREE.Line(geo, idx === 1 ? rasHoseMat : rasMat));
     }
     const rasTrolley = new THREE.Group();
     const tBox = new THREE.Mesh(
@@ -676,7 +688,7 @@ export function CarrierScene({
       new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.7 }),
     );
     rasTrolley.add(tHook);
-    scene.add(rasTrolley);
+    fleetRoot.add(rasTrolley);
 
     // 3c. Carrier Catapult Chase Strobe Guide Lights (live pulsing green/amber launch strips on Cat 1 & Cat 2!)
     const catLights: THREE.Mesh[] = [];
@@ -702,7 +714,7 @@ export function CarrierScene({
     const cruiser = buildCruiser(hullTex, wakeTex, vlsTex, hullRelief, voronoiSteel);
     cruiser.group.position.set(...CRUISER_POS);
     addBowSpray(cruiser.group, 0, -14.6, 4.8, 4.2);
-    scene.add(cruiser.group);
+    fleetRoot.add(cruiser.group);
 
     const submarine = buildSubmarine(wakeTex, subTex);
     submarine.group.position.set(...SUBMARINE_POS);
@@ -734,18 +746,31 @@ export function CarrierScene({
     subShadowWindow.rotation.x = -Math.PI / 2;
     subShadowWindow.position.set(0, 0.24, 0.2);
     submarine.group.add(subShadowWindow);
-    scene.add(submarine.group);
+    fleetRoot.add(submarine.group);
 
     const frigate1 = buildEscortFrigate(hullTex, wakeTex, hullRelief);
     frigate1.position.set(...FRIGATE1_POS);
     addBowSpray(frigate1, 0, -11.4, 3.8, 3.4);
-    scene.add(frigate1);
+    fleetRoot.add(frigate1);
 
     const frigate2 = buildEscortFrigate(hullTex, wakeTex, hullRelief, vlsTex, true);
     frigate2.position.set(...FRIGATE2_POS);
     frigate2.scale.setScalar(1.06);
     addBowSpray(frigate2, 0, -11.4, 3.8, 3.4);
-    scene.add(frigate2);
+    fleetRoot.add(frigate2);
+
+    // Persistent World-Space Trailing Kelvin V-Wake Foam Ribbons for all 8 vessels
+    const wakeRibbons: Record<string, WorldWakeRibbon> = {
+      carrier: createWorldWakeRibbon(wakeTex, 48, 5.2, 2.7, 0.68),
+      destroyer: createWorldWakeRibbon(wakeTex, 38, 2.2, 2.9, 0.56),
+      cruiser: createWorldWakeRibbon(wakeTex, 38, 2.4, 2.9, 0.58),
+      supply: createWorldWakeRibbon(wakeTex, 38, 3.1, 2.6, 0.54),
+      frigate1: createWorldWakeRibbon(wakeTex, 34, 1.9, 2.9, 0.52),
+      frigate2: createWorldWakeRibbon(wakeTex, 34, 2.0, 2.9, 0.52),
+      submarine: createWorldWakeRibbon(wakeTex, 30, 1.5, 2.6, 0.48),
+      cutter: createWorldWakeRibbon(wakeTex, 24, 1.0, 2.5, 0.40),
+    };
+    Object.values(wakeRibbons).forEach((wr) => scene.add(wr.mesh));
 
     const getVesselGroup = (vessel: FleetTabSpec['vessel']): THREE.Group => {
       switch (vessel) {
@@ -945,6 +970,13 @@ export function CarrierScene({
           }
           geo.attributes.position.needsUpdate = true;
         },
+        shiftZ: (dz: number) => {
+          const arr = geo.attributes.position.array as Float32Array;
+          for (let i = 0; i < segments; i++) {
+            arr[i * 3 + 2] += dz;
+          }
+          geo.attributes.position.needsUpdate = true;
+        },
       };
     };
 
@@ -957,7 +989,7 @@ export function CarrierScene({
     capJet.burnOuterR.scale.set(0.6, 0.6, 0.52);
     capJet.vaporL.visible = true;
     capJet.vaporR.visible = true;
-    scene.add(capJet.group);
+    fleetRoot.add(capJet.group);
     const capTrailL = makeContrail(24, 0.44);
     const capTrailR = makeContrail(24, 0.44);
 
@@ -970,19 +1002,19 @@ export function CarrierScene({
     wingmanJet.burnOuterR.scale.set(0.55, 0.55, 0.48);
     wingmanJet.vaporL.visible = true;
     wingmanJet.vaporR.visible = true;
-    scene.add(wingmanJet.group);
+    fleetRoot.add(wingmanJet.group);
     const wingTrailL = makeContrail(24, 0.40);
     const wingTrailR = makeContrail(24, 0.40);
 
     // 6b. Airborne E-2D Hawkeye AWACS banking gracefully along CatmullRomCurve3 spline!
     const airHawkeye = buildE2Hawkeye(jetLiveryTex, jetBumpTex);
     airHawkeye.group.scale.setScalar(0.76);
-    scene.add(airHawkeye.group);
+    fleetRoot.add(airHawkeye.group);
 
     // 7. Ambient Orbiting MH-60R Seahawk ASW Helicopter (scaled smaller than fighter jets!)
     const patrolHelo = buildSeahawkHelicopter(0x475569, false);
     patrolHelo.group.scale.setScalar(0.62);
-    scene.add(patrolHelo.group);
+    fleetRoot.add(patrolHelo.group);
 
     // Moving ocean downwash ripple beneath orbiting patrol helicopter
     const patrolWashRing = new THREE.Mesh(
@@ -997,14 +1029,14 @@ export function CarrierScene({
     );
     patrolWashRing.rotation.x = -Math.PI / 2;
     patrolWashRing.position.y = 0.22;
-    scene.add(patrolWashRing);
+    fleetRoot.add(patrolWashRing);
 
     // 7d. Second MH-60R Seahawk hovering ASW screen clear starboard-aft of Submarine
     const aswHoverHelo = buildSeahawkHelicopter(0x0ea5e9, false);
     aswHoverHelo.group.scale.setScalar(0.62);
     aswHoverHelo.group.position.set(34.0, 6.2, 22.0);
     aswHoverHelo.group.rotation.y = -2.35;
-    scene.add(aswHoverHelo.group);
+    fleetRoot.add(aswHoverHelo.group);
 
     const washRings: THREE.Mesh[] = [];
     for (let i = 0; i < 2; i++) {
@@ -1020,7 +1052,7 @@ export function CarrierScene({
       );
       wr.rotation.x = -Math.PI / 2;
       wr.position.set(34.0, 0.22, 22.0);
-      scene.add(wr);
+      fleetRoot.add(wr);
       washRings.push(wr);
     }
 
@@ -1029,7 +1061,7 @@ export function CarrierScene({
     vertrepHelo.group.scale.setScalar(0.62);
     const cargoSling = buildVertrepCargoSling();
     vertrepHelo.group.add(cargoSling);
-    scene.add(vertrepHelo.group);
+    fleetRoot.add(vertrepHelo.group);
 
     // 7b. Live Carrier Touch-and-Go / Wave-Off Strike Jet (continuous real military flight ops!)
     const landingJet = buildFighterJet(0x334155, false, jetLiveryTex, jetBumpTex);
@@ -1054,15 +1086,15 @@ export function CarrierScene({
       );
       sr.rotation.x = -Math.PI / 2;
       sr.position.set(SUBMARINE_POS[0], 0.22, SUBMARINE_POS[2]);
-      scene.add(sr);
+      fleetRoot.add(sr);
       sonarRings.push(sr);
     }
 
     // 8d. Two High-Speed Navy RHIB Security Patrol Boats weaving around the Strike Group!
     const patrolBoat1 = buildPatrolBoat(wakeTex);
-    scene.add(patrolBoat1);
+    fleetRoot.add(patrolBoat1);
     const patrolBoat2 = buildPatrolBoat(wakeTex);
-    scene.add(patrolBoat2);
+    fleetRoot.add(patrolBoat2);
 
     // Shared World-Space Steam / Missile Smoke / Rotor Wash Puff Pool
     const puffPool: PuffParticle[] = [];
@@ -1150,9 +1182,9 @@ export function CarrierScene({
       renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
     };
 
-    renderer.domElement.addEventListener('pointerdown', onPointerDown);
-    renderer.domElement.addEventListener('pointerup', onPointerUp);
-    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown, { passive: true });
+    renderer.domElement.addEventListener('pointerup', onPointerUp, { passive: true });
+    renderer.domElement.addEventListener('pointermove', onPointerMove, { passive: true });
 
     const focusCamera = (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => {
       _camGoalPos.set(px, py, pz);
@@ -1168,7 +1200,7 @@ export function CarrierScene({
 
     const applyTimeOfDay = (mode: TimeOfDay) => {
       if (mode === 'dusk') {
-        sun.position.set(66, 22, 34);
+        sunBaseOffset.set(66, 22, 34);
         sun.color.setHex(0xffc996);
         sun.intensity = 1.65;
         hemi.color.setHex(0xfde68a);
@@ -1198,7 +1230,7 @@ export function CarrierScene({
         deckEdgeLights.visible = true;
         renderer.toneMappingExposure = 0.94;
       } else if (mode === 'night') {
-        sun.position.set(-42, 54, 28);
+        sunBaseOffset.set(-42, 54, 28);
         sun.color.setHex(0x9ec5fe);
         sun.intensity = 0.72;
         hemi.color.setHex(0x334155);
@@ -1228,7 +1260,7 @@ export function CarrierScene({
         deckEdgeLights.visible = true;
         renderer.toneMappingExposure = 0.90;
       } else {
-        sun.position.set(48, 68, 28);
+        sunBaseOffset.set(48, 68, 28);
         sun.color.setHex(0xfff6e8);
         sun.intensity = 1.95;
         hemi.color.setHex(0xdbeafe);
@@ -1302,9 +1334,69 @@ export function CarrierScene({
       }
     };
 
-    const startSingleLaunch = (tabId: FleetTabId, airShowOnly = false) => {
+    const focusCameraOnTab = (tabId: FleetTabId) => {
       const target = tabRuntimes.find((r) => r.spec.id === tabId);
       if (!target) return;
+      if (tourState !== 'idle') {
+        tourState = 'idle';
+        onTourStopChangeRef.current?.(null);
+      }
+      const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+      const pull = a < 0.75 ? 1.48 : 1.0;
+
+      const vesselCoords: Record<FleetTabSpec['vessel'], [number, number, number]> = {
+        carrier: [0, 0, 0],
+        destroyer: DESTROYER_POS,
+        supply: SUPPLY_SHIP_POS,
+        cruiser: CRUISER_POS,
+        submarine: SUBMARINE_POS,
+        frigate1: FRIGATE1_POS,
+        frigate2: FRIGATE2_POS,
+      };
+      const [vx, , vz] = vesselCoords[target.spec.vessel];
+
+      if (target.spec.action === 'jet' && target.spec.catStart) {
+        const [sx, sz] = target.spec.catStart;
+        focusCamera(
+          sx + 15.5 * pull,
+          DECK_TOP_Y + 6.8 * pull,
+          sz + 13.5 * pull,
+          sx - 1.2,
+          DECK_TOP_Y + 1.4,
+          sz - 6.0,
+        );
+      } else if (target.spec.action === 'missile') {
+        const lz = vz + target.spec.localPos[2];
+        focusCamera(
+          vx + (vx < 0 ? -18.5 : 18.5) * pull,
+          9.5 * pull,
+          lz + 14.5 * pull,
+          vx,
+          5.8,
+          lz,
+        );
+      } else {
+        const lz = vz + target.spec.localPos[2];
+        focusCamera(
+          vx - 19.5 * pull,
+          10.2 * pull,
+          lz + 14.5 * pull,
+          vx,
+          5.2,
+          lz,
+        );
+      }
+    };
+
+    const startSingleLaunch = (tabId: FleetTabId, airShowOnly = false, focusOnly = false) => {
+      const target = tabRuntimes.find((r) => r.spec.id === tabId);
+      if (!target) return;
+
+      // Always interrupt and override camera target immediately — never blocked by catapult locks
+      if (!airShowOnly) {
+        focusCameraOnTab(tabId);
+      }
+      if (focusOnly) return;
 
       // Exclusive catapult lane lock: never double-book an occupied catapult track!
       if (target.spec.action === 'jet' && target.spec.catapultIndex !== undefined) {
@@ -1321,65 +1413,17 @@ export function CarrierScene({
 
       target.launching = true;
       target.launchElapsed = 0;
-      target.openedDrawer = airShowOnly;
+      target.openedDrawer = true;
       target.isAirShowOnly = airShowOnly;
       emitState(target, 'preparing');
 
       if (target.spec.action === 'jet') playJetLaunchAudio(audioRef.current);
       else if (target.spec.action === 'missile') playMissileLaunchAudio(audioRef.current);
       else playHelicopterAudio(audioRef.current);
-
-      if (!airShowOnly) {
-        const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
-        const pull = a < 0.75 ? 1.48 : 1.0;
-
-        const vesselCoords: Record<FleetTabSpec['vessel'], [number, number, number]> = {
-          carrier: [0, 0, 0],
-          destroyer: DESTROYER_POS,
-          supply: SUPPLY_SHIP_POS,
-          cruiser: CRUISER_POS,
-          submarine: SUBMARINE_POS,
-          frigate1: FRIGATE1_POS,
-          frigate2: FRIGATE2_POS,
-        };
-        const [vx, , vz] = vesselCoords[target.spec.vessel];
-
-        if (target.spec.action === 'jet' && target.spec.catStart) {
-          const [sx, sz] = target.spec.catStart;
-          focusCamera(
-            sx + 15.5 * pull,
-            DECK_TOP_Y + 6.8 * pull,
-            sz + 13.5 * pull,
-            sx - 1.2,
-            DECK_TOP_Y + 1.4,
-            sz - 6.0,
-          );
-        } else if (target.spec.action === 'missile') {
-          const lz = vz + target.spec.localPos[2];
-          focusCamera(
-            vx + (vx < 0 ? -18.5 : 18.5) * pull,
-            9.5 * pull,
-            lz + 14.5 * pull,
-            vx,
-            5.8,
-            lz,
-          );
-        } else {
-          const lz = vz + target.spec.localPos[2];
-          focusCamera(
-            vx - 19.5 * pull,
-            10.2 * pull,
-            lz + 14.5 * pull,
-            vx,
-            5.2,
-            lz,
-          );
-        }
-      }
     };
 
-    triggerLaunchRef.current = (tabId: FleetTabId, airShowOnly = false) => {
-      startSingleLaunch(tabId, airShowOnly);
+    triggerLaunchRef.current = (tabId: FleetTabId, airShowOnly = false, focusOnly = false) => {
+      startSingleLaunch(tabId, airShowOnly, focusOnly);
     };
 
     triggerAirShowRef.current = () => {
@@ -1429,8 +1473,27 @@ export function CarrierScene({
     let disposed = false;
     let puffTimer = 0;
     let frameCount = 0;
-    let slowFrames = 0;
+    let slowTime = 0;
     const labelCache = new Map<string, { x: number; y: number; op: string; z: string; pe: string }>();
+
+    // Subtle progressive emergence layered on top of wave buoyancy (zero shader recompile/depth-sort flicker)
+    const fleetEntryVessels: { obj: THREE.Object3D; delay: number }[] = [
+      { obj: carrier.group, delay: 0 },
+      { obj: destroyer.group, delay: 0.04 },
+      { obj: cruiser.group, delay: 0.08 },
+      { obj: supplyShip.group, delay: 0.12 },
+      { obj: frigate1, delay: 0.15 },
+      { obj: frigate2, delay: 0.18 },
+      { obj: submarine.group, delay: 0.21 },
+    ];
+    let entryElapsed = 0;
+    let entryDone = false;
+
+    // Shared true world-space fleet travel & seamless floating-origin wrap state
+    let fleetZ = 0;
+    let worldOffsetZ = 0;
+    let wakeSampleTimer = 0;
+    let islandSide = 1;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1471,7 +1534,7 @@ export function CarrierScene({
         return;
       }
       const rawDt = clock.getDelta();
-      const camDt = Math.min(rawDt, 0.05);
+      const camDt = Math.min(rawDt, 0.033);
       const anyActiveLaunch = tabRuntimes.some((r) => r.launching);
       const dt = motionPausedRef.current && !anyActiveLaunch ? 0 : camDt;
       elapsed += dt;
@@ -1480,12 +1543,12 @@ export function CarrierScene({
       if (canEmitPuff) puffTimer = 0;
       frameCount++;
 
-      // Adaptive FPS Governor: gracefully step High -> Med -> Low if GPU struggles
-      if (!isSoftwareGl && frameCount > 24 && autoQualityCap !== 'low') {
-        if (rawDt > 0.032) {
-          slowFrames++;
-          if (slowFrames >= 18) {
-            slowFrames = 0;
+      // Adaptive FPS Governor: step High -> Med -> Low if average FPS stays below ~45 for ~2 seconds
+      if (!isSoftwareGl && frameCount > 30 && autoQualityCap !== 'low') {
+        if (rawDt > 0.022) {
+          slowTime += Math.min(rawDt, 0.1);
+          if (slowTime >= 2.0) {
+            slowTime = 0;
             if (autoQualityCap === 'high') {
               autoQualityCap = 'med';
               useComposer = false;
@@ -1498,22 +1561,69 @@ export function CarrierScene({
             renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
           }
         } else {
-          slowFrames = Math.max(0, slowFrames - 1);
+          slowTime = Math.max(0, slowTime - rawDt * 0.5);
         }
       }
 
-      // Throttled Shadow Map refresh (every 3rd animated frame -> 67% less GPU shadow cost!)
-      if (!isSoftwareGl && (frameCount === 1 || (dt > 0 && frameCount % 3 === 0))) {
+      // Throttled Shadow Map refresh (every 4th animated frame -> 75% less GPU shadow cost; also refreshed on timeOfDay change)
+      if (!isSoftwareGl && (frameCount === 1 || (dt > 0 && frameCount % 4 === 0))) {
         renderer.shadowMap.needsUpdate = true;
       }
 
+      // True physical forward travel of the entire Carrier Strike Group along -Z (~22 knots visual scale)
+      if (dt > 0) {
+        const stepZ = -FLEET_SEA_SPEED * dt;
+        fleetZ += stepZ;
+        // Moving-frame camera tracking: OrbitControls & active camera travel seamlessly with the flagship
+        camera.position.z += stepZ;
+        controls.target.z += stepZ;
+
+        // Floating-origin wrap at 2000 units so the fleet sails endlessly with zero precision jitter
+        if (fleetZ < -ORIGIN_WRAP_DISTANCE) {
+          const wrap = ORIGIN_WRAP_DISTANCE;
+          fleetZ += wrap;
+          worldOffsetZ -= wrap;
+          camera.position.z += wrap;
+          controls.target.z += wrap;
+          coastalIsland.position.z += wrap;
+          particles.shiftZ(wrap);
+          for (const p of puffPool) p.sprite.position.z += wrap;
+          capTrailL.shiftZ(wrap);
+          capTrailR.shiftZ(wrap);
+          wingTrailL.shiftZ(wrap);
+          wingTrailR.shiftZ(wrap);
+          Object.values(wakeRibbons).forEach((wr) => wr.shiftZ(wrap));
+        }
+
+        // Recycle distant coastal headland ahead once the fleet sails well past it
+        if (coastalIsland.position.z > fleetZ + 260) {
+          islandSide = -islandSide;
+          coastalIsland.position.set(islandSide * (112 + Math.random() * 24), -0.4, fleetZ - 265);
+        }
+      }
+
+      fleetRoot.position.z = fleetZ;
+      oceanMesh.position.z = fleetZ;
+      oceanClipmaps.group.position.z = fleetZ;
+      skyMesh.position.set(camera.position.x, 0, fleetZ);
+      raymarchedClouds.mesh.position.z = fleetZ;
+      crepuscularRays.group.position.z = fleetZ;
+      sun.position.set(sunBaseOffset.x, sunBaseOffset.y, fleetZ + sunBaseOffset.z);
+      sun.target.position.set(0, 0, fleetZ);
+      sun.target.updateMatrixWorld();
+      rim.position.set(rimBaseOffset.x, rimBaseOffset.y, fleetZ + rimBaseOffset.z);
+
       oceanUniforms.uTime.value = elapsed;
+      oceanUniforms.uWorldOffsetZ.value = worldOffsetZ;
+      oceanUniforms.uIslandPos.value.copy(coastalIsland.position);
       sharedWakeTime.value = elapsed;
 
-      // Subtle underway forward surge + 4-Point Hydrostatic Hull Buoyancy: Carrier drives into oncoming swells!
+      // Subtle underway forward surge + rudder trim + true world-space 4-Point Hydrostatic Hull Buoyancy!
       const carrierZ = Math.sin(elapsed * 0.28) * 0.65;
+      const carrierYaw = Math.sin(elapsed * 0.14) * 0.009;
       carrier.group.position.z = carrierZ;
-      applyHullBuoyancy(carrier.group, 0, carrierZ, 26, 7.5, 0, elapsed, dt, 0.85, 3.6, 0);
+      carrier.group.rotation.y = carrierYaw;
+      applyHullBuoyancy(carrier.group, 0, fleetZ + carrierZ, 26, 7.5, 0, elapsed, dt, 0.85, 3.6, carrierYaw, 0, worldOffsetZ);
       carrier.radars[0].rotation.y = elapsed * 1.45;
       carrier.radars[1].rotation.y = -elapsed * 2.1;
       carrier.beacon.scale.setScalar(0.85 + Math.sin(elapsed * 5.0) * 0.3);
@@ -1556,7 +1666,7 @@ export function CarrierScene({
         Math.sin(scAng + 0.04) * 8 - Math.sin(scAng) * 8,
       ) + Math.PI;
       colliders.cutter.yaw = sailingCutter.group.rotation.y;
-      applyHullBuoyancy(sailingCutter.group, scSafe.x, scSafe.z, 4.8, 1.5, 0.05, elapsed, dt, 1.15, 4.8, sailingCutter.group.rotation.y, 0.16);
+      applyHullBuoyancy(sailingCutter.group, scSafe.x, fleetZ + scSafe.z, 4.8, 1.5, 0.05, elapsed, dt, 1.15, 4.8, sailingCutter.group.rotation.y, 0.16, worldOffsetZ);
       sailingCutter.mainSail.step(dt, elapsed, 1.6, 0.2, 6.2, 1.8);
       sailingCutter.jibSail.step(dt, elapsed, 1.4, 0.25, 5.6, 1.6);
 
@@ -1665,13 +1775,14 @@ export function CarrierScene({
         lk.head.rotation.y = Math.sin(elapsed * 0.58 + lk.phase) * 0.58;
       }
 
-      // Escort fleet strictly aligned to shared forward heading (-Z, rotation.y = 0) with synchronized wave buoyancy!
+      // Escort fleet strictly aligned to shared forward heading (-Z) with subtle independent rudder yaw & world-space buoyancy!
       const ddX = DESTROYER_POS[0];
       const ddZ = DESTROYER_POS[2] + Math.sin(elapsed * 0.34 + 1.1) * 0.85;
+      const ddYaw = Math.sin(elapsed * 0.21 + 0.7) * 0.015;
       destroyer.group.position.x = ddX;
       destroyer.group.position.z = ddZ;
-      destroyer.group.rotation.y = 0;
-      applyHullBuoyancy(destroyer.group, ddX, ddZ, 12.2, 2.8, 0, elapsed, dt, 1.08, 4.4, 0);
+      destroyer.group.rotation.y = ddYaw;
+      applyHullBuoyancy(destroyer.group, ddX, fleetZ + ddZ, 12.2, 2.8, 0, elapsed, dt, 1.08, 4.4, ddYaw, 0, worldOffsetZ);
       destroyer.radar.rotation.y = elapsed * 2.4;
       destroyer.gunTurret.rotation.y = Math.sin(elapsed * 0.32) * 0.48;
       if (destroyer.ciwsTurrets[0]) destroyer.ciwsTurrets[0].rotation.y = Math.sin(elapsed * 0.75) * 0.85;
@@ -1679,20 +1790,22 @@ export function CarrierScene({
 
       const supX = SUPPLY_SHIP_POS[0];
       const supZ = SUPPLY_SHIP_POS[2] + Math.sin(elapsed * 0.26 + 0.3) * 0.6;
+      const supYaw = Math.sin(elapsed * 0.16 + 1.8) * 0.011;
       supplyShip.group.position.x = supX;
       supplyShip.group.position.z = supZ;
-      supplyShip.group.rotation.y = 0;
-      applyHullBuoyancy(supplyShip.group, supX, supZ, 13.5, 4.2, 0, elapsed, dt, 0.94, 3.8, 0);
+      supplyShip.group.rotation.y = supYaw;
+      applyHullBuoyancy(supplyShip.group, supX, fleetZ + supZ, 13.5, 4.2, 0, elapsed, dt, 0.94, 3.8, supYaw, 0, worldOffsetZ);
       supplyShip.radar.rotation.y = elapsed * 1.6;
       supplyShip.crane.rotation.y = 0.7 + Math.sin(elapsed * 0.38) * 0.55;
 
-      // Visible Attack Submarine riding oncoming swells on shared forward heading (0) with hull-synced VLS missile
+      // Visible Attack Submarine riding true world-space swells with hull-synced VLS missile
       const subX = SUBMARINE_POS[0];
       const subZ = SUBMARINE_POS[2] + Math.sin(elapsed * 0.31 + 2.2) * 0.7;
+      const subYaw = Math.sin(elapsed * 0.18 + 2.5) * 0.012;
       submarine.group.position.x = subX;
       submarine.group.position.z = subZ;
-      submarine.group.rotation.y = 0;
-      applyHullBuoyancy(submarine.group, subX, subZ, 9.2, 1.8, 0, elapsed, dt, 0.88, 4.0, 0);
+      submarine.group.rotation.y = subYaw;
+      applyHullBuoyancy(submarine.group, subX, fleetZ + subZ, 9.2, 1.8, 0, elapsed, dt, 0.88, 4.0, subYaw, 0, worldOffsetZ);
       submarine.hull.position.y = 0.20 + Math.sin(elapsed * 0.34) * 0.08;
       submarine.mastRadar.rotation.y = elapsed * 3.1;
       submarine.pumpJetRotor.rotation.z = elapsed * 9.5;
@@ -1702,13 +1815,14 @@ export function CarrierScene({
         1,
       );
 
-      // Cruiser aligned to shared forward heading (0) with buoyancy, radar sweep & dual gun turrets
+      // Cruiser aligned to shared forward heading with subtle rudder yaw, buoyancy, radar sweep & dual gun turrets
       const crX = CRUISER_POS[0];
       const crZ = CRUISER_POS[2] + Math.sin(elapsed * 0.29 + 0.8) * 0.85;
+      const crYaw = Math.sin(elapsed * 0.19 + 0.2) * 0.014;
       cruiser.group.position.x = crX;
       cruiser.group.position.z = crZ;
-      cruiser.group.rotation.y = 0;
-      applyHullBuoyancy(cruiser.group, crX, crZ, 13.5, 3.0, 0, elapsed, dt, 1.05, 4.2, 0);
+      cruiser.group.rotation.y = crYaw;
+      applyHullBuoyancy(cruiser.group, crX, fleetZ + crZ, 13.5, 3.0, 0, elapsed, dt, 1.05, 4.2, crYaw, 0, worldOffsetZ);
       cruiser.radar.rotation.y = elapsed * 2.1;
       cruiser.gunFwd.rotation.y = Math.sin(elapsed * 0.28) * 0.42;
       cruiser.gunAft.rotation.y = Math.PI + Math.cos(elapsed * 0.26) * 0.42;
@@ -1754,7 +1868,7 @@ export function CarrierScene({
       patrolBoat1.position.z = pb1Safe.z;
       patrolBoat1.rotation.y = pb1Yaw;
       colliders.pb1.yaw = pb1Yaw;
-      applyHullBuoyancy(patrolBoat1, pb1Safe.x, pb1Safe.z, 2.4, 0.85, 0.08, elapsed, dt, 1.12, 6.2, pb1Yaw);
+      applyHullBuoyancy(patrolBoat1, pb1Safe.x, fleetZ + pb1Safe.z, 2.4, 0.85, 0.08, elapsed, dt, 1.12, 6.2, pb1Yaw, 0, worldOffsetZ);
 
       const pb2P = elapsed * 0.34;
       colliders.pb2.x = 18.8 + Math.sin(pb2P * 1.4) * 1.8;
@@ -1767,38 +1881,54 @@ export function CarrierScene({
       patrolBoat2.position.z = pb2Safe.z;
       patrolBoat2.rotation.y = pb2Yaw;
       colliders.pb2.yaw = pb2Yaw;
-      applyHullBuoyancy(patrolBoat2, pb2Safe.x, pb2Safe.z, 2.4, 0.85, 0.08, elapsed, dt, 1.12, 6.2, pb2Yaw);
+      applyHullBuoyancy(patrolBoat2, pb2Safe.x, fleetZ + pb2Safe.z, 2.4, 0.85, 0.08, elapsed, dt, 1.12, 6.2, pb2Yaw, 0, worldOffsetZ);
 
       if (canEmitPuff) {
         const r = Math.random();
         if (r < 0.22) {
-          // Periodic subtle VLS hatch vent steam from Destroyer bow
-          spawnWorldPuff(DESTROYER_POS[0], 2.0, DESTROYER_POS[2] - 5.2, 0.2, 0.9, 0.4, 0.9, 1.0, 1.4, 0.26, 0xf1f5f9);
+          // Periodic subtle VLS hatch vent steam from Destroyer bow (world space)
+          spawnWorldPuff(DESTROYER_POS[0], 2.0, fleetZ + DESTROYER_POS[2] - 5.2, 0.2, 0.9, 0.2, 0.9, 1.0, 1.4, 0.26, 0xf1f5f9);
         } else if (r < 0.42) {
-          // Subtle gas-turbine funnel exhaust heat wisps on DDG-104, CG-52 & T-AOE-6
-          spawnWorldPuff(DESTROYER_POS[0], 6.4, DESTROYER_POS[2] + 1.4, 0.35, 1.35, 1.1, 1.1, 1.15, 2.1, 0.18, 0xe2e8f0);
+          // Subtle gas-turbine funnel exhaust heat wisps trailing naturally in world space
+          spawnWorldPuff(DESTROYER_POS[0], 6.4, fleetZ + DESTROYER_POS[2] + 1.4, 0.35, 1.35, 0.2, 1.1, 1.15, 2.1, 0.18, 0xe2e8f0);
         } else if (r < 0.60) {
-          spawnWorldPuff(CRUISER_POS[0], 6.8, CRUISER_POS[2] + 0.8, 0.3, 1.25, 1.1, 1.15, 1.2, 2.2, 0.17, 0xe2e8f0);
+          spawnWorldPuff(CRUISER_POS[0], 6.8, fleetZ + CRUISER_POS[2] + 0.8, 0.3, 1.25, 0.2, 1.15, 1.2, 2.2, 0.17, 0xe2e8f0);
         } else if (r < 0.76) {
-          spawnWorldPuff(SUPPLY_SHIP_POS[0], 7.1, SUPPLY_SHIP_POS[2] + 6.8, 0.28, 1.1, 0.95, 1.25, 1.3, 2.3, 0.16, 0xe2e8f0);
+          spawnWorldPuff(SUPPLY_SHIP_POS[0], 7.1, fleetZ + SUPPLY_SHIP_POS[2] + 6.8, 0.28, 1.1, 0.2, 1.25, 1.3, 2.3, 0.16, 0xe2e8f0);
         }
       }
 
       const f1x = FRIGATE1_POS[0];
       const f1z = FRIGATE1_POS[2] + Math.sin(elapsed * 0.36 + 0.5) * 0.85;
+      const f1Yaw = Math.sin(elapsed * 0.23 + 1.1) * 0.015;
       frigate1.position.x = f1x;
       frigate1.position.z = f1z;
-      frigate1.rotation.y = 0;
-      applyHullBuoyancy(frigate1, f1x, f1z, 10.5, 2.4, 0, elapsed, dt, 1.08, 4.3, 0);
+      frigate1.rotation.y = f1Yaw;
+      applyHullBuoyancy(frigate1, f1x, fleetZ + f1z, 10.5, 2.4, 0, elapsed, dt, 1.08, 4.3, f1Yaw, 0, worldOffsetZ);
 
       const f2x = FRIGATE2_POS[0];
       const f2z = FRIGATE2_POS[2] + Math.sin(elapsed * 0.34 + 1.9) * 0.85;
+      const f2Yaw = Math.sin(elapsed * 0.20 + 2.3) * 0.015;
       frigate2.position.x = f2x;
       frigate2.position.z = f2z;
-      frigate2.rotation.y = 0;
-      applyHullBuoyancy(frigate2, f2x, f2z, 10.5, 2.4, 0, elapsed, dt, 1.08, 4.3, 0);
+      frigate2.rotation.y = f2Yaw;
+      applyHullBuoyancy(frigate2, f2x, fleetZ + f2z, 10.5, 2.4, 0, elapsed, dt, 1.08, 4.3, f2Yaw, 0, worldOffsetZ);
       if (frigate1.userData.radarBar) (frigate1.userData.radarBar as THREE.Object3D).rotation.y = elapsed * 2.5;
       if (frigate2.userData.radarBar) (frigate2.userData.radarBar as THREE.Object3D).rotation.y = -elapsed * 2.2;
+
+      // Update persistent world-space trailing Kelvin V-wake foam ribbons behind every vessel
+      wakeSampleTimer += dt;
+      if (frameCount === 1 || wakeSampleTimer >= 0.06) {
+        wakeSampleTimer = 0;
+        wakeRibbons.carrier.push(carrier.group.position.x, fleetZ + carrier.group.position.z + 27.5, carrierYaw);
+        wakeRibbons.destroyer.push(ddX, fleetZ + ddZ + 12.2, ddYaw);
+        wakeRibbons.cruiser.push(crX, fleetZ + crZ + 13.8, crYaw);
+        wakeRibbons.supply.push(supX, fleetZ + supZ + 13.8, supYaw);
+        wakeRibbons.frigate1.push(f1x, fleetZ + f1z + 10.8, f1Yaw);
+        wakeRibbons.frigate2.push(f2x, fleetZ + f2z + 11.2, f2Yaw);
+        wakeRibbons.submarine.push(subX, fleetZ + subZ + 8.6, subYaw);
+        wakeRibbons.cutter.push(scSafe.x, fleetZ + scSafe.z + 4.5, sailingCutter.group.rotation.y);
+      }
 
       // Ambient Orbiting 2-Ship Fighter CAP Formation along CatmullRomCurve3 splines with quaternion banking!
       const capU = (elapsed * 0.042) % 1.0;
@@ -2371,19 +2501,25 @@ export function CarrierScene({
 
       if (camTransitionActive) {
         const lerpRate = motionPausedRef.current ? 12.0 : 4.2;
+        const goalPosZ = _camGoalPos.z + fleetZ;
+        const goalTargetZ = _camGoalTarget.z + fleetZ;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _camGoalPos.x, lerpRate, camDt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _camGoalPos.y, lerpRate, camDt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, _camGoalPos.z, lerpRate, camDt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, goalPosZ, lerpRate, camDt);
         controls.target.x = THREE.MathUtils.damp(controls.target.x, _camGoalTarget.x, lerpRate + 0.4, camDt);
         controls.target.y = THREE.MathUtils.damp(controls.target.y, _camGoalTarget.y, lerpRate + 0.4, camDt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, _camGoalTarget.z, lerpRate + 0.4, camDt);
+        controls.target.z = THREE.MathUtils.damp(controls.target.z, goalTargetZ, lerpRate + 0.4, camDt);
         // Smooth quaternion slerp on camera orientation
-        _matCamLook.lookAt(camera.position, _camGoalTarget, _upAxis);
+        _worldPos.set(_camGoalTarget.x, _camGoalTarget.y, goalTargetZ);
+        _matCamLook.lookAt(camera.position, _worldPos, _upAxis);
         _qCamGoal.setFromRotationMatrix(_matCamLook);
         camera.quaternion.slerp(_qCamGoal, Math.min(1, camDt * (lerpRate + 0.8)));
+        const dxG = camera.position.x - _camGoalPos.x;
+        const dyG = camera.position.y - _camGoalPos.y;
+        const dzG = camera.position.z - goalPosZ;
         if (
-          camera.position.distanceTo(_camGoalPos) < 0.35 &&
-          controls.target.distanceTo(_camGoalTarget) < 0.25
+          Math.hypot(dxG, dyG, dzG) < 0.35 &&
+          controls.target.distanceTo(_worldPos) < 0.25
         ) {
           camTransitionActive = false;
           if (tourState === 'flying') {
@@ -2393,18 +2529,18 @@ export function CarrierScene({
         }
       }
 
-      // GPU Particle System emission: lively bow sea-spray bursts sweeping astern across all moving warships
+      // GPU Particle System emission: lively bow sea-spray bursts lingering in true world space as hulls cut forward
       if (canEmitPuff) {
         const s = (Math.random() - 0.5) * 5.0;
-        particles.emit(s, 0.38, carrier.group.position.z - 30.8, s * 0.55, 2.5 + Math.random() * 1.2, 4.4, 2.5, 1.4, 0.9, 0.96, 1.0);
+        particles.emit(s, 0.38, fleetZ + carrier.group.position.z - 30.8, s * 0.55, 2.5 + Math.random() * 1.2, 0.8, 2.5, 1.4, 0.9, 0.96, 1.0);
         if (Math.random() < 0.85) {
           particles.emit(
             destroyer.group.position.x + (Math.random() - 0.5) * 2.4,
             0.34,
-            destroyer.group.position.z - 12.6,
+            fleetZ + destroyer.group.position.z - 12.6,
             (Math.random() - 0.5) * 2.2,
             1.9 + Math.random(),
-            4.2,
+            0.7,
             2.0,
             1.15,
             0.88,
@@ -2414,10 +2550,10 @@ export function CarrierScene({
           particles.emit(
             cruiser.group.position.x + (Math.random() - 0.5) * 2.5,
             0.34,
-            cruiser.group.position.z - 14.0,
+            fleetZ + cruiser.group.position.z - 14.0,
             (Math.random() - 0.5) * 2.2,
             1.9 + Math.random(),
-            4.1,
+            0.7,
             2.1,
             1.18,
             0.88,
@@ -2427,24 +2563,24 @@ export function CarrierScene({
           particles.emit(
             supplyShip.group.position.x + (Math.random() - 0.5) * 2.8,
             0.32,
-            supplyShip.group.position.z - 13.8,
+            fleetZ + supplyShip.group.position.z - 13.8,
             (Math.random() - 0.5) * 2.0,
             1.6 + Math.random() * 0.8,
-            3.8,
+            0.6,
             2.1,
             1.2,
             0.88,
             0.95,
             1.0,
           );
-          // Synchronized bow spray pushed backward (+Z) on Submarine & both Escort Frigates
+          // Synchronized bow spray lingering naturally in world space as hulls advance
           particles.emit(
             submarine.group.position.x + (Math.random() - 0.5) * 1.6,
             0.28,
-            submarine.group.position.z - 8.4,
+            fleetZ + submarine.group.position.z - 8.4,
             (Math.random() - 0.5) * 1.4,
             1.3 + Math.random() * 0.6,
-            4.0,
+            0.5,
             1.8,
             1.0,
             0.88,
@@ -2454,10 +2590,10 @@ export function CarrierScene({
           particles.emit(
             frigate1.position.x + (Math.random() - 0.5) * 1.9,
             0.30,
-            frigate1.position.z - 11.0,
+            fleetZ + frigate1.position.z - 11.0,
             (Math.random() - 0.5) * 1.7,
             1.6 + Math.random() * 0.7,
-            4.2,
+            0.6,
             1.9,
             1.05,
             0.88,
@@ -2467,10 +2603,10 @@ export function CarrierScene({
           particles.emit(
             frigate2.position.x + (Math.random() - 0.5) * 2.0,
             0.30,
-            frigate2.position.z - 11.4,
+            fleetZ + frigate2.position.z - 11.4,
             (Math.random() - 0.5) * 1.7,
             1.6 + Math.random() * 0.7,
-            4.2,
+            0.6,
             1.9,
             1.05,
             0.88,
@@ -2500,14 +2636,30 @@ export function CarrierScene({
       }
       particles.update(dt);
 
+      if (!entryDone) {
+        entryElapsed += camDt;
+        let allSettled = true;
+        for (const v of fleetEntryVessels) {
+          const p = Math.min(1, Math.max(0, (entryElapsed - v.delay) / 0.34));
+          const eased = 1 - Math.pow(1 - p, 3);
+          v.obj.position.y -= (1 - eased) * 0.45;
+          if (p < 1) allSettled = false;
+        }
+        if (allSettled) entryDone = true;
+      }
+
       controls.update();
+      // Hard waterline & target guardrails so users never clip underwater
+      if (controls.target.y < 0.5) controls.target.y = 0.5;
+      if (camera.position.y < 2.4) camera.position.y = 2.4;
+
       if (composer && useComposer && !liteGraphicsRef.current) {
         composer.render();
       } else {
         renderer.render(scene, camera);
       }
       if (frameCount === 1) {
-        setSceneReady(true);
+        setCanvasVisible(true);
       }
 
       // Update compact translucent glassmorphic pins with carrier-deck avoidance & DOM caching
@@ -2657,6 +2809,7 @@ export function CarrierScene({
       raymarchedClouds.dispose();
       crepuscularRays.dispose();
       oceanClipmaps.dispose();
+      Object.values(wakeRibbons).forEach((wr) => wr.dispose());
       (coastalIsland.userData.erodedDispose as (() => void) | undefined)?.();
       particles.dispose();
       composer?.dispose();
@@ -2674,28 +2827,24 @@ export function CarrierScene({
     };
   }, []);
 
-  return (
-    <div className="relative w-full h-full overflow-hidden">
-      <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
+  const isDarkSky = timeOfDay !== 'day';
 
-      {/* Minimal Instant-Load Naval HUD Placeholder (fades cleanly after first rendered frame) */}
-      {!webglUnavailable && (
-        <div
-          aria-hidden={sceneReady}
-          className={`pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-gradient-to-b from-[#0f3b66] via-[#1c5f94] to-[#0b2a47] transition-opacity duration-500 ${
-            sceneReady ? 'opacity-0' : 'opacity-100'
-          }`}
-        >
-          <div className="w-48 space-y-2.5 text-center">
-            <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-sky-100/90">
-              Deploying Strike Group
-            </p>
-            <div className="h-1 w-full rounded-full bg-white/15 overflow-hidden">
-              <div className="h-full w-2/3 rounded-full bg-sky-300/90 animate-pulse" />
-            </div>
-          </div>
-        </div>
-      )}
+  return (
+    <div
+      className={`relative w-full h-full overflow-hidden transition-colors duration-500 ${
+        timeOfDay === 'night'
+          ? 'bg-[#081321]'
+          : timeOfDay === 'dusk'
+            ? 'bg-[#2c3552]'
+            : 'bg-[#1A6894]'
+      }`}
+    >
+      <div
+        ref={mountRef}
+        className={`absolute inset-0 w-full h-full touch-none transition-opacity duration-300 ease-out ${
+          canvasVisible || webglUnavailable ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
 
       {webglUnavailable && (
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-b from-[#0A2540] to-[#1A6894] p-6 text-center">
@@ -2720,13 +2869,22 @@ export function CarrierScene({
               }}
               type="button"
               onClick={() => onTabClick(spec.id)}
+              aria-label={`Open ${spec.tabLabel} — ${spec.shortSubtitle}`}
               title={`${spec.tabLabel} — ${spec.shortSubtitle}`}
               style={{
-                borderColor: isActive ? spec.accentHex : 'rgba(255, 255, 255, 0.72)',
+                borderColor: isActive
+                  ? spec.accentHex
+                  : isDarkSky
+                    ? 'rgba(148, 163, 184, 0.35)'
+                    : 'rgba(255, 255, 255, 0.72)',
                 opacity: 0,
                 willChange: 'transform',
               }}
-              className="absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full bg-white/76 hover:bg-white/95 backdrop-blur-md border text-slate-900 text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-colors cursor-pointer select-none whitespace-nowrap"
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full max-md:backdrop-blur-none md:backdrop-blur-md border text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-colors cursor-pointer select-none whitespace-nowrap ${
+                isDarkSky
+                  ? 'max-md:bg-slate-950/90 md:bg-slate-950/78 hover:bg-slate-900/92 text-slate-100'
+                  : 'max-md:bg-white/94 md:bg-white/78 hover:bg-white/95 text-slate-900'
+              }`}
             >
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"

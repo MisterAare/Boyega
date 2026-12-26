@@ -181,6 +181,7 @@ export interface FleetParticleSystem {
     b: number,
   ) => void;
   update: (dt: number) => void;
+  shiftZ: (dz: number) => void;
   dispose: () => void;
 }
 
@@ -311,10 +312,176 @@ export function createFleetParticleSystem(
     mat.uniforms.uTime.value = currentTime;
   };
 
+  const shiftZ = (dz: number) => {
+    for (let i = 0; i < maxCount; i++) {
+      startPos[i * 3 + 2] += dz;
+    }
+    posAttr.needsUpdate = true;
+  };
+
   return {
     points,
     emit,
     update,
+    shiftZ,
+    dispose: () => {
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+export interface WorldWakeRibbon {
+  mesh: THREE.Mesh;
+  push: (sternX: number, sternZ: number, yaw?: number) => void;
+  shiftZ: (dz: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * True World-Space Trailing Kelvin V-Wake & Prop-Wash Foam Ribbon.
+ * Records real world-space stern coordinates as each vessel physically advances forward,
+ * so the frothy wake stays where the ship actually was, widens organically, and fades astern.
+ */
+export function createWorldWakeRibbon(
+  wakeTex: THREE.CanvasTexture,
+  segments = 42,
+  sternHalfWidth = 3.2,
+  spreadFactor = 2.8,
+  opacity = 0.62,
+): WorldWakeRibbon {
+  const vertCount = segments * 2;
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const indices: number[] = [];
+
+  for (let i = 0; i < segments; i++) {
+    const t = i / (segments - 1);
+    uvs[i * 4] = 0;
+    uvs[i * 4 + 1] = t;
+    uvs[i * 4 + 2] = 1;
+    uvs[i * 4 + 3] = t;
+    if (i < segments - 1) {
+      const a = i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: wakeTex },
+      uOpacity: { value: opacity },
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        float t = vUv.y; // 0 = stern, 1 = far astern
+        float u = vUv.x; // 0..1 across width
+        float edgeDist = abs(u - 0.5) * 2.0; // 0 center .. 1 outer edge
+
+        // Turbulent centerline prop-wash + widening Kelvin V-wake chevron arms
+        float texA = texture2D(uMap, vec2(u, t * 2.2)).a;
+        float texB = texture2D(uMap, vec2(1.0 - u, t * 1.4)).r;
+        float propWash = exp(-edgeDist * edgeDist * 6.5) * (1.0 - smoothstep(0.0, 0.85, t));
+        float armPos = mix(0.45, 0.86, t);
+        float kelvinArms = exp(-pow((edgeDist - armPos) * 5.2, 2.0)) * (1.0 - smoothstep(0.15, 0.98, t));
+        float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.55, 1.0, t));
+        float edgeFade = 1.0 - smoothstep(0.82, 1.0, edgeDist);
+
+        float alpha = clamp((propWash * (0.65 + 0.55 * texA) + kelvinArms * (0.58 + 0.5 * texB)) * fade * edgeFade * uOpacity, 0.0, 0.92);
+        if (alpha < 0.015) discard;
+        vec3 col = mix(vec3(0.76, 0.86, 0.94), vec3(0.95, 0.98, 1.0), clamp(propWash * 0.7 + kelvinArms * 0.5, 0.0, 1.0));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+
+  const historyX = new Float32Array(segments);
+  const historyZ = new Float32Array(segments);
+  const historyYaw = new Float32Array(segments);
+  let initialized = false;
+
+  const rebuild = () => {
+    const pos = geo.attributes.position.array as Float32Array;
+    for (let i = 0; i < segments; i++) {
+      const t = i / (segments - 1);
+      const halfW = sternHalfWidth * (1.0 + t * spreadFactor);
+      const cy = Math.cos(historyYaw[i]);
+      const sy = Math.sin(historyYaw[i]);
+      const hx = historyX[i];
+      const hz = historyZ[i];
+      pos[i * 6] = hx - cy * halfW;
+      pos[i * 6 + 1] = 0.24;
+      pos[i * 6 + 2] = hz + sy * halfW;
+      pos[i * 6 + 3] = hx + cy * halfW;
+      pos[i * 6 + 4] = 0.24;
+      pos[i * 6 + 5] = hz - sy * halfW;
+    }
+    geo.attributes.position.needsUpdate = true;
+  };
+
+  const push = (sternX: number, sternZ: number, yaw = 0) => {
+    if (!initialized) {
+      // Seed a realistic initial trail behind the vessel so frame 1 looks underway immediately
+      for (let i = 0; i < segments; i++) {
+        historyX[i] = sternX + Math.sin(yaw) * i * 1.45;
+        historyZ[i] = sternZ + Math.cos(yaw) * i * 1.45;
+        historyYaw[i] = yaw;
+      }
+      initialized = true;
+      rebuild();
+      return;
+    }
+    for (let i = segments - 1; i > 0; i--) {
+      historyX[i] = historyX[i - 1];
+      historyZ[i] = historyZ[i - 1];
+      historyYaw[i] = historyYaw[i - 1];
+    }
+    historyX[0] = sternX;
+    historyZ[0] = sternZ;
+    historyYaw[0] = yaw;
+    rebuild();
+  };
+
+  const shiftZ = (dz: number) => {
+    for (let i = 0; i < segments; i++) {
+      historyZ[i] += dz;
+    }
+    rebuild();
+  };
+
+  return {
+    mesh,
+    push,
+    shiftZ,
     dispose: () => {
       geo.dispose();
       mat.dispose();

@@ -95,7 +95,7 @@ export function BriefingIndexModal({
       aria-modal="true"
       aria-label="Portfolio Index"
       onClick={onClose}
-      className="no-print fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-6"
+      className="no-print fixed inset-0 z-50 max-md:bg-slate-900/60 md:bg-slate-900/45 md:backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
