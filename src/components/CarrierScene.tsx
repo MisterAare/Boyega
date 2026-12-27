@@ -1123,7 +1123,7 @@ export function CarrierScene({
 
     // Shared World-Space Steam / Missile Smoke / Rotor Wash Puff Pool (capped tight on mobile)
     const puffPool: PuffParticle[] = [];
-    const maxPuffs = isMobile ? 22 : 36;
+    const maxPuffs = isMobile ? 20 : 25;
     for (let i = 0; i < maxPuffs; i++) {
       const mat = new THREE.SpriteMaterial({
         map: steamTex,
@@ -1170,6 +1170,66 @@ export function CarrierScene({
       p.sprite.scale.setScalar(scale);
       (p.sprite.material as THREE.SpriteMaterial).color.setHex(tintHex);
       p.vel.set(vx + (Math.random() - 0.5) * 0.9, vy + Math.random() * 0.5, vz + (Math.random() - 0.5) * 0.9);
+    };
+
+    // Dedicated lightweight Helo Rotor-Wash Dust/Spray Pool (strict cap: 18 <= 20 sprites, zero GC!)
+    const HELO_WASH_COUNT = 18;
+    const heloWashPool: PuffParticle[] = [];
+    for (let i = 0; i < HELO_WASH_COUNT; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: steamTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.visible = false;
+      sp.renderOrder = 3;
+      scene.add(sp);
+      heloWashPool.push({
+        sprite: sp,
+        vel: new THREE.Vector3(),
+        age: 0,
+        life: 1,
+        active: false,
+        growRate: 2.2,
+        baseOpacity: 0.28,
+      });
+    }
+    let heloWashCursor = 0;
+    let heloWashActiveCount = 0;
+    const spawnHeloWash = (
+      x: number,
+      y: number,
+      z: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      scale: number,
+      life = 0.85,
+      baseOpacity = 0.26,
+      tintHex = 0xe2eff8,
+    ) => {
+      const p = heloWashPool[heloWashCursor];
+      heloWashCursor = (heloWashCursor + 1) % HELO_WASH_COUNT;
+      if (!p.active) heloWashActiveCount++;
+      p.active = true;
+      p.age = 0;
+      p.life = life;
+      p.growRate = 2.6;
+      p.baseOpacity = baseOpacity;
+      p.sprite.visible = true;
+      p.sprite.position.set(x, y, z);
+      p.sprite.scale.setScalar(scale);
+      (p.sprite.material as THREE.SpriteMaterial).color.setHex(tintHex);
+      p.vel.set(vx, vy, vz);
+    };
+    const clearHeloWash = () => {
+      for (let i = 0; i < HELO_WASH_COUNT; i++) {
+        heloWashPool[i].active = false;
+        heloWashPool[i].sprite.visible = false;
+      }
+      heloWashActiveCount = 0;
     };
 
     // Dedicated Air Show Formation Jets (hidden when inactive -> zero draw calls outside 18s show!)
@@ -1355,10 +1415,40 @@ export function CarrierScene({
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
 
+    let bridgeLookYaw = 0;
+    let bridgeLookYawTarget = 0;
+    let bridgeLookPitch = 0;
+    let bridgeLookPitchTarget = 0;
+    let bridgeDragging = false;
+    let bridgeDragX = 0;
+    let bridgeDragY = 0;
+    const BRIDGE_MAX_YAW = 1.65;
+    const _bridgeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    const _qBridgeLook = new THREE.Quaternion();
+
+    const onBridgeYawSnap = (ev: Event) => {
+      const yaw = (ev as CustomEvent<number>).detail;
+      if (typeof yaw === 'number' && Number.isFinite(yaw)) {
+        bridgeLookYawTarget = THREE.MathUtils.clamp(yaw, -BRIDGE_MAX_YAW, BRIDGE_MAX_YAW);
+        bridgeLookPitchTarget = 0;
+      }
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (fpvModeRef.current === 'carrierCaptain') {
+        bridgeDragging = true;
+        bridgeDragX = e.clientX;
+        bridgeDragY = e.clientY;
+        renderer.domElement.style.cursor = 'grabbing';
+      }
     };
     const onPointerUp = (e: PointerEvent) => {
+      if (bridgeDragging) {
+        bridgeDragging = false;
+        renderer.domElement.style.cursor = 'grab';
+      }
+      if (fpvModeRef.current !== 'none') return;
       const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (dist > 7) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -1371,9 +1461,22 @@ export function CarrierScene({
         if (tabId) onTabClickRef.current(tabId);
       }
     };
+    const onPointerCancel = () => {
+      bridgeDragging = false;
+    };
     let lastHoverTs = 0;
     const onPointerMove = (e: PointerEvent) => {
-      if (isMobile) return;
+      if (bridgeDragging && fpvModeRef.current === 'carrierCaptain') {
+        const dx = e.clientX - bridgeDragX;
+        const dy = e.clientY - bridgeDragY;
+        bridgeDragX = e.clientX;
+        bridgeDragY = e.clientY;
+        const sens = isMobile ? 0.0052 : 0.0040;
+        bridgeLookYawTarget = THREE.MathUtils.clamp(bridgeLookYawTarget + dx * sens, -BRIDGE_MAX_YAW, BRIDGE_MAX_YAW);
+        bridgeLookPitchTarget = THREE.MathUtils.clamp(bridgeLookPitchTarget + dy * sens * 0.65, -0.22, 0.20);
+        return;
+      }
+      if (isMobile || fpvModeRef.current !== 'none') return;
       const now = performance.now();
       if (now - lastHoverTs < 80) return;
       lastHoverTs = now;
@@ -1387,7 +1490,9 @@ export function CarrierScene({
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown, { passive: true });
     renderer.domElement.addEventListener('pointerup', onPointerUp, { passive: true });
+    renderer.domElement.addEventListener('pointercancel', onPointerCancel, { passive: true });
     renderer.domElement.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('bridge-yaw-snap', onBridgeYawSnap);
 
     const focusCamera = (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => {
       _camGoalPos.set(px, py, pz);
@@ -1405,12 +1510,14 @@ export function CarrierScene({
       camera.near = mode === 'none' ? 0.5 : 0.12;
       if (mode === 'jetPilot') camera.fov = a < 0.75 ? 68 : 58;
       else if (mode === 'heloPilot') camera.fov = a < 0.75 ? 64 : 56;
-      else if (mode === 'carrierCaptain') camera.fov = a < 0.75 ? 64 : 50;
+      else if (mode === 'carrierCaptain') camera.fov = a < 0.75 ? 68 : 50;
       else applyOrbitFov(a);
       const cabinScaleX =
-        mode === 'heloPilot'
-          ? a < 0.65 ? 0.56 : a < 0.85 ? 0.74 : a < 1.1 ? 0.88 : 1.0
-          : a < 0.65 ? 0.54 : a < 0.85 ? 0.72 : a < 1.1 ? 0.86 : 1.0;
+        mode === 'carrierCaptain'
+          ? 1.0
+          : mode === 'heloPilot'
+            ? a < 0.65 ? 0.56 : a < 0.85 ? 0.74 : a < 1.1 ? 0.88 : 1.0
+            : a < 0.65 ? 0.54 : a < 0.85 ? 0.72 : a < 1.1 ? 0.86 : 1.0;
       cockpitCabins.root.scale.set(cabinScaleX, 1.0, 1.0);
       camera.updateProjectionMatrix();
     };
@@ -1419,7 +1526,14 @@ export function CarrierScene({
     let jetLaunchAudioPlayed = false;
     let jetLaunchSteamTimer = 0;
     let jetLaunchBlendCaptured = false;
-    let heloEntryTimer = 0;
+    let heloTakeoffActive = false;
+    let heloTakeoffElapsed = 0;
+    let heloAudioPlayed = false;
+    let heloWashTimer = 0;
+    let heloBlendCaptured = false;
+    let heloLiveX = 0;
+    let heloLiveZ = 0;
+    let heloLiveHdgRad = 0;
     let bridgeEntryTimer = 0;
 
     const setCat1LaneJetsVisible = (visible: boolean) => {
@@ -1437,8 +1551,16 @@ export function CarrierScene({
       jetLaunchActive = false;
       jetLaunchElapsed = 0;
       jetLaunchBlendCaptured = false;
-      heloEntryTimer = 0;
+      heloTakeoffActive = false;
+      heloTakeoffElapsed = 0;
+      heloBlendCaptured = false;
+      clearHeloWash();
       bridgeEntryTimer = 0;
+      bridgeLookYaw = 0;
+      bridgeLookYawTarget = 0;
+      bridgeLookPitch = 0;
+      bridgeLookPitchTarget = 0;
+      bridgeDragging = false;
       cockpitCabins.setActiveMode('none');
       capJet.group.visible = true;
       patrolHelo.group.visible = true;
@@ -1476,18 +1598,32 @@ export function CarrierScene({
           jetLaunchAudioPlayed = false;
           jetLaunchSteamTimer = 0;
           jetLaunchBlendCaptured = false;
-          heloEntryTimer = 0;
+          heloTakeoffActive = false;
+          heloBlendCaptured = false;
+          clearHeloWash();
           bridgeEntryTimer = 0;
         } else if (preset === 'heloPilot') {
           jetLaunchActive = false;
           jetLaunchBlendCaptured = false;
-          heloEntryTimer = 3.0;
+          heloTakeoffActive = true;
+          heloTakeoffElapsed = 0;
+          heloAudioPlayed = false;
+          heloWashTimer = 0;
+          heloBlendCaptured = false;
+          clearHeloWash();
           bridgeEntryTimer = 0;
         } else {
           jetLaunchActive = false;
           jetLaunchBlendCaptured = false;
-          heloEntryTimer = 0;
+          heloTakeoffActive = false;
+          heloBlendCaptured = false;
+          clearHeloWash();
           bridgeEntryTimer = 1.65;
+          bridgeLookYaw = 0;
+          bridgeLookYawTarget = 0;
+          bridgeLookPitch = 0;
+          bridgeLookPitchTarget = 0;
+          bridgeDragging = false;
         }
         const tel = fpvTelemetryRef.current?.current;
         if (tel) tel.hud.mode = preset;
@@ -1563,24 +1699,24 @@ export function CarrierScene({
         renderer.toneMappingExposure = 0.88;
       } else {
         sunBaseOffset.set(48, 68, 28);
-        sun.color.setHex(0xfff1d6);
-        sun.intensity = 1.82;
-        hemi.color.setHex(0xb4d8ff);
-        hemi.groundColor.setHex(0x163852);
-        hemi.intensity = 0.94;
-        rim.color.setHex(0xbfe0fa);
-        rim.intensity = 0.38;
+        sun.color.setHex(0xfff3db);
+        sun.intensity = 1.92;
+        hemi.color.setHex(0xa8cce8);
+        hemi.groundColor.setHex(0x1e262e);
+        hemi.intensity = 0.88;
+        rim.color.setHex(0xb8dcf5);
+        rim.intensity = 0.42;
         scene.background = new THREE.Color(horizonHex);
         (scene.fog as THREE.FogExp2).color.setHex(horizonHex);
-        (scene.fog as THREE.FogExp2).density = 0.00235;
-        skyMat.uniforms.topColor.value.setHex(0x1e5388);
-        skyMat.uniforms.midColor.value.setHex(0x74a3cb);
+        (scene.fog as THREE.FogExp2).density = 0.0022;
+        skyMat.uniforms.topColor.value.setHex(0x1a4876);
+        skyMat.uniforms.midColor.value.setHex(0x5b84a2);
         skyMat.uniforms.horizonColor.value.setHex(horizonHex);
         skyMat.uniforms.uSunDir.value.set(48, 68, 28).normalize();
-        skyMat.uniforms.uSunColor.value.setHex(0xfff2d8);
-        skyMat.uniforms.uSunStrength.value = 0.38;
-        skyEnvMat.uniforms.uTop.value.setHex(0x1b4e84);
-        skyEnvMat.uniforms.uMid.value.setHex(0x6da1cc);
+        skyMat.uniforms.uSunColor.value.setHex(0xfff3db);
+        skyMat.uniforms.uSunStrength.value = 0.44;
+        skyEnvMat.uniforms.uTop.value.setHex(0x1a4876);
+        skyEnvMat.uniforms.uMid.value.setHex(0x5b84a2);
         skyEnvMat.uniforms.uHorizon.value.setHex(horizonHex);
         skyEnvMat.uniforms.uSunDir.value.set(48, 68, 28).normalize();
         oceanUniforms.uSunDir.value.set(48, 68, 28).normalize();
@@ -1914,6 +2050,7 @@ export function CarrierScene({
           coastalIsland.position.z += wrap;
           particles.shiftZ(wrap);
           for (const p of puffPool) p.sprite.position.z += wrap;
+          for (const p of heloWashPool) p.sprite.position.z += wrap;
           capTrailL.shiftZ(wrap);
           capTrailR.shiftZ(wrap);
           wingTrailL.shiftZ(wrap);
@@ -2810,6 +2947,25 @@ export function CarrierScene({
         (p.sprite.material as THREE.SpriteMaterial).opacity = (1 - frac) * p.baseOpacity;
       }
 
+      // Advance pooled Helo Rotor-Wash Dust/Spray sprites (zero work when inactive)
+      if (heloWashActiveCount > 0 && camDt > 0) {
+        for (let i = 0; i < HELO_WASH_COUNT; i++) {
+          const p = heloWashPool[i];
+          if (!p.active) continue;
+          p.age += camDt;
+          if (p.age >= p.life) {
+            p.active = false;
+            p.sprite.visible = false;
+            heloWashActiveCount--;
+            continue;
+          }
+          const frac = p.age / p.life;
+          p.sprite.position.addScaledVector(p.vel, camDt);
+          p.sprite.scale.addScalar(camDt * p.growRate);
+          (p.sprite.material as THREE.SpriteMaterial).opacity = Math.sin(frac * Math.PI) * p.baseOpacity;
+        }
+      }
+
       if (camTransitionActive) {
         const lerpRate = motionPausedRef.current ? 12.0 : 4.2;
         const goalPosZ = _camGoalPos.z + fleetZ;
@@ -3296,6 +3452,16 @@ export function CarrierScene({
       let launchRoll = 0;
       let launchSpd = 0;
       let launchAlt = 65;
+      let heloHudOverride = false;
+      let heloHdg = 0;
+      let heloPitch = 0;
+      let heloRoll = 0;
+      let heloSpd = 0;
+      let heloRalt = 0;
+      let heloTrq = 74;
+      let heloNr = 100;
+      let heloPhase = 'PATROL';
+      let heloCollectivePulse = 0;
 
       if (activeFpv === 'jetPilot') {
         if (jetLaunchActive) {
@@ -3443,27 +3609,217 @@ export function CarrierScene({
           camera.quaternion.copy(_qCamGoal);
         }
       } else if (activeFpv === 'heloPilot') {
-        if (heloEntryTimer > 0) heloEntryTimer = Math.max(0, heloEntryTimer - camDt);
-        const hApproach = THREE.MathUtils.smoothstep(heloEntryTimer / 3.0, 0, 1);
-        // Right-of-center observer framing with smooth hover-to-approach swoop into patrolHelo
-        _fpvPos.set(0.28 + hApproach * 7.5, 0.96 + hApproach * 4.2, -2.18 + hApproach * 12.0);
-        _fpvLook.set(-5.8 + hApproach * 2.5, -3.6 + hApproach * 0.6, -28.0);
-        patrolHelo.group.localToWorld(_fpvPos);
-        patrolHelo.group.localToWorld(_fpvLook);
-        _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
-        _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
-        _qBank.setFromAxisAngle(_fpvForward, Math.sin(hApproach * Math.PI) * 0.14);
-        _fpvUp.applyQuaternion(_qBank);
-        _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
-        _qCamGoal.setFromRotationMatrix(_matCamLook);
-        camera.position.copy(_fpvPos);
-        camera.quaternion.copy(_qCamGoal);
+        if (heloTakeoffActive) {
+          heloTakeoffElapsed += camDt;
+          const ht = heloTakeoffElapsed;
+
+          if (ht < 1.85) {
+            // Phase 1: Ground/deck-level pad spool-up across arresting wires, parked jets, fire truck & deck crew
+            if (!heloAudioPlayed && ht >= 0.14) {
+              heloAudioPlayed = true;
+              playHelicopterAudio(audioRef.current);
+            }
+            const spool = Math.min(1, ht / 1.85);
+            const spoolEase = THREE.MathUtils.smoothstep(spool, 0, 1);
+            const vibAmt = (0.004 + spoolEase * 0.011) * (1 - 0.15 * Math.sin(ht * 9.0));
+            const vx = Math.sin(ht * 58.0) * vibAmt;
+            const vy = Math.cos(ht * 71.0) * vibAmt * 0.72;
+            const lx = -1.2 + vx;
+            const ly = DECK_TOP_Y + 0.98 + vy;
+            const lz = 11.4;
+            _fpvPos.set(lx, ly, lz);
+            _fpvLook.set(-1.6, DECK_TOP_Y + 0.65 + spoolEase * 0.35, -24.0);
+            carrier.group.localToWorld(_fpvPos);
+            carrier.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+
+            heloHudOverride = true;
+            heloHdg = (358 + (carrierYaw * 180) / Math.PI) % 360;
+            heloPitch = 0.8 + spoolEase * 1.6;
+            heloRoll = Math.sin(ht * 24.0) * spoolEase * 0.6;
+            heloSpd = 0;
+            heloRalt = Math.round(spoolEase * 2);
+            heloTrq = Math.round(24 + spoolEase * 62);
+            heloNr = Math.round(36 + spoolEase * 64);
+            heloPhase = 'DECK SPOOL';
+            heloCollectivePulse = spoolEase * 0.3;
+            heloLiveX = lx;
+            heloLiveZ = lz;
+            heloLiveHdgRad = carrierYaw;
+
+            // Emit light pooled radial rotor-wash dust/spray skimming out across the flight deck
+            heloWashTimer += camDt;
+            if (heloWashTimer >= 0.14 && spool > 0.22) {
+              heloWashTimer = 0;
+              const ringAng = ht * 7.8 + Math.random() * 1.2;
+              const wx = lx + Math.cos(ringAng) * 2.2;
+              const wz = lz + Math.sin(ringAng) * 2.2 - 3.6;
+              _showSmokePos.set(wx, DECK_TOP_Y + 0.22, wz);
+              carrier.group.localToWorld(_showSmokePos);
+              spawnHeloWash(
+                _showSmokePos.x,
+                _showSmokePos.y,
+                _showSmokePos.z,
+                Math.cos(ringAng) * 3.8,
+                0.35 + Math.random() * 0.3,
+                Math.sin(ringAng) * 3.2 - 1.2,
+                1.35 + spool * 0.65,
+                0.78,
+                0.18 + spool * 0.12,
+                0xe6f0f7,
+              );
+            }
+          } else if (ht < 3.45) {
+            // Phase 2: Smooth vertical hover liftoff clear of parked aircraft & crew
+            const hp = (ht - 1.85) / 1.6;
+            const hEase = THREE.MathUtils.smoothstep(hp, 0, 1);
+            const lx = THREE.MathUtils.lerp(-1.2, -2.8, hEase);
+            const ly = THREE.MathUtils.lerp(DECK_TOP_Y + 0.98, DECK_TOP_Y + 7.2, hEase);
+            const lz = THREE.MathUtils.lerp(11.4, 9.2, hEase);
+            const vibAmt = (1 - hEase * 0.65) * 0.008;
+            _fpvPos.set(lx + Math.sin(ht * 50.0) * vibAmt, ly + Math.cos(ht * 63.0) * vibAmt * 0.5, lz);
+            _fpvLook.set(lx - 0.6, ly - 1.2 - hEase * 2.2, lz - 34.0);
+            carrier.group.localToWorld(_fpvPos);
+            carrier.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+            _qBank.setFromAxisAngle(_fpvForward.subVectors(_fpvLook, _fpvPos).normalize(), -hEase * 0.04);
+            _fpvUp.applyQuaternion(_qBank);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+
+            heloHudOverride = true;
+            heloHdg = (356 + (carrierYaw * 180) / Math.PI) % 360;
+            heloPitch = THREE.MathUtils.lerp(2.4, -2.2, hEase);
+            heloRoll = -hEase * 2.5;
+            heloSpd = Math.round(hEase * 14);
+            heloRalt = Math.round(2 + hEase * 102);
+            heloTrq = Math.round(86 + Math.sin(hp * Math.PI) * 9);
+            heloNr = 100;
+            heloPhase = 'HOVER';
+            heloCollectivePulse = 0.3 + hEase * 0.7;
+            heloLiveX = lx;
+            heloLiveZ = lz;
+            heloLiveHdgRad = carrierYaw;
+
+            // Fading downwash spray ring across the deck below as altitude builds
+            heloWashTimer += camDt;
+            if (heloWashTimer >= 0.16 && hp < 0.78) {
+              heloWashTimer = 0;
+              const ringAng = ht * 9.2;
+              const rDist = 2.4 + hp * 2.2;
+              _showSmokePos.set(lx + Math.cos(ringAng) * rDist, DECK_TOP_Y + 0.25, lz + Math.sin(ringAng) * rDist - 2.4);
+              carrier.group.localToWorld(_showSmokePos);
+              spawnHeloWash(
+                _showSmokePos.x,
+                _showSmokePos.y,
+                _showSmokePos.z,
+                Math.cos(ringAng) * 4.5,
+                0.28,
+                Math.sin(ringAng) * 3.8,
+                1.8 + hp * 0.9,
+                0.82,
+                (1 - hp) * 0.24,
+                0xdff0fa,
+              );
+            }
+          } else if (ht < 6.2) {
+            // Phase 3: Clear the deck edge with a crisp nose-down transition & gentle port banking turn
+            const dp = (ht - 3.45) / 2.75;
+            const dEase = THREE.MathUtils.smoothstep(dp, 0, 1);
+            const noseDown = Math.sin(dp * Math.PI) * 1.0 + dEase * 0.25;
+            const lx = THREE.MathUtils.lerp(-2.8, -26.5, Math.pow(dp, 1.15));
+            const ly = THREE.MathUtils.lerp(DECK_TOP_Y + 7.2, 16.0, dEase);
+            const lz = THREE.MathUtils.lerp(9.2, -16.5, dEase);
+            const lookX = lx + THREE.MathUtils.lerp(-3.5, 16.0, dEase);
+            const lookY = ly - 3.4 - noseDown * 3.6;
+            const lookZ = lz - 34.0 + dEase * 8.0;
+
+            _fpvPos.set(lx, ly, lz);
+            _fpvLook.set(lookX, lookY, lookZ);
+            carrier.group.localToWorld(_fpvPos);
+            carrier.group.localToWorld(_fpvLook);
+            _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
+            _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+            const bankAngle = Math.sin(dp * Math.PI) * 0.24;
+            _qBank.setFromAxisAngle(_fpvForward, bankAngle);
+            _fpvUp.applyQuaternion(_qBank);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+
+            heloHudOverride = true;
+            heloHdg = (356 - dEase * 48 + (carrierYaw * 180) / Math.PI) % 360;
+            heloPitch = THREE.MathUtils.lerp(-2.2, -10.5, Math.sin(Math.min(1, dp * 1.35) * Math.PI * 0.5));
+            heloRoll = bankAngle * 57.2958;
+            heloSpd = Math.round(THREE.MathUtils.lerp(14, 78, dp));
+            heloRalt = Math.round(ly * 14);
+            heloTrq = Math.round(THREE.MathUtils.lerp(88, 76, dEase));
+            heloNr = 100;
+            heloPhase = 'DEPART';
+            heloCollectivePulse = THREE.MathUtils.lerp(1.0, 0.55, dEase);
+            heloLiveX = lx;
+            heloLiveZ = lz;
+            heloLiveHdgRad = Math.atan2(_fpvForward.x, -_fpvForward.z);
+          } else if (ht < 8.2) {
+            // Phase 4: Seamless lerp + quaternion slerp into orbiting patrolHelo over the strike group
+            if (!heloBlendCaptured) {
+              heloBlendCaptured = true;
+              _launchBlendStartPos.copy(camera.position);
+              _launchBlendStartQuat.copy(camera.quaternion);
+            }
+            const blend = THREE.MathUtils.smoothstep((ht - 6.2) / 2.0, 0, 1);
+            _fpvPos.set(0.0, 0.96, -2.42);
+            _fpvLook.set(-1.5, -3.2, -28.0);
+            patrolHelo.group.localToWorld(_fpvPos);
+            patrolHelo.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.lerpVectors(_launchBlendStartPos, _fpvPos, blend);
+            camera.quaternion.slerpQuaternions(_launchBlendStartQuat, _qCamGoal, blend);
+            heloLiveX = camera.position.x;
+            heloLiveZ = camera.position.z - fleetZ;
+            heloPhase = 'PATROL';
+            heloCollectivePulse = THREE.MathUtils.lerp(0.55, 0.0, blend);
+          } else {
+            heloTakeoffActive = false;
+            heloBlendCaptured = false;
+            clearHeloWash();
+            _fpvPos.set(0.0, 0.96, -2.42);
+            _fpvLook.set(-1.5, -3.2, -28.0);
+            patrolHelo.group.localToWorld(_fpvPos);
+            patrolHelo.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+          }
+        } else {
+          // Steady centered panoramic naval rotorcraft patrol over carrier (left) & escorts (right)
+          _fpvPos.set(0.0, 0.96, -2.42);
+          _fpvLook.set(-1.5, -3.2, -28.0);
+          patrolHelo.group.localToWorld(_fpvPos);
+          patrolHelo.group.localToWorld(_fpvLook);
+          _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
+          _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+          _qCamGoal.setFromRotationMatrix(_matCamLook);
+          camera.position.copy(_fpvPos);
+          camera.quaternion.copy(_qCamGoal);
+        }
       } else if (activeFpv === 'carrierCaptain') {
         if (bridgeEntryTimer > 0) bridgeEntryTimer = Math.max(0, bridgeEntryTimer - camDt);
         const bCue = THREE.MathUtils.smoothstep(bridgeEntryTimer / 1.65, 0, 1);
         // Subtle ocean swell roll + brief step-onto-wing settle looking across angled deck & bow wake
         _fpvPos.set(4.95 + bCue * 0.28, 10.15 + bCue * 0.18, 7.05 + bCue * 0.85);
-        _fpvLook.set(-2.2, 3.8 + bCue * 0.35, -24.0);
+        _fpvLook.set(-2.2, 4.55 + bCue * 0.35, -24.0);
         carrier.group.localToWorld(_fpvPos);
         carrier.group.localToWorld(_fpvLook);
         _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
@@ -3472,8 +3828,14 @@ export function CarrierScene({
         _fpvUp.applyQuaternion(_qBank);
         _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
         _qCamGoal.setFromRotationMatrix(_matCamLook);
+        bridgeLookYaw = THREE.MathUtils.damp(bridgeLookYaw, bridgeLookYawTarget, 8.5, camDt);
+        bridgeLookPitch = THREE.MathUtils.damp(bridgeLookPitch, bridgeLookPitchTarget, 8.5, camDt);
+        _qBridgeLook.setFromEuler(_bridgeEuler.set(bridgeLookPitch, bridgeLookYaw, 0, 'YXZ'));
+        _qCamGoal.multiply(_qBridgeLook);
         camera.position.copy(_fpvPos);
         camera.quaternion.copy(_qCamGoal);
+        // Anchor physical 3-way wrap-around bridge bay firmly to the ship while the captain looks around
+        cockpitCabins.bridgeCabin.quaternion.copy(_qBridgeLook).invert();
       } else {
         controls.update();
         // Hard waterline & target guardrails so users never clip underwater
@@ -3513,7 +3875,14 @@ export function CarrierScene({
           cArr[9].x = airHawkeye.group.position.x; cArr[9].z = airHawkeye.group.position.z;
           _fpvForward.set(0, 0, -1).applyQuaternion(airHawkeye.group.quaternion);
           cArr[9].heading = Math.atan2(_fpvForward.x, -_fpvForward.z);
-          cArr[10].x = patrolHelo.group.position.x; cArr[10].z = patrolHelo.group.position.z;
+          if (activeFpv === 'heloPilot' && heloTakeoffActive) {
+            cArr[10].x = heloLiveX;
+            cArr[10].z = heloLiveZ;
+            cArr[10].heading = heloLiveHdgRad;
+          } else {
+            cArr[10].x = patrolHelo.group.position.x;
+            cArr[10].z = patrolHelo.group.position.z;
+          }
           cArr[11].x = aswHoverHelo.group.position.x; cArr[11].z = aswHoverHelo.group.position.z;
           cArr[12].x = vertrepHelo.group.position.x; cArr[12].z = vertrepHelo.group.position.z;
         }
@@ -3537,24 +3906,39 @@ export function CarrierScene({
             h.altitudeFt = Math.round(capSafeY * 145);
           }
         } else if (activeFpv === 'heloPilot') {
-          _fpvForward.set(0, 0, -1).applyQuaternion(patrolHelo.group.quaternion).normalize();
-          _fpvRight.set(1, 0, 0).applyQuaternion(patrolHelo.group.quaternion);
-          _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
-          h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
-          h.pitchDeg = THREE.MathUtils.clamp((Math.asin(THREE.MathUtils.clamp(_fpvForward.y, -1, 1)) * 180) / Math.PI - (heloEntryTimer / 3.0) * 6, -30, 30);
-          h.rollDeg = THREE.MathUtils.clamp((Math.atan2(_fpvRight.y, _fpvUp.y) * 180) / Math.PI + Math.sin((heloEntryTimer / 3.0) * Math.PI) * 10, -45, 45);
-          h.radarAltFt = Math.round(hy * 14 + (heloEntryTimer / 3.0) * 58);
-          h.airspeedKts = 92 + Math.cos(elapsed * 0.7) * 6 - (heloEntryTimer / 3.0) * 24;
-          h.torquePct = Math.round(74 + Math.sin(elapsed * 1.4) * 5 + (heloEntryTimer / 3.0) * 10);
+          if (heloHudOverride) {
+            h.headingDeg = (heloHdg + 360) % 360;
+            h.pitchDeg = heloPitch;
+            h.rollDeg = heloRoll;
+            h.radarAltFt = heloRalt;
+            h.airspeedKts = heloSpd;
+            h.torquePct = heloTrq;
+            h.rotorNrPct = heloNr;
+            h.phaseLabel = heloPhase;
+          } else {
+            _fpvForward.set(0, 0, -1).applyQuaternion(patrolHelo.group.quaternion).normalize();
+            _fpvRight.set(1, 0, 0).applyQuaternion(patrolHelo.group.quaternion);
+            _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
+            h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
+            h.pitchDeg = THREE.MathUtils.clamp((Math.asin(THREE.MathUtils.clamp(_fpvForward.y, -1, 1)) * 180) / Math.PI, -30, 30);
+            h.rollDeg = THREE.MathUtils.clamp((Math.atan2(_fpvRight.y, _fpvUp.y) * 180) / Math.PI, -45, 45);
+            h.radarAltFt = Math.round(hy * 14);
+            h.airspeedKts = 92 + Math.cos(elapsed * 0.7) * 6;
+            h.torquePct = Math.round(74 + Math.sin(elapsed * 1.4) * 5);
+            h.rotorNrPct = 100;
+            h.phaseLabel = 'PATROL';
+          }
         } else if (activeFpv === 'carrierCaptain') {
           h.fleetSpeedKts = 22.4 + Math.sin(elapsed * 0.28) * 0.6;
           h.fleetCourseDeg = (360 + (carrierYaw * 180) / Math.PI) % 360;
           h.windOverDeckKts = 28.5 + Math.sin(elapsed * 0.45) * 1.8;
+          h.pitchDeg = (carrier.group.rotation.x * 180) / Math.PI;
+          h.rollDeg = (carrier.group.rotation.z * 180) / Math.PI;
         }
-        // Update active physical 3D cabin hardware kinematics + throttled 12 Hz CanvasTexture screens
+        // Update active physical 3D cabin hardware kinematics + throttled ~13.3 Hz CanvasTexture screens
         const entryPulse =
           activeFpv === 'heloPilot'
-            ? THREE.MathUtils.smoothstep(heloEntryTimer / 3.0, 0, 1)
+            ? heloCollectivePulse
             : activeFpv === 'carrierCaptain'
               ? THREE.MathUtils.smoothstep(bridgeEntryTimer / 1.65, 0, 1)
               : 0;
@@ -3584,8 +3968,8 @@ export function CarrierScene({
 
       const popoverOpen = suppressPinsRef.current;
       const hideMobilePinsForOverlay = isPhone && (activeTabRef.current !== null || popoverOpen);
-      const hidePinsForCockpit = activeFpv === 'jetPilot' || activeFpv === 'heloPilot';
-      if (!showLabelsRef.current || hideMobilePinsForOverlay || hidePinsForCockpit || airShowActiveRef.current) {
+      const hidePinsForCockpit = activeFpv !== 'none';
+      if (!showLabelsRef.current || hideMobilePinsForOverlay || hidePinsForCockpit || airShowActiveRef.current || anyActiveLaunch) {
         for (const rt of tabRuntimes) {
           const prev = labelCache.get(rt.spec.id);
           if (!prev || prev.op !== '0') {
@@ -3698,7 +4082,9 @@ export function CarrierScene({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('bridge-yaw-snap', onBridgeYawSnap);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
       skyEnvGeo.dispose();
@@ -3735,6 +4121,7 @@ export function CarrierScene({
       showFlareMesh.dispose();
       vlsFlashMesh.dispose();
       cockpitCabins.dispose();
+      for (const p of heloWashPool) (p.sprite.material as THREE.SpriteMaterial).dispose();
       composer?.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {

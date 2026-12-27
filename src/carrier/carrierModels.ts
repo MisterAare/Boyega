@@ -992,6 +992,9 @@ export function buildAircraftCarrier(
   const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(3.32, 0.58, 4.0), glassMat);
   bridgeGlass.position.set(-0.2, 6.38, -1.0);
   island.add(bridgeGlass);
+  const bridgeBrow = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.18, 4.38), darkSteelMat);
+  bridgeBrow.position.set(-0.2, 6.96, -1.0);
+  island.add(bridgeBrow);
 
   // Pri-Fly overhang facing the flight deck
   const priFly = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.95, 2.6), hullMat);
@@ -1000,6 +1003,9 @@ export function buildAircraftCarrier(
   const priFlyGlass = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 2.4), glassMat);
   priFlyGlass.position.set(-2.06, 5.18, 0.6);
   island.add(priFlyGlass);
+  const priFlyCap = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.14, 2.74), darkSteelMat);
+  priFlyCap.position.set(-1.35, 5.64, 0.6);
+  island.add(priFlyCap);
 
   // Island hull number "78" painted on deck-facing wall (weathered off-white)
   const badge78 = new THREE.Mesh(

@@ -31,8 +31,8 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   const dw = w;
   const dh = h;
 
-  // Base weathered non-skid charcoal asphalt
-  ctx.fillStyle = '#252B33';
+  // Base weathered non-skid charcoal asphalt (balanced against cool daylight)
+  ctx.fillStyle = '#20262E';
   ctx.fillRect(0, 0, dw, dh);
 
   // Fine non-skid grit speckle for crisp realism close-up
@@ -74,7 +74,7 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   }
 
   // Perimeter yellow/white safety deck edge lines + hazard ticks
-  ctx.strokeStyle = '#E5B84B';
+  ctx.strokeStyle = '#F0C449';
   ctx.lineWidth = 9;
   ctx.strokeRect(24, 28, dw - 48, dh - 56);
   ctx.strokeStyle = '#C83E3B';
@@ -183,28 +183,28 @@ export function createFlightDeckTexture(renderer: THREE.WebGLRenderer): THREE.Ca
   }
 
   // Outer crisp off-white foul lines with red warning dashes
-  ctx.fillStyle = '#D5DDE6';
+  ctx.fillStyle = '#E4ECF3';
   ctx.fillRect(-194, -685, 16, 1370);
   ctx.fillRect(178, -685, 16, 1370);
-  ctx.fillStyle = '#B83936';
+  ctx.fillStyle = '#C43A37';
   for (let y = -685; y < 685; y += 84) {
     ctx.fillRect(-194, y, 16, 40);
     ctx.fillRect(178, y, 16, 40);
   }
 
   // Yellow shoulder guide rails
-  ctx.fillStyle = '#D8AE45';
+  ctx.fillStyle = '#E7BC46';
   ctx.fillRect(-152, -685, 9, 1370);
   ctx.fillRect(143, -685, 9, 1370);
 
   // Dashed off-white landing centerline & optical touchdown boxes
-  ctx.fillStyle = '#DFE6EE';
+  ctx.fillStyle = '#ECF2F8';
   for (let y = -640; y < 640; y += 108) {
     ctx.fillRect(-8, y, 16, 56);
   }
 
   // Aft landing threshold chevrons
-  ctx.fillStyle = '#DCE3EB';
+  ctx.fillStyle = '#E8EEF5';
   for (const cx of [-92, -32, 32, 92]) {
     ctx.fillRect(cx - 12, 575, 24, 52);
   }

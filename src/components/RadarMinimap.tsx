@@ -82,7 +82,7 @@ export function RadarMinimap({
     let lastTs = performance.now();
 
     const drawScope = (canvas: HTMLCanvasElement, sizeCss: number, dt: number, advanceSweep: boolean) => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2);
       const targetPx = Math.round(sizeCss * dpr);
       if (canvas.width !== targetPx || canvas.height !== targetPx) {
         canvas.width = targetPx;
@@ -307,7 +307,7 @@ export function RadarMinimap({
     let stepAccum = 0;
 
     const tick = (now: number) => {
-      const dt = Math.max(0, Math.min((now - lastTs) / 1000, 0.05));
+      const dt = Math.max(0, Math.min((now - lastTs) / 1000, 0.033));
       lastTs = now;
       drawAccum += dt;
       stepAccum += dt;

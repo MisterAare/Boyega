@@ -378,6 +378,8 @@ export interface FlightHudSnapshot {
   altitudeFt: number;
   radarAltFt: number;
   torquePct: number;
+  rotorNrPct: number;
+  phaseLabel: string;
   fleetSpeedKts: number;
   fleetCourseDeg: number;
   windOverDeckKts: number;
@@ -416,6 +418,8 @@ export function createInitialFleetTelemetry(): FleetTelemetry {
       altitudeFt: 4500,
       radarAltFt: 230,
       torquePct: 74,
+      rotorNrPct: 100,
+      phaseLabel: 'PATROL',
       fleetSpeedKts: 22.4,
       fleetCourseDeg: 0,
       windOverDeckKts: 28.5,

@@ -747,258 +747,387 @@ function drawJetMfd(ctx: CanvasRenderingContext2D, hud: FlightHudSnapshot, t: nu
 }
 
 function drawHeloMfd(ctx: CanvasRenderingContext2D, hud: FlightHudSnapshot, t: number) {
-  const W = 512;
+  const W = 640;
   const H = 256;
-  ctx.fillStyle = '#070a0f';
+  ctx.fillStyle = '#0c1117';
   ctx.fillRect(0, 0, W, H);
 
-  // ── LEFT SCREEN: Vivid Full-Color Moving Map ──
-  const mx = 14;
-  const my = 16;
-  const mw = 172;
-  const mh = 224;
+  // Subtle recessed bezel frame divider lines matching dark matte gunmetal cluster
+  const bezel = (x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = '#060a0f';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#25313d';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x, y, w, h);
+  };
+
+  // ── 1. FAR-LEFT: Coastal Moving Chart (x: 10..108) ──
+  bezel(10, 20, 98, 214);
   ctx.save();
-  ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip();
-  ctx.fillStyle = '#113e75';
-  ctx.fillRect(mx, my, mw, mh);
-  const shift = (t * 6) % 48;
-  ctx.fillStyle = '#1e7159';
+  ctx.beginPath(); ctx.rect(12, 22, 94, 210); ctx.clip();
+  ctx.fillStyle = '#184f86';
+  ctx.fillRect(12, 22, 94, 210);
+  const shift = (t * 5) % 44;
+  ctx.fillStyle = '#2a8f6a';
   ctx.beginPath();
-  ctx.arc(mx + 20, my + 58 + shift * 0.4, 52, 0, Math.PI * 2);
-  ctx.arc(mx + 156, my + 168 + shift * 0.3, 44, 0, Math.PI * 2);
+  ctx.arc(104, 82 + shift * 0.3, 46, 0, Math.PI * 2);
+  ctx.arc(98, 174 + shift * 0.25, 38, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#53994b';
+  ctx.fillStyle = '#b4c97d';
   ctx.beginPath();
-  ctx.arc(mx + 10, my + 54 + shift * 0.4, 28, 0, Math.PI * 2);
+  ctx.arc(108, 92 + shift * 0.3, 24, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = 'rgba(186,230,253,0.22)';
   ctx.lineWidth = 1;
-  for (let gx = mx + 44; gx < mx + mw; gx += 44) {
-    ctx.beginPath(); ctx.moveTo(gx, my); ctx.lineTo(gx, my + mh); ctx.stroke();
-  }
-  for (let gy = my + shift; gy < my + mh; gy += 48) {
-    ctx.beginPath(); ctx.moveTo(mx, gy); ctx.lineTo(mx + mw, gy); ctx.stroke();
-  }
-  const cx = mx + mw / 2;
-  const cy = my + mh * 0.62;
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.beginPath(); ctx.arc(cx, cy, 48, 0, Math.PI * 2); ctx.stroke();
+  for (let gx = 36; gx < 106; gx += 26) { ctx.beginPath(); ctx.moveTo(gx, 22); ctx.lineTo(gx, 232); ctx.stroke(); }
+  for (let gy = 22 + shift; gy < 232; gy += 36) { ctx.beginPath(); ctx.moveTo(12, gy); ctx.lineTo(106, gy); ctx.stroke(); }
+  ctx.restore();
+
+  // ── 2. INNER-LEFT: Tactical Radar / Route Plot (x: 116..244) ──
+  bezel(116, 16, 128, 224);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(118, 18, 124, 220); ctx.clip();
+  ctx.fillStyle = '#0c2d5e';
+  ctx.fillRect(118, 18, 124, 220);
+  // Translucent emerald/green terrain warning zones
+  ctx.fillStyle = 'rgba(74,222,128,0.26)';
+  ctx.beginPath(); ctx.arc(140, 88, 36, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(224, 176, 40, 0, Math.PI * 2); ctx.fill();
+  // Cyan grid
+  ctx.strokeStyle = 'rgba(56,189,248,0.22)';
+  ctx.lineWidth = 1;
+  for (let gx = 148; gx < 240; gx += 30) { ctx.beginPath(); ctx.moveTo(gx, 18); ctx.lineTo(gx, 238); ctx.stroke(); }
+  for (let gy = 48 + shift * 0.5; gy < 238; gy += 40) { ctx.beginPath(); ctx.moveTo(118, gy); ctx.lineTo(242, gy); ctx.stroke(); }
+  const rcx = 180;
+  const rcy = 152;
+  ctx.strokeStyle = 'rgba(226,232,240,0.45)';
+  ctx.beginPath(); ctx.arc(rcx, rcy, 44, 0, Math.PI * 2); ctx.stroke();
+  // Magenta active flight route + yellow helo chevron
   ctx.strokeStyle = '#e879f9';
   ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - 18, my + 16); ctx.stroke();
-  // Fleet blips
-  ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 22, my + 48, 7, 11);
-  ctx.fillStyle = '#93c5fd'; ctx.fillRect(cx + 24, my + 78, 4, 7);
-  ctx.fillStyle = '#facc15';
-  ctx.beginPath(); ctx.moveTo(cx, cy - 8); ctx.lineTo(cx + 6, cy + 7); ctx.lineTo(cx - 6, cy + 7); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
-  ctx.strokeRect(mx, my, mw, mh);
-  ctx.fillStyle = 'rgba(4,12,24,0.68)';
-  ctx.fillRect(mx + 2, my + 2, mw - 4, 17);
-  ctx.font = '700 9.5px ui-monospace, monospace';
-  ctx.textAlign = 'left'; ctx.fillStyle = '#fef08a';
-  ctx.fillText(`HDG ${String(Math.round(hud.headingDeg) % 360).padStart(3, '0')}°`, mx + 6, my + 14);
-  ctx.textAlign = 'right'; ctx.fillStyle = '#e0f2fe';
-  ctx.fillText('5 NM', mx + mw - 6, my + 14);
-
-  // ── CENTER: Circular ADI + Flanking Vertical IAS / RALT Tapes + Mini HSI ──
-  const ax = 270;
-  const ay = 100;
-  // Compact vertical IAS tape (left of ADI)
-  ctx.fillStyle = '#0f141b'; ctx.fillRect(194, 34, 28, 128);
-  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2; ctx.strokeRect(194, 34, 28, 128);
-  const spdPct = Math.max(0.08, Math.min(1, hud.airspeedKts / 140));
+  ctx.beginPath(); ctx.moveTo(rcx, rcy); ctx.lineTo(rcx + 20, 26); ctx.stroke();
   ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(197, 159 - spdPct * 122, 6, spdPct * 122);
-  ctx.fillStyle = '#e0f2fe'; ctx.font = '700 9px ui-monospace, monospace'; ctx.textAlign = 'center';
-  ctx.fillText(`${Math.round(hud.airspeedKts)}`, 208, 102);
-  ctx.fillStyle = '#38bdf8'; ctx.font = '700 7px ui-monospace, monospace';
-  ctx.fillText('IAS', 208, 174);
-
-  // Compact vertical RALT tape (right of ADI)
-  ctx.fillStyle = '#0f141b'; ctx.fillRect(318, 34, 28, 128);
-  ctx.strokeStyle = '#334155'; ctx.strokeRect(318, 34, 28, 128);
-  const altPct = Math.max(0.08, Math.min(1, hud.radarAltFt / 400));
+  ctx.fillRect(rcx - 24, 72, 6, 10);
   ctx.fillStyle = '#facc15';
-  ctx.fillRect(337, 159 - altPct * 122, 6, altPct * 122);
-  ctx.fillStyle = '#fef9c3'; ctx.font = '700 9px ui-monospace, monospace';
-  ctx.fillText(`${Math.round(hud.radarAltFt)}`, 332, 102);
-  ctx.fillStyle = '#facc15'; ctx.font = '700 7px ui-monospace, monospace';
-  ctx.fillText('RALT', 332, 174);
+  ctx.beginPath(); ctx.moveTo(rcx, rcy - 9); ctx.lineTo(rcx + 7, rcy + 7); ctx.lineTo(rcx - 7, rcy + 7); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(6,12,24,0.72)';
+  ctx.fillRect(118, 18, 124, 16);
+  ctx.font = '700 8.5px ui-monospace, monospace';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#38bdf8';
+  ctx.fillText(`CRS ${String(Math.round(hud.headingDeg) % 360).padStart(3, '0')}°`, 122, 29);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#4ade80';
+  ctx.fillText('5 NM', 238, 29);
 
-  // Circular Artificial Horizon (ADI)
+  // ── 3. CENTER: Primary Flight Display — ADI + IAS/RALT Tapes + Mini HSI (x: 252..388) ──
+  bezel(252, 16, 136, 224);
+  const ax = 320;
+  const ay = 98;
+  // IAS tape (left)
+  ctx.fillStyle = '#0d141d'; ctx.fillRect(258, 30, 24, 132);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1; ctx.strokeRect(258, 30, 24, 132);
+  const spdPct = Math.max(0.02, Math.min(1, hud.airspeedKts / 140));
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(261, 159 - spdPct * 126, 5, spdPct * 126);
+  ctx.fillStyle = '#f0f9ff'; ctx.font = '700 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.fillText(`${Math.round(hud.airspeedKts)}`, 270, 98);
+  ctx.fillStyle = '#38bdf8'; ctx.font = '700 6.5px ui-monospace, monospace';
+  ctx.fillText('IAS', 270, 174);
+  // RALT tape (right)
+  ctx.fillStyle = '#0d141d'; ctx.fillRect(358, 30, 24, 132);
+  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 1; ctx.strokeRect(358, 30, 24, 132);
+  const altPct = Math.max(0.02, Math.min(1, hud.radarAltFt / 400));
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(374, 159 - altPct * 126, 5, altPct * 126);
+  ctx.fillStyle = '#fef9c3'; ctx.font = '700 8.5px ui-monospace, monospace';
+  ctx.fillText(`${Math.round(hud.radarAltFt)}`, 370, 98);
+  ctx.fillStyle = '#facc15'; ctx.font = '700 6.5px ui-monospace, monospace';
+  ctx.fillText('RALT', 370, 174);
+  // Circular ADI ball
   ctx.save();
-  ctx.beginPath(); ctx.arc(ax, ay, 44, 0, Math.PI * 2); ctx.clip();
+  ctx.beginPath(); ctx.arc(ax, ay, 34, 0, Math.PI * 2); ctx.clip();
   ctx.translate(ax, ay);
   ctx.rotate(-hud.rollDeg * DEG2RAD);
-  const py = Math.max(-22, Math.min(22, hud.pitchDeg * 1.45));
-  ctx.fillStyle = '#0ea5e9'; ctx.fillRect(-60, -60 + py, 120, 60);
-  ctx.fillStyle = '#5c4028'; ctx.fillRect(-60, py, 120, 60);
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(-50, py); ctx.lineTo(50, py); ctx.stroke();
+  const py = Math.max(-18, Math.min(18, hud.pitchDeg * 1.2));
+  ctx.fillStyle = '#0ea5e9'; ctx.fillRect(-46, -46 + py, 92, 46);
+  ctx.fillStyle = '#73532d'; ctx.fillRect(-46, py, 92, 46);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-40, py); ctx.lineTo(40, py); ctx.stroke();
   ctx.restore();
-  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.arc(ax, ay, 44, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.4;
-  ctx.beginPath(); ctx.moveTo(ax - 18, ay); ctx.lineTo(ax - 5, ay); ctx.moveTo(ax + 5, ay); ctx.lineTo(ax + 18, ay); ctx.stroke();
-
-  // Mini HSI compass below ADI
-  const hx = 270;
-  const hy = 200;
-  ctx.fillStyle = '#0e1319';
-  ctx.beginPath(); ctx.arc(hx, hy, 36, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#475569'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(hx, hy, 30, Math.PI * 1.25, Math.PI * 1.75); ctx.stroke();
-  ctx.font = '700 11px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(ax, ay, 34, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ax - 14, ay); ctx.lineTo(ax - 4, ay); ctx.moveTo(ax + 4, ay); ctx.lineTo(ax + 14, ay); ctx.stroke();
+  // Mini HSI compass below
+  const hx = 320;
+  const hy = 198;
+  ctx.fillStyle = '#0c141d';
+  ctx.beginPath(); ctx.arc(hx, hy, 31, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(hx, hy, 26, Math.PI * 1.25, Math.PI * 1.75); ctx.stroke();
+  ctx.font = '700 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
   ctx.fillStyle = '#4ade80';
-  ctx.fillText(`${String(Math.round(hud.headingDeg) % 360).padStart(3, '0')}°`, hx, hy + 5);
-  ctx.fillStyle = '#cbd5e1'; ctx.font = '700 7.5px ui-monospace, monospace';
-  ctx.fillText('HSI', hx, hy - 14);
+  ctx.fillText(`${String(Math.round(hud.headingDeg) % 360).padStart(3, '0')}°`, hx, hy + 4);
+  ctx.fillStyle = '#38bdf8'; ctx.font = '700 6.5px ui-monospace, monospace';
+  ctx.fillText('HSI', hx, hy - 12);
 
-  // ── RIGHT: Classic Round Engine/Rotor Dials + Annunciator Strip ──
+  // ── 4. INNER-RIGHT: 4 Glowing Circular Engine/Rotor Dials + Status Lamps (x: 396..524) ──
+  bezel(396, 16, 128, 224);
+  const liveNr = Math.max(0, Math.min(105, Math.round(hud.rotorNrPct)));
+  const liveTot = Math.round(540 + (hud.torquePct / 100) * 215);
   const dials: [number, number, string, string, string, number][] = [
-    [392, 66, `${Math.round(hud.torquePct)}%`, 'TRQ', '#4ade80', Math.min(1, hud.torquePct / 110)],
-    [466, 66, '100', 'NR %', '#2dd4bf', 0.96],
-    [392, 148, '718', 'TOT°', '#fbbf24', 0.68],
-    [466, 148, '84%', 'FUEL', '#38bdf8', 0.84],
+    [430, 68, `${liveTot}`, 'TOT°', liveTot > 730 ? '#facc15' : '#4ade80', Math.min(1, liveTot / 900)],
+    [490, 68, `${liveNr}`, 'NR %', liveNr >= 96 ? '#38bdf8' : '#facc15', Math.min(1, liveNr / 105)],
+    [430, 146, `${Math.round(hud.torquePct)}%`, 'TRQ', '#facc15', Math.min(1, hud.torquePct / 110)],
+    [490, 146, '88%', 'FUEL', '#38bdf8', 0.88],
   ];
   for (const [dx, dy, val, lbl, col, pct] of dials) {
-    ctx.fillStyle = '#0e1319';
-    ctx.beginPath(); ctx.arc(dx, dy, 31, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#334155'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.strokeStyle = col; ctx.lineWidth = 3.2;
+    ctx.fillStyle = '#0c131b';
+    ctx.beginPath(); ctx.arc(dx, dy, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(dx, dy, 25, Math.PI * 0.78, Math.PI * (0.78 + pct * 1.44));
+    ctx.arc(dx, dy, 21, Math.PI * 0.78, Math.PI * (0.78 + pct * 1.44));
     ctx.stroke();
-    ctx.font = '700 12.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.font = '700 11px ui-monospace, monospace'; ctx.textAlign = 'center';
     ctx.fillStyle = '#f8fafc'; ctx.fillText(val, dx, dy + 4);
-    ctx.font = '700 7.5px ui-monospace, monospace'; ctx.fillStyle = col;
-    ctx.fillText(lbl, dx, dy + 17);
+    ctx.font = '700 6.5px ui-monospace, monospace'; ctx.fillStyle = col;
+    ctx.fillText(lbl, dx, dy + 14);
   }
-
-  // Bottom caution annunciator strip
-  const lamps: [string, string][] = [
-    ['ENG 1 OK', '#22c55e'],
-    ['AP COUPLED', '#38bdf8'],
-    ['DECK GREEN', '#4ade80'],
-  ];
+  const phaseTxt =
+    hud.phaseLabel === 'DECK SPOOL'
+      ? 'SPOOL'
+      : hud.phaseLabel === 'HOVER'
+        ? 'HOVER'
+        : hud.phaseLabel === 'DEPART'
+          ? 'DEPART'
+          : 'DECK GRN';
+  const phaseCol = hud.phaseLabel === 'DECK SPOOL' ? '#facc15' : hud.phaseLabel === 'HOVER' ? '#38bdf8' : '#4ade80';
+  const lamps: [string, string][] = [['ENG OK', '#4ade80'], ['AP ON', '#38bdf8'], [phaseTxt, phaseCol]];
   lamps.forEach(([txt, col], idx) => {
-    const lx = 356 + idx * 48;
-    ctx.fillStyle = '#111827'; ctx.fillRect(lx, 206, 44, 24);
-    ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.strokeRect(lx, 206, 44, 24);
-    ctx.fillStyle = col; ctx.font = '700 6.5px ui-monospace, monospace';
-    ctx.textAlign = 'center'; ctx.fillText(txt, lx + 22, 221);
+    const lx = 403 + idx * 39;
+    ctx.fillStyle = '#0e1722'; ctx.fillRect(lx, 200, 36, 22);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.strokeRect(lx, 200, 36, 22);
+    ctx.fillStyle = col; ctx.font = '700 5.5px ui-monospace, monospace';
+    ctx.textAlign = 'center'; ctx.fillText(txt, lx + 18, 214);
   });
+
+  // ── 5. FAR-RIGHT: Standby ADI + Tactical Vector Scope (x: 532..630) ──
+  bezel(532, 20, 98, 214);
+  // Small standby attitude dial
+  ctx.save();
+  ctx.beginPath(); ctx.arc(581, 68, 26, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#0284c7'; ctx.fillRect(555, 42, 52, 26);
+  ctx.fillStyle = '#6b4c28'; ctx.fillRect(555, 68, 52, 26);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(555, 68); ctx.lineTo(607, 68); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(581, 68, 26, 0, Math.PI * 2); ctx.stroke();
+  // Lower green/cyan compass radar rose
+  const sx = 581;
+  const sy = 166;
+  ctx.strokeStyle = 'rgba(74,222,128,0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(sx, sy, 34, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(56,189,248,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(sx - 34, sy); ctx.lineTo(sx + 34, sy);
+  ctx.moveTo(sx, sy - 34); ctx.lineTo(sx, sy + 34);
+  ctx.stroke();
+  const sw = (t * 1.8) % (Math.PI * 2);
+  ctx.strokeStyle = '#4ade80';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + Math.sin(sw) * 32, sy - Math.cos(sw) * 32);
+  ctx.stroke();
 }
 
 function drawBridgeEcdis(ctx: CanvasRenderingContext2D, hud: FlightHudSnapshot, t: number) {
-  const W = 512;
-  const H = 256;
-  ctx.fillStyle = '#051322';
+  const W = 768;
+  const H = 192;
+  ctx.fillStyle = '#0a1017';
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(56,189,248,0.48)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  // Heading tape across top left chart area
-  ctx.fillStyle = 'rgba(15,23,42,0.85)';
-  ctx.fillRect(10, 10, 300, 24);
-  ctx.font = '700 11px ui-monospace, monospace';
-  ctx.textAlign = 'center';
-  const hdg = Math.round(hud.fleetCourseDeg) % 360;
-  ctx.fillStyle = '#7dd3fc';
-  ctx.fillText(`${String((hdg + 350) % 360).padStart(3, '0')}   ·   HDG ${String(hdg).padStart(3, '0')}° T   ·   ${String((hdg + 10) % 360).padStart(3, '0')}`, 160, 26);
+  const bezel = (x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = '#060c13';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#2b3947';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(x, y, w, h);
+  };
 
-  // Subtle nautical grid
-  ctx.strokeStyle = 'rgba(56,189,248,0.12)';
-  ctx.lineWidth = 1;
-  for (let x = 48; x < 310; x += 48) {
-    ctx.beginPath(); ctx.moveTo(x, 38); ctx.lineTo(x, H - 12); ctx.stroke();
-  }
-  for (let y = 62; y < H; y += 44) {
-    ctx.beginPath(); ctx.moveTo(12, y); ctx.lineTo(310, y); ctx.stroke();
-  }
-
-  // ECDIS PPI Radar Rings & sweep on left 310px
-  const cx = 160;
-  const cy = 140;
-  const r = 84;
-  ctx.strokeStyle = 'rgba(52,245,168,0.32)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx, cy, r * 0.3, 0, Math.PI * 2); ctx.stroke();
-
-  const sw = (t * 1.25) % (Math.PI * 2);
-  ctx.strokeStyle = 'rgba(52,245,168,0.85)';
-  ctx.lineWidth = 2;
+  // ── 1. PANE 0 (x: 0..192): ECDIS Nautical Chart ──
+  bezel(6, 6, 180, 180);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(8, 8, 176, 176); ctx.clip();
+  ctx.fillStyle = '#144b7d';
+  ctx.fillRect(8, 8, 176, 176);
+  // Coastal shelf depth band
+  ctx.fillStyle = '#246b9e';
   ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.sin(sw) * r, cy - Math.cos(sw) * r);
-  ctx.stroke();
+  ctx.moveTo(8, 40);
+  ctx.quadraticCurveTo(96, 72, 84, 134);
+  ctx.quadraticCurveTo(72, 168, 8, 184);
+  ctx.closePath();
+  ctx.fill();
+  // Landmass green/olive contour
+  ctx.fillStyle = '#4f8c60';
+  ctx.beginPath();
+  ctx.moveTo(8, 62);
+  ctx.quadraticCurveTo(74, 86, 64, 138);
+  ctx.quadraticCurveTo(52, 168, 8, 184);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#8cb577';
+  ctx.beginPath();
+  ctx.moveTo(8, 84);
+  ctx.quadraticCurveTo(46, 98, 36, 144);
+  ctx.lineTo(8, 168);
+  ctx.closePath();
+  ctx.fill();
+  // Cyan nautical grid
+  ctx.strokeStyle = 'rgba(186,230,253,0.22)';
+  ctx.lineWidth = 1;
+  for (let gx = 42; gx < 180; gx += 34) { ctx.beginPath(); ctx.moveTo(gx, 8); ctx.lineTo(gx, 184); ctx.stroke(); }
+  for (let gy = 44; gy < 180; gy += 34) { ctx.beginPath(); ctx.moveTo(8, gy); ctx.lineTo(184, gy); ctx.stroke(); }
+  // Waypoint track & ownship marker
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.moveTo(96, 172); ctx.lineTo(126, 102); ctx.lineTo(158, 38); ctx.stroke();
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.arc(126, 102, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath(); ctx.arc(96, 172, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(4,12,24,0.78)';
+  ctx.fillRect(8, 8, 176, 19);
+  ctx.font = '700 9px ui-monospace, monospace';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#38bdf8';
+  ctx.fillText('ECDIS · WOD', 14, 21);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#fbbf24';
+  ctx.fillText(`${hud.windOverDeckKts.toFixed(0)}KT`, 178, 21);
 
-  // Heading vector + Wind-Over-Deck vector arrow (cyan)
-  ctx.strokeStyle = '#38bdf8';
-  ctx.setLineDash([4, 4]);
+  // ── 2. PANE 1 (x: 192..384): HDG / Attitude / Speed / Rudder PFD ──
+  const p1 = 192;
+  bezel(p1 + 6, 6, 180, 180);
+  const hdg = Math.round(hud.fleetCourseDeg) % 360;
+  ctx.fillStyle = '#0e1722'; ctx.fillRect(p1 + 12, 12, 168, 19);
+  ctx.font = '700 10px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText(`HDG ${String(hdg).padStart(3, '0')}° TRUE`, p1 + 96, 25);
+  // Speed tape (left)
+  ctx.fillStyle = '#0c141d'; ctx.fillRect(p1 + 14, 38, 26, 106);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1; ctx.strokeRect(p1 + 14, 38, 26, 106);
+  const sPct = Math.max(0.1, Math.min(1, hud.fleetSpeedKts / 34));
+  ctx.fillStyle = '#38bdf8'; ctx.fillRect(p1 + 17, 141 - sPct * 100, 6, sPct * 100);
+  ctx.fillStyle = '#f0f9ff'; ctx.font = '700 8.5px ui-monospace, monospace';
+  ctx.fillText(`${hud.fleetSpeedKts.toFixed(0)}`, p1 + 29, 94);
+  ctx.fillStyle = '#38bdf8'; ctx.font = '700 7px ui-monospace, monospace';
+  ctx.fillText('KTS', p1 + 27, 155);
+  // Rudder tape (right)
+  ctx.fillStyle = '#0c141d'; ctx.fillRect(p1 + 152, 38, 26, 106);
+  ctx.strokeStyle = '#4ade80'; ctx.strokeRect(p1 + 152, 38, 26, 106);
+  const rPct = 0.5 + Math.sin(t * 0.35) * 0.22;
+  ctx.fillStyle = '#4ade80'; ctx.fillRect(p1 + 168, 141 - rPct * 100, 6, 10);
+  ctx.fillStyle = '#4ade80'; ctx.font = '700 7px ui-monospace, monospace';
+  ctx.fillText('RUD', p1 + 165, 155);
+  // Circular gyro attitude ball (perfect 1:1 circle synced to live carrier pitch/roll)
+  const ax = p1 + 96;
+  const ay = 92;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(ax, ay, 40, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(ax, ay);
+  ctx.rotate(-hud.rollDeg * DEG2RAD * 2.2);
+  const bpy = Math.max(-16, Math.min(16, hud.pitchDeg * 2.2));
+  ctx.fillStyle = '#0284c7'; ctx.fillRect(-52, -52 + bpy, 104, 52);
+  ctx.fillStyle = '#7c5a2f'; ctx.fillRect(-52, bpy, 104, 52);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-44, bpy); ctx.lineTo(44, bpy); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(ax, ay, 40, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ax - 15, ay); ctx.lineTo(ax - 5, ay); ctx.moveTo(ax + 5, ay); ctx.lineTo(ax + 15, ay); ctx.stroke();
+  // Bottom propulsion status strip
+  ctx.fillStyle = '#0e1722'; ctx.fillRect(p1 + 20, 162, 152, 18);
+  ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.2; ctx.strokeRect(p1 + 20, 162, 152, 18);
+  ctx.fillStyle = '#4ade80'; ctx.font = '700 9px ui-monospace, monospace';
+  ctx.fillText('AHEAD FULL · GREEN', p1 + 96, 174);
+
+  // ── 3. PANE 2 (x: 384..576): Engine Gauges & Channel Inset ──
+  const p2 = 384;
+  bezel(p2 + 6, 6, 180, 180);
+  ctx.font = '700 8px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#38bdf8';
+  ctx.fillText('PROPULSION · RX 1/2', p2 + 14, 21);
+  // Top 3 crisp circular engine RPM gauges
+  for (let i = 0; i < 3; i++) {
+    const gx = p2 + 40 + i * 56;
+    const gy = 54;
+    const pct = 0.78 + Math.sin(t * 0.9 + i) * 0.06;
+    ctx.fillStyle = '#0c141d'; ctx.beginPath(); ctx.arc(gx, gy, 21, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.strokeStyle = i === 1 ? '#38bdf8' : '#4ade80'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(gx, gy, 17, Math.PI * 0.8, Math.PI * (0.8 + pct * 1.4)); ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.font = '700 8.5px ui-monospace, monospace';
+    ctx.textAlign = 'center'; ctx.fillText(`${Math.round(pct * 100)}`, gx, gy + 3);
+  }
+  // Shaft / reactor bars
+  const eBars: [string, number, string][] = [
+    ['PORT', 0.84, '#4ade80'],
+    ['STBD', 0.82, '#4ade80'],
+    ['STEAM', 0.91, '#38bdf8'],
+  ];
+  eBars.forEach(([lbl, p, col], idx) => {
+    const by = 86 + idx * 14;
+    ctx.textAlign = 'left'; ctx.fillStyle = '#94a3b8'; ctx.font = '700 7.5px ui-monospace, monospace';
+    ctx.fillText(lbl, p2 + 14, by + 8);
+    ctx.fillStyle = '#1e293b'; ctx.fillRect(p2 + 52, by + 2, 120, 7);
+    ctx.fillStyle = col; ctx.fillRect(p2 + 52, by + 2, 120 * p, 7);
+  });
+  // Secondary coastal channel inset map at bottom
+  ctx.fillStyle = '#7dd3fc'; ctx.fillRect(p2 + 14, 132, 164, 46);
+  ctx.fillStyle = '#cfc394'; ctx.fillRect(p2 + 14, 132, 50, 46); ctx.fillRect(p2 + 126, 132, 52, 46);
+  ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(p2 + 95, 132); ctx.lineTo(p2 + 95, 178); ctx.stroke();
+  ctx.fillStyle = '#0f172a'; ctx.font = '700 7px ui-monospace, monospace'; ctx.textAlign = 'center';
+  ctx.fillText('TRANSIT CORRIDOR', p2 + 95, 174);
+
+  // ── 4. PANE 3 (x: 576..768): ARPA Tactical Radar Scope ──
+  const p3 = 576;
+  bezel(p3 + 6, 6, 180, 180);
+  const cx = p3 + 96;
+  const cy = 98;
+  const r = 64;
+  ctx.fillStyle = '#041219';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(74,222,128,0.36)'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.64, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.32, 0, Math.PI * 2); ctx.stroke();
+  const sw = (t * 1.25) % (Math.PI * 2);
+  ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(sw) * r, cy - Math.cos(sw) * r); ctx.stroke();
+  // Heading dashed vector + WOD amber vector
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - r); ctx.stroke();
   ctx.setLineDash([]);
   const wodAng = -0.18 + Math.sin(t * 0.4) * 0.08;
-  const wx = cx + Math.sin(wodAng) * 58;
-  const wy = cy - Math.cos(wodAng) * 58;
-  ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(wx, wy); ctx.stroke();
-  ctx.fillStyle = '#fbbf24';
-  ctx.beginPath(); ctx.arc(wx, wy, 3.2, 0, Math.PI * 2); ctx.fill();
-
-  // Formation contacts
-  ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 4, cy - 7, 8, 14);
-  ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.arc(cx + 34, cy - 16, 4, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#60a5fa'; ctx.beginPath(); ctx.arc(cx - 44, cy - 22, 4, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(cx - 30, cy + 8, 4, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(cx + 22, cy + 18, 4, 0, Math.PI * 2); ctx.fill();
-
-  // Right Navigation & WOD Status Pane
-  ctx.strokeStyle = 'rgba(56,189,248,0.28)';
-  ctx.beginPath(); ctx.moveTo(318, 12); ctx.lineTo(318, H - 12); ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.font = '700 11px ui-monospace, monospace';
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText('CVN-78 ECDIS / WOD', 330, 30);
-
-  const rows: [string, string, string][] = [
-    ['SPEED', `${hud.fleetSpeedKts.toFixed(1)} KTS`, '#e2e8f0'],
-    ['WIND DECK', `${hud.windOverDeckKts.toFixed(1)} KT REL`, '#fbbf24'],
-    ['COURSE', `${String(hdg).padStart(3, '0')}° TRUE`, '#34f5a8'],
-    ['TELEGRAPH', 'AHEAD FULL', '#f8fafc'],
-    ['FLT DECK', 'GREEN OPS', '#4ade80'],
-  ];
-  rows.forEach(([k, v, c], i) => {
-    const y = 58 + i * 32;
-    ctx.font = '700 9.5px ui-monospace, monospace';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(k, 330, y);
-    ctx.font = '700 13.5px ui-monospace, monospace';
-    ctx.fillStyle = c;
-    ctx.fillText(v, 330, y + 15);
-  });
-
-  // Compact rudder indicator bar along bottom right
-  const rMid = 412;
-  const rOff = Math.sin(t * 0.28) * 20;
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(330, 224, 164, 12);
-  ctx.strokeStyle = 'rgba(148,163,184,0.45)';
-  ctx.strokeRect(330, 224, 164, 12);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(rMid + rOff - 4, 224, 8, 12);
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 8.5px ui-monospace, monospace';
-  ctx.textAlign = 'left'; ctx.fillText('PORT', 330, 220);
-  ctx.textAlign = 'right'; ctx.fillText('STBD', 494, 220);
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.9;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(wodAng) * 44, cy - Math.cos(wodAng) * 44); ctx.stroke();
+  // Fleet blips
+  ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 3, cy - 5, 6, 10);
+  ctx.fillStyle = '#4ade80'; ctx.beginPath(); ctx.arc(cx + 26, cy - 16, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(cx - 32, cy - 20, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(cx + 18, cy + 20, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.font = '700 8.5px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#38bdf8';
+  ctx.fillText('ARPA · 12NM', p3 + 14, 21);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#4ade80';
+  ctx.fillText('LIVE', p3 + 178, 21);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8';
+  ctx.fillText(`${String(hdg).padStart(3, '0')}° T`, cx, 178);
 }
 
 /**
@@ -1072,8 +1201,8 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   const jetLeftScreen = makeDynamicScreen(256, 256, renderer);
   const jetRightScreen = makeDynamicScreen(256, 256, renderer);
   const jetMpcdScreen = makeDynamicScreen(256, 256, renderer);
-  const heloScreen = makeDynamicScreen(512, 256, renderer);
-  const bridgeScreen = makeDynamicScreen(512, 256, renderer);
+  const heloScreen = makeDynamicScreen(640, 256, renderer);
+  const bridgeScreen = makeDynamicScreen(768, 192, renderer);
 
   const jetLeftScreenMat = new THREE.MeshBasicMaterial({ map: jetLeftScreen.tex, toneMapped: false });
   const jetRightScreenMat = new THREE.MeshBasicMaterial({ map: jetRightScreen.tex, toneMapped: false });
@@ -1086,6 +1215,7 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
     mode: 'none', headingDeg: 0, pitchDeg: 0, rollDeg: 0,
     airspeedKts: 365, altitudeFt: 4500, radarAltFt: 230, torquePct: 74,
     fleetSpeedKts: 22.4, fleetCourseDeg: 0, windOverDeckKts: 28.5,
+    rotorNrPct: 100, phaseLabel: 'PATROL',
   };
   drawJetLeftMfd(jetLeftScreen.ctx, seedHud, 0);
   jetLeftScreen.tex.needsUpdate = true;
@@ -1348,22 +1478,22 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   root.add(jetCabin);
 
   // ══════════════════════════════════════════════════════════════
-  // 2. REALISTIC HELICOPTER COCKPIT (Reference panoramic layout:
-  //    left-of-center post, blue sunshade, curved single-texture overhead console,
-  //    compact angled moving-map/ADI/tape/dial cluster, narrow FMS pedestal + kneeboard,
-  //    anchored left collective lever & visible right-seat pilot + helmet edge + cyclic)
+  // 2. PANORAMIC NAVAL ROTORCRAFT COCKPIT (Symmetric MH-60R layout:
+  //    dark matte slate #1E262E, twin angled mullions + wipers, blue drop visors,
+  //    curved single-texture overhead breaker console, wide 5-pane display cluster,
+  //    narrow center FMS pedestal + white checklist, dual sticks/collectives, zero right obstruction)
   // ══════════════════════════════════════════════════════════════
   const heloCabin = new THREE.Group();
   heloCabin.visible = false;
   const heloRig = new THREE.Group();
-  // Shift slightly left relative to camera so center post stays left-of-center & pilot fills right side
-  heloRig.position.set(-0.045, 0.0, 0.0);
   heloCabin.add(heloRig);
 
+  const heloFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e262e, roughness: 0.78, metalness: 0.24 });
+  const heloGrabRedMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.48, metalness: 0.25 });
   const heloOverheadMat = new THREE.MeshStandardMaterial({
     map: heloOverheadTex,
     emissiveMap: heloOverheadTex,
-    emissive: new THREE.Color(0xcbd5e1),
+    emissive: new THREE.Color(0xbae6fd),
     emissiveIntensity: 0.24,
     roughness: 0.72,
     metalness: 0.18,
@@ -1372,312 +1502,480 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   const heloPedestalMat = new THREE.MeshStandardMaterial({
     map: heloPedestalTex,
     emissiveMap: heloPedestalTex,
-    emissive: new THREE.Color(0xa7f3d0),
-    emissiveIntensity: 0.30,
+    emissive: new THREE.Color(0x93f5d4),
+    emissiveIntensity: 0.28,
     roughness: 0.72,
     metalness: 0.16,
   });
-  const seatGreyMat = new THREE.MeshStandardMaterial({ color: 0x7b8288, roughness: 0.88, metalness: 0.05 });
   const paperMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.92, metalness: 0.0 });
-  const helmetShellMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.42, metalness: 0.12 });
-  const pilotJacketMat = new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.88, metalness: 0.04 });
+  const visorBlueMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.18,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
 
-  // Subtle top blue-tinted windshield sunshade band (no detached floating rotor strip in upper sky)
-  const sunshadeBand = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.4, 0.22),
-    new THREE.MeshBasicMaterial({
-      color: 0x3b82f6,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  sunshadeBand.position.set(0.02, 0.455, -0.96);
-  heloRig.add(sunshadeBand);
+  // Upper panoramic slate canopy brow tying overhead console & outer frames together
+  const canopyBrow = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.18), heloFrameMat);
+  canopyBrow.position.set(0, 0.495, -0.94);
+  heloRig.add(canopyBrow);
 
-  // Curved overhead breaker/switch console descending from the sunshade band (1 mesh, 1 baked CanvasTexture)
-  const overheadGeo = new THREE.PlaneGeometry(0.84, 0.28, 12, 3);
+  // Twin translucent blue drop-down sun visors flanking overhead breaker console
+  const visorGeo = new THREE.PlaneGeometry(0.28, 0.088);
+  const visorL = new THREE.Mesh(visorGeo, visorBlueMat);
+  visorL.position.set(-0.37, 0.43, -0.89);
+  visorL.rotation.set(0.22, 0.12, 0.08);
+  const visorR = new THREE.Mesh(visorGeo, visorBlueMat);
+  visorR.position.set(0.37, 0.43, -0.89);
+  visorR.rotation.set(0.22, -0.12, -0.08);
+  heloRig.add(visorL, visorR);
+
+  // Curved overhead switch/breaker console (1 mesh, 1 baked CanvasTexture — zero button loops)
+  const overheadGeo = new THREE.PlaneGeometry(0.68, 0.29, 10, 3);
   const ohPos = overheadGeo.attributes.position;
   for (let i = 0; i < ohPos.count; i++) {
     const vx = ohPos.getX(i);
     const vy = ohPos.getY(i);
-    const t = (vy + 0.14) / 0.28; // 0 = rear/pilot brow, 1 = front/sunshade edge
-    const arch = 1 - (vx / 0.42) * (vx / 0.42);
-    const nz = -0.58 - t * 0.36;
-    const ny = 0.35 + Math.sin(t * Math.PI * 0.5) * 0.135 - (1 - arch) * 0.024;
+    const t = (vy + 0.145) / 0.29;
+    const arch = 1 - (vx / 0.34) * (vx / 0.34);
+    const nz = -0.56 - t * 0.38;
+    const ny = 0.365 + Math.sin(t * Math.PI * 0.5) * 0.125 - (1 - arch) * 0.018;
     ohPos.setXYZ(i, vx, ny, nz);
   }
   overheadGeo.computeVertexNormals();
   const overheadConsole = new THREE.Mesh(overheadGeo, heloOverheadMat);
   heloRig.add(overheadConsole);
 
-  // Slim dark upper coaming strip tying front edge of curved overhead console into windshield top
-  const ohLip = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.024, 0.04), matteCarbonMat);
-  ohLip.position.set(0, 0.482, -0.94);
-  heloRig.add(ohLip);
+  // Twin angled gunmetal center canopy mullions framing wide unobstructed center windshield
+  const mullionGeo = new THREE.BoxGeometry(0.036, 0.56, 0.052);
+  const mullionL = new THREE.Mesh(mullionGeo, heloFrameMat);
+  mullionL.position.set(-0.225, 0.24, -0.94);
+  mullionL.rotation.set(0.14, 0, 0.14);
+  const mullionR = new THREE.Mesh(mullionGeo, heloFrameMat);
+  mullionR.position.set(0.225, 0.24, -0.94);
+  mullionR.rotation.set(0.14, 0, -0.14);
+  heloRig.add(mullionL, mullionR);
 
-  // Single slender center windshield mullion post positioned left-of-center (anchored top-to-hood!)
-  const centerPost = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.62, 0.036), matteCarbonMat);
-  centerPost.position.set(-0.055, 0.18, -0.945);
-  centerPost.rotation.x = 0.14;
-  heloRig.add(centerPost);
+  // Subtle parked windshield wiper blades hugging inner lower edges of center windshield
+  const wiperGeo = new THREE.BoxGeometry(0.008, 0.18, 0.009);
+  const heloWiperL = new THREE.Mesh(wiperGeo, matteCarbonMat);
+  heloWiperL.position.set(-0.185, 0.065, -0.96);
+  heloWiperL.rotation.z = -0.16;
+  const heloWiperR = new THREE.Mesh(wiperGeo, matteCarbonMat);
+  heloWiperR.position.set(0.185, 0.065, -0.96);
+  heloWiperR.rotation.z = 0.16;
+  heloRig.add(heloWiperL, heloWiperR);
 
-  // Compact, angled rounded instrument cluster tucked cleanly ABOVE the first-person pill bar
+  // Slim far-outer panoramic side frames (leaves left & right ocean views wide open!)
+  const outerGeo = new THREE.BoxGeometry(0.044, 1.05, 0.07);
+  const outerL = new THREE.Mesh(outerGeo, heloFrameMat);
+  outerL.position.set(-0.88, 0.04, -0.84);
+  outerL.rotation.set(0.08, 0, -0.20);
+  const outerR = new THREE.Mesh(outerGeo, heloFrameMat);
+  outerR.position.set(0.88, 0.04, -0.84);
+  outerR.rotation.set(0.08, 0, 0.20);
+  heloRig.add(outerL, outerR);
+
+  // Wide matte-slate multi-display instrument panel raised cleanly above pill bar & bottom dock
   const clusterGroup = new THREE.Group();
-  clusterGroup.position.set(-0.02, -0.215, -0.94);
-  clusterGroup.rotation.set(-0.18, 0.055, 0);
+  clusterGroup.position.set(0, -0.145, -0.96);
+  clusterGroup.rotation.x = -0.14;
 
   const stackShape = new THREE.Shape();
-  stackShape.moveTo(-0.27, -0.125);
-  stackShape.lineTo(-0.285, 0.065);
-  stackShape.quadraticCurveTo(-0.28, 0.125, -0.21, 0.128);
-  stackShape.lineTo(0.21, 0.128);
-  stackShape.quadraticCurveTo(0.28, 0.125, 0.285, 0.065);
-  stackShape.lineTo(0.27, -0.125);
+  stackShape.moveTo(-0.425, -0.125);
+  stackShape.lineTo(-0.445, 0.072);
+  stackShape.quadraticCurveTo(-0.435, 0.132, -0.355, 0.135);
+  stackShape.lineTo(0.355, 0.135);
+  stackShape.quadraticCurveTo(0.435, 0.132, 0.445, 0.072);
+  stackShape.lineTo(0.425, -0.125);
   stackShape.closePath();
   const hStackGeo = new THREE.ExtrudeGeometry(stackShape, {
-    depth: 0.14,
+    depth: 0.16,
     bevelEnabled: true,
-    bevelThickness: 0.014,
+    bevelThickness: 0.015,
     bevelSize: 0.01,
     bevelSegments: 2,
   });
-  const hStack = new THREE.Mesh(hStackGeo, matteCarbonMat);
-  hStack.position.set(0, 0, -0.14);
+  const hStack = new THREE.Mesh(hStackGeo, heloFrameMat);
+  hStack.position.set(0, 0, -0.16);
 
-  const hHood = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.028, 0.21), matteCarbonMat);
-  hHood.position.set(0, 0.132, -0.075);
-  hHood.rotation.x = 0.06;
+  const hHood = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.028, 0.23), matteCarbonMat);
+  hHood.position.set(0, 0.14, -0.085);
+  hHood.rotation.x = 0.05;
 
-  // Single vivid 512x256 dynamic glass screen (moving map left + circular ADI/tapes/HSI center + round dials right)
-  const heloMainFace = new THREE.Mesh(new THREE.PlaneGeometry(0.535, 0.228), heloScreenMat);
-  heloMainFace.position.set(0, -0.002, 0.016);
-  clusterGroup.add(hStack, hHood, heloMainFace);
+  // Compact centered standby magnetic compass pod atop glare shield
+  const compassPod = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.042, 0.05), heloFrameMat);
+  compassPod.position.set(0, 0.172, -0.025);
+
+  // Single vivid 640x256 5-pane glass display (cyan/green accents)
+  const heloMainFace = new THREE.Mesh(new THREE.PlaneGeometry(0.815, 0.228), heloScreenMat);
+  heloMainFace.position.set(0, 0.0, 0.018);
+  clusterGroup.add(hStack, hHood, compassPod, heloMainFace);
   heloRig.add(clusterGroup);
 
-  // Subtle curved bottom-left cabin tub/seat bolster anchoring the left collective lever
-  const seatBolsterL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.50), seatGreyMat);
-  seatBolsterL.position.set(-0.37, -0.49, -0.44);
-  seatBolsterL.rotation.set(0.18, 0.14, -0.12);
-  heloRig.add(seatBolsterL);
-
-  // Narrow center avionics/radio/FMS pedestal extending cleanly toward lower edge
-  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.11, 0.68), heloPedestalMat);
-  pedestal.position.set(-0.01, -0.445, -0.62);
+  // Narrow center avionics/radio/FMS pedestal tucked cleanly below console bezel
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.64), heloPedestalMat);
+  pedestal.position.set(0, -0.445, -0.64);
   pedestal.rotation.x = 0.24;
-  // Crisp white folded paper checklist strip tucked cleanly on port edge of pedestal
-  const kneeboard = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.014, 0.21), paperMat);
-  kneeboard.position.set(-0.128, -0.415, -0.54);
-  kneeboard.rotation.set(0.24, 0.05, -0.22);
+  // Crisp white folded checklist/clipboard on starboard edge of pedestal (matches reference!)
+  const kneeboard = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.014, 0.19), paperMat);
+  kneeboard.position.set(0.115, -0.415, -0.56);
+  kneeboard.rotation.set(0.24, -0.04, 0.18);
   heloRig.add(pedestal, kneeboard);
 
-  // Left collective lever with grip, FIRMLY ANCHORED into the left seat bolster (zero floating cylinder!)
+  // Symmetric dual side-console ledges with subtle anodized red grab-handles
+  const sideLedgeGeo = new THREE.BoxGeometry(0.24, 0.12, 0.62);
+  const ledgeL = new THREE.Mesh(sideLedgeGeo, heloFrameMat);
+  ledgeL.position.set(-0.62, -0.42, -0.62);
+  ledgeL.rotation.set(0.12, 0.28, -0.14);
+  const ledgeR = new THREE.Mesh(sideLedgeGeo, heloFrameMat);
+  ledgeR.position.set(0.62, -0.42, -0.62);
+  ledgeR.rotation.set(0.12, -0.28, 0.14);
+  const grabGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.24, 6);
+  const grabL = new THREE.Mesh(grabGeo, heloGrabRedMat);
+  grabL.position.set(-0.64, -0.325, -0.62);
+  grabL.rotation.set(Math.PI / 2 - 0.14, 0.28, 0);
+  const grabR = new THREE.Mesh(grabGeo, heloGrabRedMat);
+  grabR.position.set(0.64, -0.325, -0.62);
+  grabR.rotation.set(Math.PI / 2 - 0.14, -0.28, 0);
+  heloRig.add(ledgeL, ledgeR, grabL, grabR);
+
+  // Dual sculpted control sticks (cyclic grips flanking pedestal symmetrically)
+  const buildHeloCyclic = (px: number) => {
+    const g = new THREE.Group();
+    g.position.set(px, -0.46, -0.66);
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.05, 8), rubberMat);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.22, 8), darkMetalMat);
+    shaft.position.y = 0.11;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.068, 0.034), matteCarbonMat);
+    grip.position.y = 0.22;
+    const hat = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), redCapMat);
+    hat.position.set(0, 0.256, 0.012);
+    g.add(boot, shaft, grip, hat);
+    heloRig.add(g);
+    return g;
+  };
+  const heloCyclicL = buildHeloCyclic(-0.32);
+  const heloCyclicR = buildHeloCyclic(0.32);
+
+  // Dual low-profile collective levers nestled cleanly beside center pedestal
   const heloCollectiveGroup = new THREE.Group();
-  heloCollectiveGroup.position.set(-0.275, -0.465, -0.48);
-  const colBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, 0.06, 8), rubberMat);
-  colBoot.position.set(-0.02, 0.02, -0.02);
-  const colShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.28, 8), darkMetalMat);
-  colShaft.position.set(-0.06, 0.09, -0.11);
-  colShaft.rotation.set(0.76, 0, 0.28);
-  const colHead = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 0.095), rubberMat);
-  colHead.position.set(-0.105, 0.18, -0.21);
-  colHead.rotation.set(-0.32, 0.22, 0.08);
-  const colLatch = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.014, 0.02), yellowAccentMat);
-  colLatch.position.set(-0.112, 0.198, -0.245);
-  heloCollectiveGroup.add(colBoot, colShaft, colHead, colLatch);
+  heloCollectiveGroup.position.set(0, -0.455, -0.60);
+  for (const sx of [-0.175, 0.175]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.22, 8), darkMetalMat);
+    arm.position.set(sx, 0.06, -0.09);
+    arm.rotation.x = 0.72;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.026, 0.075), rubberMat);
+    grip.position.set(sx, 0.125, -0.17);
+    grip.rotation.x = -0.34;
+    heloCollectiveGroup.add(arm, grip);
+  }
   heloRig.add(heloCollectiveGroup);
-
-  // ── Right-Seat Pilot Presence (bolster, torso/shoulder, helmet edge, thigh, arm & cyclic) ──
-  const seatBolsterR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.28), seatGreyMat);
-  seatBolsterR.position.set(0.41, -0.32, -0.39);
-  seatBolsterR.rotation.set(0.12, -0.22, 0.08);
-
-  const pilotTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.22, 6, 8), pilotJacketMat);
-  pilotTorso.position.set(0.355, -0.26, -0.46);
-  pilotTorso.rotation.set(0.16, 0.14, 0.12);
-
-  const pilotShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 6), pilotJacketMat);
-  pilotShoulder.scale.set(1.15, 0.85, 1.0);
-  pilotShoulder.position.set(0.285, -0.17, -0.48);
-
-  // Subtle helmet & dark headset earcup edge tucked naturally along right margin
-  const pilotHelmet = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), helmetShellMat);
-  pilotHelmet.scale.set(0.95, 1.02, 1.08);
-  pilotHelmet.position.set(0.385, -0.025, -0.46);
-  const pilotVisor = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.052, 0.085), rubberMat);
-  pilotVisor.position.set(0.34, -0.032, -0.525);
-  pilotVisor.rotation.y = 0.28;
-  const pilotPatch = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.046, 0.014), yellowAccentMat);
-  pilotPatch.position.set(0.345, -0.195, -0.555);
-  pilotPatch.rotation.set(0.08, -0.25, 0.14);
-
-  const pilotLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.30, 6, 8), gSuitMat);
-  pilotLeg.rotation.set(Math.PI / 2 - 0.16, 0, 0.12);
-  pilotLeg.position.set(0.235, -0.44, -0.44);
-  heloRig.add(seatBolsterR, pilotTorso, pilotShoulder, pilotHelmet, pilotVisor, pilotPatch, pilotLeg);
-
-  // Tall cyclic stick with gloved right hand + forearm reaching cleanly from pilot shoulder
-  const heloCyclic = new THREE.Group();
-  heloCyclic.position.set(0.145, -0.47, -0.58);
-  const cycShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.25, 8), rubberMat);
-  cycShaft.position.y = 0.125;
-  const cycGrip = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.066, 0.034), darkMetalMat);
-  cycGrip.position.y = 0.245;
-  const cycBtn = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), redCapMat);
-  cycBtn.position.set(0, 0.28, 0.012);
-  const cycHand = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), gloveMat);
-  cycHand.scale.set(1.0, 0.88, 1.05);
-  cycHand.position.set(0.012, 0.225, 0.018);
-  const cycArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.22, 4, 8), pilotJacketMat);
-  cycArm.rotation.set(Math.PI / 2 - 0.18, 0, 0.44);
-  cycArm.position.set(0.088, 0.19, 0.125);
-  heloCyclic.add(cycShaft, cycGrip, cycBtn, cycHand, cycArm);
-
-  // Pilot left gloved hand cue resting cleanly toward starboard pedestal edge
-  const heloRightColHand = new THREE.Group();
-  heloRightColHand.position.set(0.24, -0.355, -0.66);
-  const rColGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.07, 8), rubberMat);
-  rColGrip.rotation.x = 0.9;
-  const rColHand = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), gloveMat);
-  rColHand.position.set(0.01, 0.016, 0.02);
-  heloRightColHand.add(rColGrip, rColHand);
-  heloRig.add(heloCyclic, heloRightColHand);
 
   root.add(heloCabin);
 
   // ══════════════════════════════════════════════════════════════
-  // 3. CVN-78 BRIDGE WING / PRI-FLY CABIN (Match Jet Pilot depth, 1 ECDIS CanvasTexture)
+  // 3. CVN-78 PANORAMIC BRIDGE WING CABIN (Slim outward-angled mullions,
+  //    tucked upper-frame pantograph wipers, compact sloped wrap-around
+  //    navigation console with 4 UV-cropped 1:1 ECDIS/PFD/Engine/ARPA panes
+  //    clear above the pill bar, raised right-pedestal naval EOT throttle
+  //    quadrant, red grab rails, brass compass binnacle & comms handsets)
   // ══════════════════════════════════════════════════════════════
   const bridgeCabin = new THREE.Group();
   bridgeCabin.visible = false;
 
-  // Overhead gunmetal-steel soffit / bridge eyebrow with subtle indicator strip
-  const bridgeHeader = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.16, 0.42), navalSteelMat);
-  bridgeHeader.position.set(0, 0.54, -1.0);
-  const headerTrim = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.02, 0.04), darkMetalMat);
-  headerTrim.position.set(0, 0.455, -0.82);
-  bridgeCabin.add(bridgeHeader, headerTrim);
+  const bridgeSteelMat = new THREE.MeshStandardMaterial({ color: 0x24303c, roughness: 0.72, metalness: 0.30 });
+  const bridgeTrimMat = new THREE.MeshStandardMaterial({ color: 0x334150, roughness: 0.58, metalness: 0.36 });
+  const bridgeGrabRedMat = new THREE.MeshStandardMaterial({ color: 0xc22222, roughness: 0.42, metalness: 0.24 });
 
-  // Canted gunmetal-grey structural steel window mullions framing panoramic flight-deck panes
-  const bMullionGeo = new THREE.BoxGeometry(0.048, 1.38, 0.075);
-  for (const [mx, rz] of [[-0.96, -0.07], [-0.47, -0.02], [0.47, 0.02], [0.96, 0.07]] as [number, number][]) {
-    const m = new THREE.Mesh(bMullionGeo, navalSteelMat);
-    m.position.set(mx, 0.0, -1.0);
-    m.rotation.set(0.08, 0, rz);
+  // Watertight slim overhead bridge header wrapping Front + Port Wing + Starboard Wing (zero corner sky slivers)
+  const bridgeHeader = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.095, 0.34), bridgeSteelMat);
+  bridgeHeader.position.set(0, 0.548, -0.96);
+  const headerTrim = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.014, 0.03), darkMetalMat);
+  headerTrim.position.set(0, 0.502, -0.82);
+  const wingHeaderGeo = new THREE.BoxGeometry(0.14, 0.095, 1.72);
+  const portHeader = new THREE.Mesh(wingHeaderGeo, bridgeSteelMat);
+  portHeader.position.set(-1.26, 0.548, -0.22);
+  const stbdHeader = new THREE.Mesh(wingHeaderGeo, bridgeSteelMat);
+  stbdHeader.position.set(1.26, 0.548, -0.22);
+  // Diagonal corner gussets sealing the upper front-port & front-starboard joints completely
+  const gussetGeo = new THREE.BoxGeometry(0.46, 0.10, 0.24);
+  const portGusset = new THREE.Mesh(gussetGeo, bridgeSteelMat);
+  portGusset.position.set(-1.12, 0.546, -0.88);
+  portGusset.rotation.y = Math.PI / 4;
+  const stbdGusset = new THREE.Mesh(gussetGeo, bridgeSteelMat);
+  stbdGusset.position.set(1.12, 0.546, -0.88);
+  stbdGusset.rotation.y = -Math.PI / 4;
+  bridgeCabin.add(bridgeHeader, headerTrim, portHeader, stbdHeader, portGusset, stbdGusset);
+
+  // Compact overhead breaker / switch console tucked neatly under the front brow (1 baked CanvasTexture)
+  const bridgeOverhead = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.068, 0.145), bridgePanelMat);
+  bridgeOverhead.position.set(0.04, 0.466, -0.81);
+  bridgeOverhead.rotation.x = 0.56;
+  bridgeCabin.add(bridgeOverhead);
+  const ohGrabGeo = new THREE.CylinderGeometry(0.005, 0.005, 0.10, 6);
+  const ohMountGeo = new THREE.BoxGeometry(0.012, 0.030, 0.012);
+  for (const gx of [-0.11, 0.19]) {
+    const gb = new THREE.Mesh(ohGrabGeo, darkMetalMat);
+    gb.rotation.z = Math.PI / 2;
+    gb.position.set(gx, 0.424, -0.76);
+    const mL = new THREE.Mesh(ohMountGeo, darkMetalMat);
+    mL.position.set(gx - 0.045, 0.440, -0.76);
+    const mR = new THREE.Mesh(ohMountGeo, darkMetalMat);
+    mR.position.set(gx + 0.045, 0.440, -0.76);
+    bridgeCabin.add(gb, mL, mR);
+  }
+
+  // 4 Slim front window mullions angled outward + slender side-wing stanchions seated cleanly into headers & sills
+  const bMullionGeo = new THREE.BoxGeometry(0.018, 0.90, 0.032);
+  for (const [mx, rz] of [[-0.96, 0.10], [-0.31, 0.035], [0.31, -0.035], [0.96, -0.10]] as [number, number][]) {
+    const m = new THREE.Mesh(bMullionGeo, bridgeSteelMat);
+    m.position.set(mx, 0.16, -0.97);
+    m.rotation.set(0.06, 0, rz);
     bridgeCabin.add(m);
   }
+  const sideMullionGeo = new THREE.BoxGeometry(0.030, 0.86, 0.020);
+  for (const [sx, sz, rx] of [[-1.24, -0.24, -0.04], [1.24, -0.24, -0.04], [-1.24, 0.50, 0.05], [1.24, 0.50, 0.05]] as [number, number, number][]) {
+    const sm = new THREE.Mesh(sideMullionGeo, bridgeSteelMat);
+    sm.position.set(sx, 0.17, sz);
+    sm.rotation.set(rx, 0, 0);
+    bridgeCabin.add(sm);
+  }
+  // Corner steel posts tightly joining front header to side headers (zero sky slivers)
+  const cornerPostGeo = new THREE.BoxGeometry(0.036, 0.92, 0.036);
+  for (const cx of [-1.22, 1.22]) {
+    const cp = new THREE.Mesh(cornerPostGeo, bridgeSteelMat);
+    cp.position.set(cx, 0.16, -0.94);
+    bridgeCabin.add(cp);
+  }
 
-  // Subtle armored-glass tint sheen (single ultra-light layer, depthWrite: false)
-  const bridgeGlassTint = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.15, 1.02),
-    new THREE.MeshBasicMaterial({
-      color: 0x93c5fd,
-      transparent: true,
-      opacity: 0.03,
-      depthWrite: false,
-    }),
-  );
-  bridgeGlassTint.position.set(0, 0.06, -1.05);
-  bridgeCabin.add(bridgeGlassTint);
+  // Flush header wiper motor bosses ONLY (zero hanging wiper bars or clipped flat glass planes!)
+  const bossGeo = new THREE.BoxGeometry(0.026, 0.014, 0.022);
+  for (const bx of [-0.56, 0, 0.56]) {
+    const boss = new THREE.Mesh(bossGeo, matteCarbonMat);
+    boss.position.set(bx, 0.498, -0.95);
+    bridgeCabin.add(boss);
+  }
 
-  // 2 Articulated Overhead Windshield Wipers
-  const makeWiper = (px: number) => {
-    const piv = new THREE.Group();
-    piv.position.set(px, 0.46, -0.97);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.28, 0.011), matteCarbonMat);
-    arm.position.y = -0.14;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.017, 0.19, 0.014), rubberMat);
-    blade.position.y = -0.25;
-    piv.add(arm, blade);
-    bridgeCabin.add(piv);
-    return piv;
+  // ── Sleek Raised Bridge-Wing Side Ledges (trimmed port/stbd coaming — ZERO flat black dead-zone slab!) ──
+  const sideSillGeo = new THREE.BoxGeometry(0.18, 0.048, 1.62);
+  const sideCapGeo = new THREE.BoxGeometry(0.20, 0.014, 1.64);
+  const sideApronGeo = new THREE.BoxGeometry(0.045, 0.075, 1.62);
+  for (const sign of [-1, 1]) {
+    const sill = new THREE.Mesh(sideSillGeo, bridgeSteelMat);
+    sill.position.set(sign * 1.18, -0.214, -0.20);
+    const cap = new THREE.Mesh(sideCapGeo, bridgeTrimMat);
+    cap.position.set(sign * 1.18, -0.186, -0.20);
+    const apron = new THREE.Mesh(sideApronGeo, bridgeSteelMat);
+    apron.position.set(sign * 1.24, -0.268, -0.20);
+    apron.rotation.z = sign * 0.22; // sleek outward bevel instead of flat vertical slab
+    bridgeCabin.add(sill, cap, apron);
+
+    // Side red grab rail bracket-seated FLUSH into sill cap
+    const sRail = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.44, 6), bridgeGrabRedMat);
+    sRail.rotation.x = Math.PI / 2;
+    sRail.position.set(sign * 1.095, -0.150, -0.22);
+    bridgeCabin.add(sRail);
+    for (const bz of [-0.82, -0.22, 0.38]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.007, 0.042, 6), darkMetalMat);
+      post.position.set(sign * 1.11, -0.171, bz);
+      post.rotation.z = sign * -0.28;
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.008, 8), darkMetalMat);
+      flange.position.set(sign * 1.12, -0.183, bz);
+      bridgeCabin.add(post, flange);
+    }
+
+    // Brass pelorus / bearing repeater bollard seated FLUSH on widened side ledge cap (y = -0.179)
+    const grp = new THREE.Group();
+    grp.position.set(sign * 1.175, -0.179, -0.32);
+    const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.014, 12), darkMetalMat);
+    baseFlange.position.y = 0.007;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.044, 0.105, 12), bridgeSteelMat);
+    ped.position.y = 0.062;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.007, 6, 14), brassMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.120;
+    const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 12), matteCarbonMat);
+    dial.position.y = 0.114;
+    grp.add(baseFlange, ped, ring, dial);
+    bridgeCabin.add(grp);
+  }
+
+  // ── Watertight Raised Sloped Forward Console (ZERO triangular seam leaks, clear above pill bar & dock!) ──
+  // Continuous sealed gunmetal under-brow backing skirt running wall-to-wall (-1.26..+1.26)
+  const sealBacking = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.28, 0.12), bridgeSteelMat);
+  sealBacking.position.set(0, -0.215, -1.035);
+  bridgeCabin.add(sealBacking);
+
+  // Center & angled wing console bodies overlapping cleanly with solid corner gussets (zero light leaks!)
+  const consoleCenterBody = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.175, 0.26), bridgeSteelMat);
+  consoleCenterBody.position.set(-0.01, -0.165, -0.985);
+  consoleCenterBody.rotation.x = -0.38;
+  const wingGeo = new THREE.BoxGeometry(0.84, 0.165, 0.26);
+  const portWing = new THREE.Mesh(wingGeo, bridgeSteelMat);
+  portWing.position.set(-0.84, -0.170, -0.915);
+  portWing.rotation.set(-0.32, 0.24, 0);
+  const stbdWing = new THREE.Mesh(wingGeo, bridgeSteelMat);
+  stbdWing.position.set(0.82, -0.170, -0.915);
+  stbdWing.rotation.set(-0.32, -0.24, 0);
+
+  // Continuous 3-segment mitered glare-shield brow sealing top of console flush into both wing corners
+  const browCenter = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.020, 0.09), matteCarbonMat);
+  browCenter.position.set(-0.01, -0.052, -0.955);
+  const browWingGeo = new THREE.BoxGeometry(0.86, 0.020, 0.09);
+  const browPort = new THREE.Mesh(browWingGeo, matteCarbonMat);
+  browPort.position.set(-0.85, -0.064, -0.890);
+  browPort.rotation.y = 0.24;
+  const browStbd = new THREE.Mesh(browWingGeo, matteCarbonMat);
+  browStbd.position.set(0.83, -0.064, -0.890);
+  browStbd.rotation.y = -0.24;
+  // Tight dark corner plugs behind brow transitions (eliminates starboard triangular gap completely!)
+  const plugGeo = new THREE.BoxGeometry(0.28, 0.18, 0.22);
+  const portPlug = new THREE.Mesh(plugGeo, bridgeSteelMat);
+  portPlug.position.set(-0.48, -0.145, -0.975);
+  const stbdPlug = new THREE.Mesh(plugGeo, bridgeSteelMat);
+  stbdPlug.position.set(0.46, -0.145, -0.975);
+  bridgeCabin.add(consoleCenterBody, portWing, stbdWing, browCenter, browPort, browStbd, portPlug, stbdPlug);
+
+  // 4 UV-cropped angled 1:1 display panes raised cleanly above the pill bar & bottom dock
+  const makeBridgePane = (uIdx: number, px: number, py: number, pz: number, ry: number) => {
+    const paneGeo = new THREE.PlaneGeometry(0.172, 0.152);
+    const uv = paneGeo.attributes.uv as THREE.BufferAttribute;
+    const u0 = uIdx * 0.25;
+    const u1 = u0 + 0.25;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setX(i, uv.getX(i) < 0.5 ? u0 : u1);
+    }
+    uv.needsUpdate = true;
+    const grp = new THREE.Group();
+    grp.position.set(px, py, pz);
+    grp.rotation.set(-0.36, ry, 0);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.190, 0.168, 0.024), matteCarbonMat);
+    frame.position.z = -0.013;
+    const screen = new THREE.Mesh(paneGeo, bridgeScreenMat);
+    grp.add(frame, screen);
+    bridgeCabin.add(grp);
   };
-  const wiperL = makeWiper(-0.70);
-  const wiperR = makeWiper(0.70);
+  makeBridgePane(0, -0.335, -0.130, -0.900, 0.15);
+  makeBridgePane(1, -0.118, -0.126, -0.925, 0.05);
+  makeBridgePane(2, 0.098, -0.126, -0.925, -0.05);
+  makeBridgePane(3, 0.315, -0.130, -0.900, -0.15);
 
-  // Wide Sloped Dark-Naval Steel Forward Helm & Navigation Console + flanking wing ledges
-  const bConsole = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.30, 0.56), bridgePanelMat);
-  bConsole.position.set(0, -0.44, -0.96);
-  bConsole.rotation.x = -0.22;
-  const bTrim = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.025, 0.06), darkMetalMat);
-  bTrim.position.set(0, -0.295, -0.715);
-  bridgeCabin.add(bConsole, bTrim);
+  // Compact raised waist coaming deck (well above the FPV pill bar & dock!) with flush-bracketed red grab rails
+  const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.052, 0.24), bridgePanelMat);
+  lowerDeck.position.set(0, -0.232, -0.82);
+  lowerDeck.rotation.x = 0.16;
+  const coamingLip = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.016, 0.028), bridgeTrimMat);
+  coamingLip.position.set(0, -0.214, -0.71);
+  bridgeCabin.add(lowerDeck, coamingLip);
 
-  // Crisp Live ECDIS Chart / Radar & Wind-Over-Deck Display
-  const ecdisFrame = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.30, 0.045), darkMetalMat);
-  ecdisFrame.position.set(0.02, -0.34, -0.82);
-  ecdisFrame.rotation.x = -0.26;
-  const ecdisFace = new THREE.Mesh(new THREE.PlaneGeometry(0.53, 0.26), bridgeScreenMat);
-  ecdisFace.position.set(0.02, -0.335, -0.794);
-  ecdisFace.rotation.x = -0.26;
-  bridgeCabin.add(ecdisFrame, ecdisFace);
+  const bridgeRailGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.30, 6);
+  const fPostGeo = new THREE.CylinderGeometry(0.006, 0.007, 0.036, 6);
+  const fFlangeGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.008, 8);
+  for (const [rx, ry, rz, ryRot] of [[-0.42, -0.188, -0.755, 0.14], [0.56, -0.188, -0.755, -0.14]] as [number, number, number, number][]) {
+    const rGrp = new THREE.Group();
+    rGrp.position.set(rx, ry, rz);
+    rGrp.rotation.y = ryRot;
+    const rRail = new THREE.Mesh(bridgeRailGeo, bridgeGrabRedMat);
+    rRail.rotation.z = Math.PI / 2;
+    for (const bx of [-0.115, 0.115]) {
+      const post = new THREE.Mesh(fPostGeo, darkMetalMat);
+      post.position.set(bx, -0.018, 0);
+      const flange = new THREE.Mesh(fFlangeGeo, darkMetalMat);
+      flange.position.set(bx, -0.034, 0);
+      rGrp.add(post, flange);
+    }
+    rGrp.add(rRail);
+    bridgeCabin.add(rGrp);
+  }
 
-  // Compact Ship's Steering Wheel / Helm on left-center plinth
+  // Commanding Right-Pedestal Naval Engine-Order Telegraph (EOT) Quadrant & Twin T-Bar Throttles (seated flush!)
+  const eotPedestal = new THREE.Group();
+  eotPedestal.position.set(0.39, -0.205, -0.77);
+  eotPedestal.rotation.set(-0.08, -0.18, 0);
+  const eotHousing = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.130, 0.19), bridgeSteelMat);
+  eotHousing.position.set(0, -0.022, 0);
+  const eotTopPlate = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.012, 0.165), darkMetalMat);
+  eotTopPlate.position.set(0, 0.044, 0);
+  const eotGlowStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.125, 0.009, 0.012),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, toneMapped: false }),
+  );
+  eotGlowStrip.position.set(0, 0.048, 0.068);
+  const arcGeo = new THREE.TorusGeometry(0.052, 0.008, 6, 14, Math.PI * 0.92);
+  for (const ax of [-0.036, 0.036]) {
+    const arc = new THREE.Mesh(arcGeo, darkMetalMat);
+    arc.rotation.y = Math.PI / 2;
+    arc.rotation.z = 0.04;
+    arc.position.set(ax, 0.045, -0.005);
+    eotPedestal.add(arc);
+  }
+  eotPedestal.add(eotHousing, eotTopPlate, eotGlowStrip);
+
+  const eotLeverGroup = new THREE.Group();
+  eotLeverGroup.position.set(0, 0.046, -0.005);
+  for (const ox of [-0.036, 0.036]) {
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.102, 0.016), darkMetalMat);
+    stalk.position.set(ox, 0.048, -0.016);
+    stalk.rotation.x = -0.32;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.018, 8), redCapMat);
+    collar.position.set(ox, 0.086, -0.029);
+    collar.rotation.z = Math.PI / 2;
+    const tBar = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.054, 10), rubberMat);
+    tBar.rotation.z = Math.PI / 2;
+    tBar.position.set(ox, 0.096, -0.033);
+    const tCapL = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 8), brassMat);
+    tCapL.rotation.z = Math.PI / 2;
+    tCapL.position.set(ox - 0.026, 0.096, -0.033);
+    const tCapR = tCapL.clone();
+    tCapR.position.x = ox + 0.026;
+    eotLeverGroup.add(stalk, collar, tBar, tCapL, tCapR);
+  }
+  eotPedestal.add(eotLeverGroup);
+  bridgeCabin.add(eotPedestal);
+
+  // Compact Ship's Helm wheel seated cleanly on port waist pedestal
+  const helmPed = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.075, 0.09), bridgeSteelMat);
+  helmPed.position.set(-0.48, -0.228, -0.78);
   const helmGroup = new THREE.Group();
-  helmGroup.position.set(-0.47, -0.305, -0.74);
-  helmGroup.rotation.x = -0.32;
-  const helmRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.014, 8, 18), darkMetalMat);
-  const helmHub = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.05, 8), brassMat);
+  helmGroup.position.set(-0.48, -0.188, -0.77);
+  helmGroup.rotation.set(-0.28, 0.16, 0);
+  const helmRim = new THREE.Mesh(new THREE.TorusGeometry(0.060, 0.008, 6, 16), darkMetalMat);
+  const helmHub = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.019, 0.032, 8), brassMat);
   helmHub.rotation.x = Math.PI / 2;
   helmGroup.add(helmRim, helmHub);
-  for (let i = 0; i < 4; i++) {
-    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.21, 6), brassMat);
-    sp.rotation.z = (i * Math.PI) / 4;
-    helmGroup.add(sp);
-  }
-  bridgeCabin.add(helmGroup);
+  bridgeCabin.add(helmPed, helmGroup);
 
-  // Illuminated Engine-Order Telegraph (EOT) twin throttle levers (animated on entry!)
-  const eotBase = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.085, 0.21), darkMetalMat);
-  eotBase.position.set(0.43, -0.35, -0.78);
-  eotBase.rotation.x = -0.18;
-  const eotGlowStrip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.13, 0.01, 0.018),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24, toneMapped: false }),
-  );
-  eotGlowStrip.position.set(0.43, -0.308, -0.70);
-  bridgeCabin.add(eotBase, eotGlowStrip);
-  const eotLeverGroup = new THREE.Group();
-  eotLeverGroup.position.set(0.43, -0.33, -0.78);
-  for (const ox of [-0.036, 0.036]) {
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.145, 0.02), darkMetalMat);
-    lever.position.set(ox, 0.06, -0.02);
-    lever.rotation.x = -0.28;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), redCapMat);
-    cap.position.set(ox, 0.13, -0.045);
-    eotLeverGroup.add(lever, cap);
-  }
-  bridgeCabin.add(eotLeverGroup);
+  // Starboard Brass Compass Binnacle seated FLUSH on a solid console plinth (zero gap!)
+  const binnacle = new THREE.Group();
+  binnacle.position.set(0.515, -0.074, -0.885);
+  const binPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.056, 12), bridgeSteelMat);
+  binPlinth.position.y = -0.016;
+  const binBase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.040, 0.068, 10), darkMetalMat);
+  binBase.position.y = 0.034;
+  const binRing = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.007, 6, 16), brassMat);
+  binRing.rotation.x = Math.PI / 2;
+  binRing.position.y = 0.068;
+  const binCap = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 12), matteCarbonMat);
+  binCap.position.y = 0.063;
+  binnacle.add(binPlinth, binBase, binRing, binCap);
+  bridgeCabin.add(binnacle);
 
-  // Coiled-style Comms Handset resting in cradle
-  const handsetCradle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.055), darkMetalMat);
-  handsetCradle.position.set(-0.27, -0.315, -0.78);
-  const handset = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.12, 4, 6), rubberMat);
-  handset.rotation.z = Math.PI / 2;
-  handset.position.set(-0.27, -0.295, -0.775);
-  bridgeCabin.add(handsetCradle, handset);
-
-  // Brass & Matte-Black "Big Eyes" Binocular / Pelorus Gyro-Compass Mount on starboard bridge wing
-  const binoMount = new THREE.Group();
-  binoMount.position.set(0.73, -0.23, -0.87);
-  const binoPost = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.23, 8), darkMetalMat);
-  binoPost.position.y = -0.065;
-  const pelorusRing = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.008, 6, 16), brassMat);
-  pelorusRing.rotation.x = Math.PI / 2;
-  pelorusRing.position.y = 0.01;
-  const binoYoke = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.024, 0.03), brassMat);
-  binoYoke.position.y = 0.055;
-  binoMount.add(binoPost, pelorusRing, binoYoke);
-  for (const bx of [-0.038, 0.038]) {
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.20, 10), rubberMat);
-    tube.rotation.x = Math.PI / 2;
-    tube.position.set(bx, 0.08, -0.04);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.004, 6, 10), brassMat);
-    ring.position.set(bx, 0.08, 0.055);
-    binoMount.add(tube, ring);
-  }
-  bridgeCabin.add(binoMount);
+  // Starboard & port comms handsets seated flush in cradles on the angled console wings
+  const handsetCradleR = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.094, 0.036), darkMetalMat);
+  handsetCradleR.position.set(0.645, -0.088, -0.865);
+  handsetCradleR.rotation.y = -0.24;
+  const handsetR = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.070, 4, 6), rubberMat);
+  handsetR.position.set(0.641, -0.088, -0.848);
+  handsetR.rotation.y = -0.24;
+  const handsetCradleL = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.086, 0.034), darkMetalMat);
+  handsetCradleL.position.set(-0.565, -0.118, -0.875);
+  handsetCradleL.rotation.set(-0.22, 0.24, 0);
+  const handsetL = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.064, 4, 6), rubberMat);
+  handsetL.position.set(-0.561, -0.118, -0.858);
+  handsetL.rotation.set(-0.22, 0.24, 0);
+  bridgeCabin.add(handsetCradleR, handsetR, handsetCradleL, handsetL);
 
   root.add(bridgeCabin);
 
@@ -1697,6 +1995,7 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
     jetCabin.visible = mode === 'jetPilot';
     heloCabin.visible = mode === 'heloPilot';
     bridgeCabin.visible = mode === 'carrierCaptain';
+    bridgeCabin.quaternion.identity();
     if (mode !== 'none') screenTimer = 0.083; // instant sharp screen update on entry
   };
 
@@ -1710,22 +2009,21 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
       const thrShift = Math.max(-0.04, Math.min(0.04, (hud.airspeedKts - 365) * 0.0012));
       jetThrottleGroup.position.z = -0.64 - thrShift;
     } else if (mode === 'heloPilot') {
-      heloCyclic.rotation.z = -hud.rollDeg * DEG2RAD * 0.16;
-      heloCyclic.rotation.x = -entryPulse * 0.14 + hud.pitchDeg * DEG2RAD * 0.12;
-      heloCollectiveGroup.rotation.x = 0.03 + entryPulse * 0.12 + Math.sin(elapsed * 1.1) * 0.022;
-      heloRightColHand.rotation.x = heloCollectiveGroup.rotation.x * 0.45;
+      const rz = -hud.rollDeg * DEG2RAD * 0.16;
+      const rx = -entryPulse * 0.10 + hud.pitchDeg * DEG2RAD * 0.14;
+      const spoolVib = hud.phaseLabel === 'DECK SPOOL' ? Math.sin(elapsed * 52) * 0.008 : 0;
+      heloCyclicL.rotation.set(rx + spoolVib, 0, rz);
+      heloCyclicR.rotation.set(rx + spoolVib, 0, rz);
+      heloCollectiveGroup.rotation.x = 0.02 + entryPulse * 0.16 + (hud.torquePct / 100) * 0.05;
     } else if (mode === 'carrierCaptain') {
-      const wAng = Math.sin(elapsed * 1.45) * 0.42;
-      wiperL.rotation.z = wAng;
-      wiperR.rotation.z = wAng;
       // Subtle helm & EOT lever response when stepping onto the bridge wing
       helmGroup.rotation.z = Math.sin(elapsed * 0.28) * 0.08 + entryPulse * 0.22;
-      eotLeverGroup.rotation.x = -0.06 - entryPulse * 0.28;
+      eotLeverGroup.rotation.x = -0.04 - entryPulse * 0.24;
     }
 
-    // Throttle procedural 2D CanvasTexture screen redraws to ~12 Hz for rock-solid 60 FPS
+    // Throttle procedural 2D CanvasTexture screen redraws to ~13.3 Hz (within 12–15 Hz budget)
     screenTimer += dt;
-    if (screenTimer < 0.083) return;
+    if (screenTimer < 0.075) return;
     screenTimer = 0;
 
     if (mode === 'jetPilot') {

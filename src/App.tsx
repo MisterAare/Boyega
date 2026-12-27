@@ -445,13 +445,13 @@ export function App() {
       )}
 
       {/* Crisp Glassmorphic Top Bar (auto-adapts contrast across Day, Dusk & Night) */}
-      <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 px-2.5 pt-[max(0.6rem,env(safe-area-inset-top))] lg:p-4 flex items-center justify-between gap-2">
+      <header className="no-print pointer-events-none absolute top-0 inset-x-0 z-20 pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] pt-[max(0.6rem,env(safe-area-inset-top))] lg:p-4 flex items-center justify-between gap-2 max-w-full">
         <button
           type="button"
           onClick={handleBrandReset}
           aria-label="Reset camera to Overview and close open panels"
           title="Return to default Overview"
-          className={`pointer-events-auto text-left rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3 h-9 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[44vw] sm:max-w-[50vw] lg:max-w-none transition-colors cursor-pointer ${glassSurface} ${glassBtnHover}`}
+          className={`pointer-events-auto text-left rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-2.5 sm:px-3 h-9 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[40vw] sm:max-w-[48vw] lg:max-w-none transition-colors cursor-pointer ${glassSurface} ${glassBtnHover}`}
         >
           <h1 className="font-display text-xs sm:text-sm lg:text-[15px] font-semibold truncate leading-tight">
             <span className="sm:hidden">Aare Adegboyega</span>
@@ -583,8 +583,8 @@ export function App() {
 
       {/* Cohesive Adaptive Frosted-Glass Bottom Dock — Zero horizontal overflow on mobile */}
       <div
-        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.85rem,calc(env(safe-area-inset-bottom)+0.45rem))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2.5 sm:gap-3 max-w-[calc(100vw-24px)] transition-transform duration-150 ${
-          activeFpvMode !== 'none' ? 'scale-[0.90] origin-bottom opacity-95 pb-[max(0.7rem,calc(env(safe-area-inset-bottom)+0.35rem))] lg:bottom-3 gap-3' : ''
+        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.95rem,calc(env(safe-area-inset-bottom)+0.6rem))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2.5 sm:gap-3 w-max max-w-[calc(100vw-16px)] transition-transform duration-150 ${
+          activeFpvMode !== 'none' ? 'scale-[0.88] origin-bottom opacity-95 pb-[max(0.8rem,calc(env(safe-area-inset-bottom)+0.45rem))] lg:bottom-3 gap-2.5 sm:gap-3' : ''
         } ${
           airShowActive ? 'hidden' : activeTabId ? 'hidden lg:flex' : 'flex'
         }`}
@@ -777,7 +777,7 @@ export function App() {
         {/* Single Refined Frosted-Glass Pill — Zero Clipping on Every Viewport */}
         <nav
           aria-label="Fleet controls"
-          className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_10px_30px_rgba(15,23,42,0.14)] px-1.5 py-1 flex items-center gap-1 transition-colors ${
+          className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_10px_30px_rgba(15,23,42,0.14)] px-1 sm:px-1.5 py-1 flex items-center gap-0.5 sm:gap-1 max-w-full overflow-hidden transition-colors ${
             isDarkUi
               ? 'bg-[rgba(15,23,42,0.72)] border-white/15 text-slate-100 shadow-[0_10px_30px_rgba(2,6,23,0.42)]'
               : 'bg-[rgba(255,255,255,0.72)] border-[rgba(255,255,255,0.45)] text-slate-800'

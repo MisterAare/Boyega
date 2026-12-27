@@ -18,18 +18,51 @@ export function CockpitHud({ mode, telemetryRef, onExit }: CockpitHudProps) {
   return (
     <div className="no-print pointer-events-none fixed inset-0 z-10 overflow-hidden select-none">
       {mode === 'jetPilot' && <JetCollimatedHud telemetryRef={telemetryRef} />}
-      {mode === 'heloPilot' && <HeloFlirReticle />}
+      {mode === 'heloPilot' && <HeloFlirReticle telemetryRef={telemetryRef} />}
+      {mode === 'carrierCaptain' && <BridgeWingSnapBar />}
 
       {/* Unobtrusive one-tap exit pill clear of top bar & bottom dock */}
       <button
         type="button"
         onClick={onExit}
         aria-label="Exit first-person view and return to Overview"
-        className="pointer-events-auto fixed top-[62px] lg:top-[76px] right-3 lg:right-4 z-20 inline-flex items-center gap-1.5 px-3 h-8 rounded-full border border-emerald-400/35 bg-slate-950/76 text-emerald-100 hover:bg-slate-900/92 text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer"
+        className="pointer-events-auto fixed top-[max(56px,calc(env(safe-area-inset-top)+46px))] lg:top-[72px] right-[max(0.75rem,env(safe-area-inset-right))] lg:right-4 z-20 inline-flex items-center gap-1.5 px-3 h-8 rounded-full border border-emerald-400/35 bg-slate-950/76 text-emerald-100 hover:bg-slate-900/92 text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap"
       >
         <X className="w-3.5 h-3.5" />
         <span>Exit View</span>
       </button>
+    </div>
+  );
+}
+
+function BridgeWingSnapBar() {
+  const snapTo = (yawRad: number) => {
+    window.dispatchEvent(new CustomEvent('bridge-yaw-snap', { detail: yawRad }));
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="Bridge wing lookout direction"
+      title="Drag anywhere to look around or tap a lookout angle"
+      className="pointer-events-auto fixed top-[max(56px,calc(env(safe-area-inset-top)+46px))] lg:top-[72px] left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-0.5 p-0.5 h-8 rounded-full border border-sky-400/30 bg-slate-950/72 text-slate-100 shadow-lg"
+    >
+      {(
+        [
+          ['Port', 1.08],
+          ['Ahead', 0],
+          ['Stbd', -1.08],
+        ] as [string, number][]
+      ).map(([label, yaw]) => (
+        <button
+          key={label}
+          type="button"
+          onClick={() => snapTo(yaw)}
+          className="h-7 px-2.5 rounded-full font-mono text-[10.5px] font-semibold tracking-wide text-sky-100 hover:bg-sky-400/22 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -42,7 +75,8 @@ function JetCollimatedHud({ telemetryRef }: { telemetryRef: MutableRefObject<Fle
 
   useEffect(() => {
     let rafId = 0;
-    const tick = () => {
+    let lastDraw = 0;
+    const tick = (now: number) => {
       const h = telemetryRef.current.hud;
       if (horizonGroupRef.current) {
         const py = Math.max(-44, Math.min(44, h.pitchDeg * 2.1));
@@ -51,9 +85,12 @@ function JetCollimatedHud({ telemetryRef }: { telemetryRef: MutableRefObject<Fle
           `translate(200 ${110 + py}) rotate(${(-h.rollDeg).toFixed(2)})`,
         );
       }
-      if (spdRef.current) spdRef.current.textContent = String(Math.round(h.airspeedKts));
-      if (altRef.current) altRef.current.textContent = String(Math.round(h.altitudeFt)).padStart(4, '0');
-      if (hdgRef.current) hdgRef.current.textContent = String(Math.round(h.headingDeg) % 360).padStart(3, '0');
+      if (now - lastDraw >= 75) {
+        lastDraw = now;
+        if (spdRef.current) spdRef.current.textContent = String(Math.round(h.airspeedKts));
+        if (altRef.current) altRef.current.textContent = String(Math.round(h.altitudeFt)).padStart(4, '0');
+        if (hdgRef.current) hdgRef.current.textContent = String(Math.round(h.headingDeg) % 360).padStart(3, '0');
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -111,22 +148,61 @@ function JetCollimatedHud({ telemetryRef }: { telemetryRef: MutableRefObject<Fle
   );
 }
 
-function HeloFlirReticle() {
+function HeloFlirReticle({ telemetryRef }: { telemetryRef: MutableRefObject<FleetTelemetry> }) {
+  const hdgRef = useRef<HTMLSpanElement | null>(null);
+  const spdRef = useRef<HTMLSpanElement | null>(null);
+  const raltRef = useRef<HTMLSpanElement | null>(null);
+  const phaseRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastDraw = 0;
+    const tick = (now: number) => {
+      if (now - lastDraw >= 75) {
+        lastDraw = now;
+        const h = telemetryRef.current.hud;
+        if (hdgRef.current) hdgRef.current.textContent = String(Math.round(h.headingDeg) % 360).padStart(3, '0');
+        if (spdRef.current) spdRef.current.textContent = String(Math.round(h.airspeedKts));
+        if (raltRef.current) raltRef.current.textContent = String(Math.round(h.radarAltFt));
+        if (phaseRef.current) phaseRef.current.textContent = h.phaseLabel || 'PATROL';
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [telemetryRef]);
+
   return (
-    <div className="absolute inset-x-0 top-[34%] flex justify-center">
-      <svg viewBox="0 0 220 140" className="w-[156px] md:w-[196px] h-auto opacity-80" aria-hidden="true">
-        <g stroke="#5eead4" strokeWidth="1.25" fill="none">
-          <path d="M 48,26 L 34,26 L 34,40" />
-          <path d="M 172,26 L 186,26 L 186,40" />
-          <path d="M 34,100 L 34,114 L 48,114" />
-          <path d="M 186,100 L 186,114 L 172,114" />
-          <line x1="96" y1="70" x2="105" y2="70" />
-          <line x1="115" y1="70" x2="124" y2="70" />
-          <line x1="110" y1="56" x2="110" y2="65" />
-          <line x1="110" y1="75" x2="110" y2="84" />
-          <circle cx="110" cy="70" r="2" fill="#5eead4" />
-        </g>
-      </svg>
+    <div className="absolute inset-x-0 top-[29%] md:top-[30%] flex justify-center">
+      <div className="relative w-[min(70vw,264px)] h-[132px] md:h-[146px] flex items-center justify-center">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 font-mono text-[#5eead4] text-[10px] font-bold tracking-widest drop-shadow-[0_0_4px_rgba(56,189,248,0.6)] tabular-nums">
+          HDG <span ref={hdgRef}>000</span>°
+        </div>
+        <div className="absolute left-0 top-1/2 -translate-y-1/2 font-mono text-[#38bdf8] text-[10.5px] font-bold drop-shadow-[0_0_4px_rgba(56,189,248,0.55)] tabular-nums">
+          <span ref={spdRef}>0</span>
+          <span className="block text-[7px] text-[#5eead4]/85">GS KTS</span>
+        </div>
+        <div className="absolute right-0 top-1/2 -translate-y-1/2 text-right font-mono text-[#4ade80] text-[10.5px] font-bold drop-shadow-[0_0_4px_rgba(74,222,128,0.55)] tabular-nums">
+          <span ref={raltRef}>0</span>
+          <span className="block text-[7px] text-[#5eead4]/85">RALT FT</span>
+        </div>
+        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 px-2 py-[1px] rounded border border-[#38bdf8]/45 bg-slate-950/55 font-mono text-[8.5px] font-bold tracking-widest text-[#38bdf8]">
+          <span ref={phaseRef}>DECK SPOOL</span>
+        </div>
+        <svg viewBox="0 0 220 140" className="w-[152px] md:w-[184px] h-auto opacity-85" aria-hidden="true">
+          <g stroke="#5eead4" strokeWidth="1.25" fill="none">
+            <path d="M 48,26 L 34,26 L 34,40" />
+            <path d="M 172,26 L 186,26 L 186,40" />
+            <path d="M 34,100 L 34,114 L 48,114" />
+            <path d="M 186,100 L 186,114 L 172,114" />
+            <line x1="96" y1="70" x2="105" y2="70" />
+            <line x1="115" y1="70" x2="124" y2="70" />
+            <line x1="110" y1="56" x2="110" y2="65" />
+            <line x1="110" y1="75" x2="110" y2="84" />
+            <circle cx="110" cy="70" r="2" fill="#38bdf8" />
+          </g>
+        </svg>
+      </div>
     </div>
   );
 }

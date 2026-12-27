@@ -397,18 +397,20 @@ export function createWorldWakeRibbon(
         float u = vUv.x; // 0..1 across width
         float edgeDist = abs(u - 0.5) * 2.0; // 0 center .. 1 outer edge
 
-        // Turbulent centerline prop-wash + widening Kelvin V-wake chevron arms
-        float texA = texture2D(uMap, vec2(u, t * 2.2)).a;
-        float texB = texture2D(uMap, vec2(1.0 - u, t * 1.4)).r;
-        float propWash = exp(-edgeDist * edgeDist * 6.5) * (1.0 - smoothstep(0.0, 0.85, t));
-        float armPos = mix(0.45, 0.86, t);
-        float kelvinArms = exp(-pow((edgeDist - armPos) * 5.2, 2.0)) * (1.0 - smoothstep(0.15, 0.98, t));
-        float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.55, 1.0, t));
-        float edgeFade = 1.0 - smoothstep(0.82, 1.0, edgeDist);
+        // Crisp turbulent centerline prop-wash + sharper widening Kelvin V-wake chevron arms
+        float texA = texture2D(uMap, vec2(u, t * 2.6)).a;
+        float texB = texture2D(uMap, vec2(1.0 - u, t * 1.8)).r;
+        float propCore = exp(-edgeDist * edgeDist * 8.2) * (1.0 - smoothstep(0.0, 0.82, t));
+        float propBreak = smoothstep(0.16, 0.88, texA * 0.75 + texB * 0.35);
+        float armPos = mix(0.42, 0.86, pow(t, 0.92));
+        float kelvinArms = exp(-pow((edgeDist - armPos) * 6.8, 2.0)) * (1.0 - smoothstep(0.18, 0.96, t));
+        float fade = smoothstep(0.0, 0.045, t) * (1.0 - smoothstep(0.58, 1.0, t));
+        float edgeFade = 1.0 - smoothstep(0.84, 1.0, edgeDist);
 
-        float alpha = clamp((propWash * (0.65 + 0.55 * texA) + kelvinArms * (0.58 + 0.5 * texB)) * fade * edgeFade * uOpacity, 0.0, 0.92);
+        float wakeStrength = propCore * (0.42 + 0.78 * propBreak) + kelvinArms * (0.56 + 0.54 * texB);
+        float alpha = clamp(wakeStrength * fade * edgeFade * uOpacity, 0.0, 0.94);
         if (alpha < 0.015) discard;
-        vec3 col = mix(vec3(0.76, 0.86, 0.94), vec3(0.95, 0.98, 1.0), clamp(propWash * 0.7 + kelvinArms * 0.5, 0.0, 1.0));
+        vec3 col = mix(vec3(0.72, 0.85, 0.94), vec3(0.97, 0.99, 1.0), clamp(propCore * 0.75 + kelvinArms * 0.62, 0.0, 1.0));
         gl_FragColor = vec4(col, alpha);
       }
     `,
