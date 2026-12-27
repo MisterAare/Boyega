@@ -102,6 +102,7 @@ import {
   playJetLaunchAudio,
   playMissileLaunchAudio,
 } from '../utils/navalAudio';
+import { createCockpitCabins } from '../carrier/cockpitCabins';
 
 interface CarrierSceneProps {
   cameraPreset: CameraPresetId;
@@ -427,6 +428,9 @@ export function CarrierScene({
     // Responsive FOV & OrbitControls (gentle telephoto DSLR feel on desktop + extended far plane for clipmaps)
     const initialFov = aspect < 0.75 ? 56 : aspect < 1.0 ? 50 : 40;
     const camera = new THREE.PerspectiveCamera(initialFov, aspect, 0.5, 900);
+    const cockpitCabins = createCockpitCabins(renderer);
+    camera.add(cockpitCabins.root);
+    scene.add(camera);
     const initPreset = computeResponsivePreset('overview', aspect);
     camera.position.set(...initPreset.pos);
 
@@ -1207,19 +1211,26 @@ export function CarrierScene({
 
     let savedOrbitValid = false;
     const applyOrbitFov = (a: number) => {
+      camera.near = 0.5;
       camera.fov = a < 0.75 ? 58 : a < 1.0 ? 50 : 40;
       camera.updateProjectionMatrix();
     };
     const applyFpvFov = (mode: FpvMode, a: number) => {
-      if (mode === 'jetPilot') camera.fov = a < 0.75 ? 70 : 62;
-      else if (mode === 'heloPilot') camera.fov = a < 0.75 ? 68 : 60;
-      else if (mode === 'carrierCaptain') camera.fov = a < 0.75 ? 60 : 50;
+      camera.near = mode === 'none' ? 0.5 : 0.12;
+      if (mode === 'jetPilot') camera.fov = a < 0.75 ? 68 : 58;
+      else if (mode === 'heloPilot') camera.fov = a < 0.75 ? 66 : 58;
+      else if (mode === 'carrierCaptain') camera.fov = a < 0.75 ? 64 : 50;
       else applyOrbitFov(a);
+      const cabinScaleX = a < 0.65 ? 0.54 : a < 0.85 ? 0.72 : a < 1.1 ? 0.86 : 1.0;
+      cockpitCabins.root.scale.set(cabinScaleX, 1.0, 1.0);
       camera.updateProjectionMatrix();
     };
     const exitFpvIfActive = () => {
       if (fpvModeRef.current === 'none') return;
       fpvModeRef.current = 'none';
+      cockpitCabins.setActiveMode('none');
+      capJet.group.visible = true;
+      patrolHelo.group.visible = true;
       const tel = fpvTelemetryRef.current?.current;
       if (tel) tel.hud.mode = 'none';
       controls.enabled = true;
@@ -1247,6 +1258,9 @@ export function CarrierScene({
           onTourStopChangeRef.current?.(null);
         }
         fpvModeRef.current = preset;
+        cockpitCabins.setActiveMode(preset);
+        capJet.group.visible = preset !== 'jetPilot';
+        patrolHelo.group.visible = preset !== 'heloPilot';
         const tel = fpvTelemetryRef.current?.current;
         if (tel) tel.hud.mode = preset;
         controls.enabled = false;
@@ -2798,6 +2812,8 @@ export function CarrierScene({
           h.fleetCourseDeg = (360 + (carrierYaw * 180) / Math.PI) % 360;
           h.windOverDeckKts = 28.5 + Math.sin(elapsed * 0.45) * 1.8;
         }
+        // Update active physical 3D cabin hardware kinematics + throttled 12 Hz CanvasTexture screens
+        cockpitCabins.update(activeFpv, h, elapsed, camDt);
       }
 
       if (composer && useComposer && !liteGraphicsRef.current) {
@@ -2960,6 +2976,7 @@ export function CarrierScene({
       Object.values(wakeRibbons).forEach((wr) => wr.dispose());
       (coastalIsland.userData.erodedDispose as (() => void) | undefined)?.();
       particles.dispose();
+      cockpitCabins.dispose();
       composer?.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
