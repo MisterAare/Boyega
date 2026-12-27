@@ -14,7 +14,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Route,
   Search,
   Sparkles,
   Square,
@@ -22,6 +21,7 @@ import {
   Sunset,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { BriefingIndexModal } from './components/BriefingIndexModal';
 import { CarrierScene } from './components/CarrierScene';
@@ -43,7 +43,6 @@ import {
   LaunchActionKind,
   LaunchPhase,
   TimeOfDay,
-  TOUR_STOPS,
 } from './data/fleetData';
 import { PROFILE } from './data/villageData';
 import { NAVAL_THEME } from './utils/navalTheme';
@@ -111,8 +110,6 @@ export function App() {
     }
   });
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('day');
-  const [tourActive, setTourActive] = useState(false);
-  const [tourStopIdx, setTourStopIdx] = useState<number | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [indexOpen, setIndexOpen] = useState(false);
   const [resumeOpen, setResumeOpen] = useState(false);
@@ -165,8 +162,6 @@ export function App() {
 
   const triggerTabLaunch = useCallback(
     (tabId: FleetTabId) => {
-      setTourActive(false);
-      setTourStopIdx(null);
       setCameraPreset((prev) =>
         prev === 'jetPilot' || prev === 'heloPilot' || prev === 'carrierCaptain' ? 'overview' : prev,
       );
@@ -182,8 +177,6 @@ export function App() {
 
   const handleSwitchSection = useCallback(
     (tabId: FleetTabId) => {
-      setTourActive(false);
-      setTourStopIdx(null);
       setCameraPreset((prev) =>
         prev === 'jetPilot' || prev === 'heloPilot' || prev === 'carrierCaptain' ? 'overview' : prev,
       );
@@ -199,8 +192,6 @@ export function App() {
 
   const handleOpenDirect = useCallback(
     (tabId: FleetTabId) => {
-      setTourActive(false);
-      setTourStopIdx(null);
       setCameraPreset((prev) =>
         prev === 'jetPilot' || prev === 'heloPilot' || prev === 'carrierCaptain' ? 'overview' : prev,
       );
@@ -217,8 +208,6 @@ export function App() {
   const handleTriggerDemo = useCallback(() => {
     setMoreMenuOpen(false);
     setViewsMenuOpen(false);
-    setTourActive(false);
-    setTourStopIdx(null);
     setActiveTabId(null);
     setCameraPreset('overview');
     setMotionPaused(false);
@@ -322,33 +311,23 @@ export function App() {
         setViewsMenuOpen(false);
         setMoreMenuOpen(false);
       } else if (e.key === 'Escape' && !activeTabId && !commandOpen && !indexOpen && !resumeOpen && !contactOpen) {
-        setTourActive(false);
-        setTourStopIdx(null);
         setViewsMenuOpen(false);
         handleSelectCamera('overview');
       } else if (e.key === '1') {
-        setTourActive(false);
         handleSelectCamera('overview');
       } else if (e.key === '2') {
-        setTourActive(false);
         handleSelectCamera('carrier');
       } else if (e.key === '3') {
-        setTourActive(false);
         handleSelectCamera('destroyer');
       } else if (e.key === '4') {
-        setTourActive(false);
         handleSelectCamera('cruiser');
       } else if (e.key === '5') {
-        setTourActive(false);
         handleSelectCamera('supply');
       } else if (e.key === '6') {
-        setTourActive(false);
         handleSelectCamera('submarine');
       } else if (e.key === '7') {
-        setTourActive(false);
         handleSelectCamera('frigate1');
       } else if (e.key === '8') {
-        setTourActive(false);
         handleSelectCamera('frigate2');
       } else if (e.key.toLowerCase() === 'm') {
         handleToggleMotion();
@@ -369,15 +348,8 @@ export function App() {
     });
   }, [showToast]);
 
-  const handleTourCancel = useCallback(() => {
-    setTourActive(false);
-    setTourStopIdx(null);
-  }, []);
-
   const handleRadarSelect = useCallback(
     (preset: CameraPresetId, tabId?: FleetTabId) => {
-      setTourActive(false);
-      setTourStopIdx(null);
       if (tabId) {
         handleSelectCamera(preset);
         handleOpenDirect(tabId);
@@ -393,22 +365,6 @@ export function App() {
     cameraPreset === 'jetPilot' || cameraPreset === 'heloPilot' || cameraPreset === 'carrierCaptain'
       ? cameraPreset
       : 'none';
-
-  const activeTourStop = tourActive && tourStopIdx !== null ? TOUR_STOPS[tourStopIdx] : null;
-
-  const cameraOrder: CameraPresetId[] = [
-    'overview',
-    'flightDeck',
-    'escortScreen',
-    'topDown',
-    'carrier',
-    'destroyer',
-    'cruiser',
-    'supply',
-    'submarine',
-    'frigate1',
-    'frigate2',
-  ];
 
   const [showGestureHint, setShowGestureHint] = useState(true);
 
@@ -438,8 +394,6 @@ export function App() {
   const glassBtnHover = isDarkUi ? 'hover:bg-slate-900/92' : 'hover:bg-white';
   const mutedText = isDarkUi ? 'text-slate-300' : 'text-slate-500';
   const handleBrandReset = useCallback(() => {
-    setTourActive(false);
-    setTourStopIdx(null);
     setActiveTabId(null);
     setViewsMenuOpen(false);
     setMoreMenuOpen(false);
@@ -474,9 +428,6 @@ export function App() {
         motionPaused={motionPaused}
         liteGraphics={liteGraphics}
         timeOfDay={timeOfDay}
-        tourActive={tourActive}
-        onTourStopChange={setTourStopIdx}
-        onTourCancel={handleTourCancel}
         onAirShowChange={setAirShowActive}
         onTabClick={triggerTabLaunch}
         onLaunchStateChange={setLaunchState}
@@ -560,41 +511,6 @@ export function App() {
         </div>
       </header>
 
-      {/* Compact Guided Tour Stop Caption Card */}
-      {activeTourStop && !activeTabId && !launchState && (
-        <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
-          <div className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3.5 py-2 shadow-lg transition-colors ${glassSurface}`}>
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: activeTourStop.accentHex }}
-            />
-            <div className="min-w-0">
-              <div className="font-mono text-[10px] font-bold tracking-wide whitespace-nowrap">
-                TOUR {(tourStopIdx ?? 0) + 1}/{TOUR_STOPS.length} · {activeTourStop.vesselLabel}
-              </div>
-              <div className={`text-[11px] truncate ${mutedText}`}>
-                {activeTourStop.title} — {activeTourStop.caption}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setTourActive(false);
-                setTourStopIdx(null);
-                handleOpenDirect(activeTourStop.tabId);
-              }}
-              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap ${
-                isDarkUi
-                  ? 'bg-sky-400/20 hover:bg-sky-400/30 text-sky-200'
-                  : 'bg-[#0284C7]/12 hover:bg-[#0284C7]/20 text-[#0284C7]'
-              }`}
-            >
-              Open
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Live Launch Callout Banner (suppressed during unobstructed Air Show cinema stage) */}
       {launchState && launchState.phase !== 'parked' && !activeTabId && !airShowActive && (
         <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
@@ -627,10 +543,10 @@ export function App() {
       )}
 
       {/* Auto-Dismissing First-Time Gesture Hint Pill */}
-      {!activeTabId && !tourActive && !airShowActive && !indexOpen && !commandOpen && !resumeOpen && !contactOpen && (
+      {!activeTabId && !airShowActive && activeFpvMode === 'none' && !indexOpen && !commandOpen && !resumeOpen && !contactOpen && (
         <div
           aria-hidden={!showGestureHint}
-          className={`no-print pointer-events-none fixed bottom-[76px] lg:bottom-[68px] left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 ${
+          className={`no-print pointer-events-none fixed bottom-[122px] lg:bottom-[110px] left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 ${
             showGestureHint ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -667,135 +583,16 @@ export function App() {
 
       {/* Cohesive Adaptive Frosted-Glass Bottom Dock — Zero horizontal overflow on mobile */}
       <div
-        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[calc(100vw-24px)] ${
+        className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.85rem,calc(env(safe-area-inset-bottom)+0.45rem))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2.5 sm:gap-3 max-w-[calc(100vw-24px)] transition-transform duration-150 ${
+          activeFpvMode !== 'none' ? 'scale-[0.90] origin-bottom opacity-95 pb-[max(0.7rem,calc(env(safe-area-inset-bottom)+0.35rem))] lg:bottom-3 gap-3' : ''
+        } ${
           airShowActive ? 'hidden' : activeTabId ? 'hidden lg:flex' : 'flex'
         }`}
       >
-        {/* Camera Views Popover */}
+        {/* Compact Utility Strip Popover (Pause, FX, Reset Camera) */}
         {viewsMenuOpen && (
           <div
-            className={`pointer-events-auto rounded-2xl backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 grid grid-cols-2 gap-1 min-w-[252px] max-w-[calc(100vw-24px)] max-h-[55dvh] overflow-y-auto drawer-scroll transition-colors ${
-              isDarkUi
-                ? 'bg-[rgba(15,23,42,0.82)] border-white/15 text-slate-100'
-                : 'bg-[rgba(255,255,255,0.84)] border-[rgba(255,255,255,0.65)] text-slate-900'
-            }`}
-          >
-            {cameraOrder.map((presetId, idx) => {
-              const active = cameraPreset === presetId;
-              return (
-                <button
-                  key={presetId}
-                  type="button"
-                  onClick={() => {
-                    handleSelectCamera(presetId);
-                    setViewsMenuOpen(false);
-                  }}
-                  className={`flex items-center justify-between gap-2 px-3 min-h-[40px] lg:min-h-[34px] rounded-xl text-[11px] font-semibold active:scale-95 transition-all duration-150 ${
-                    active
-                      ? isDarkUi
-                        ? 'bg-white text-[#0F172A] shadow-sm'
-                        : 'bg-[#0F172A] text-white shadow-sm'
-                      : isDarkUi
-                        ? 'text-slate-200 hover:bg-white/10'
-                        : 'text-slate-700 hover:bg-slate-900/[0.06]'
-                  }`}
-                >
-                  <span className="truncate">{CAMERA_PRESETS[presetId].label}</span>
-                  <span className={`font-mono text-[9.5px] shrink-0 ${active ? (isDarkUi ? 'text-slate-500' : 'text-slate-300') : 'text-slate-400'}`}>
-                    {idx + 1 <= 9 ? idx + 1 : '·'}
-                  </span>
-                </button>
-              );
-            })}
-            {/* First-Person Cockpit & Bridge Views */}
-            <div className={`col-span-2 border-t pt-1.5 mt-0.5 ${isDarkUi ? 'border-white/10' : 'border-slate-900/[0.08]'}`}>
-              <div className={`px-2 pb-1 font-mono text-[9px] font-bold uppercase tracking-widest ${isDarkUi ? 'text-emerald-300/80' : 'text-slate-500'}`}>
-                First-Person Views
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(['jetPilot', 'heloPilot', 'carrierCaptain'] as const).map((fpvId) => {
-                  const active = cameraPreset === fpvId;
-                  return (
-                    <button
-                      key={fpvId}
-                      type="button"
-                      onClick={() => {
-                        setActiveTabId(null);
-                        handleSelectCamera(fpvId);
-                        setViewsMenuOpen(false);
-                      }}
-                      className={`px-2 min-h-[38px] lg:min-h-[32px] rounded-xl text-[10.5px] font-semibold active:scale-95 transition-all duration-150 whitespace-nowrap ${
-                        active
-                          ? isDarkUi
-                            ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                            : 'bg-[#0F172A] text-white shadow-sm'
-                          : isDarkUi
-                            ? 'bg-emerald-400/10 text-emerald-200 hover:bg-emerald-400/20'
-                            : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-                      }`}
-                    >
-                      {CAMERA_PRESETS[fpvId].label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className={`col-span-2 grid grid-cols-2 gap-1 border-t pt-1.5 mt-0.5 ${isDarkUi ? 'border-white/10' : 'border-slate-900/[0.08]'}`}>
-              <button
-                type="button"
-                onClick={handleToggleMotion}
-                className={`flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[34px] rounded-xl text-[11px] font-medium active:scale-95 transition-all duration-150 ${
-                  motionPaused
-                    ? isDarkUi
-                      ? 'bg-white text-[#0F172A]'
-                      : 'bg-[#0F172A] text-white'
-                    : isDarkUi
-                      ? 'bg-white/5 text-slate-200 hover:bg-white/12'
-                      : 'bg-slate-900/[0.04] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900'
-                }`}
-              >
-                {motionPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-                <span>{motionPaused ? 'Resume' : 'Pause'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleLiteGfx}
-                className={`flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[34px] rounded-xl text-[11px] font-medium active:scale-95 transition-all duration-150 ${
-                  liteGraphics
-                    ? isDarkUi
-                      ? 'bg-white text-[#0F172A]'
-                      : 'bg-[#0F172A] text-white'
-                    : isDarkUi
-                      ? 'bg-white/5 text-slate-200 hover:bg-white/12'
-                      : 'bg-slate-900/[0.04] text-slate-600 hover:bg-slate-900/[0.08] hover:text-slate-900'
-                }`}
-              >
-                <Gauge className="w-3 h-3" />
-                <span>{liteGraphics ? 'Fast Mode' : 'Full FX'}</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                handleSelectCamera('overview');
-                setViewsMenuOpen(false);
-              }}
-              className={`col-span-2 flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[32px] rounded-lg border-t pt-1 text-[11px] font-medium active:scale-95 transition-all duration-150 ${
-                isDarkUi
-                  ? 'border-white/10 text-slate-300 hover:text-white'
-                  : 'border-slate-900/[0.08] text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset Camera</span>
-            </button>
-          </div>
-        )}
-
-        {/* Mobile Secondary Controls Popover (Tour, Show, Lighting, Audio) */}
-        {moreMenuOpen && (
-          <div
-            className={`md:hidden pointer-events-auto rounded-2xl backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 grid grid-cols-2 gap-1 min-w-[236px] max-w-[calc(100vw-24px)] transition-colors ${
+            className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
               isDarkUi
                 ? 'bg-[rgba(15,23,42,0.84)] border-white/15 text-slate-100'
                 : 'bg-[rgba(255,255,255,0.86)] border-[rgba(255,255,255,0.65)] text-slate-900'
@@ -803,27 +600,67 @@ export function App() {
           >
             <button
               type="button"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                setViewsMenuOpen(false);
-                setActiveTabId(null);
-                setTourActive((v) => !v);
-              }}
-              aria-pressed={tourActive}
-              aria-label={tourActive ? 'Stop guided camera tour' : 'Start guided camera tour'}
-              className={`flex items-center gap-2 px-3 h-10 rounded-xl text-[12px] font-semibold active:scale-95 transition-all duration-150 ${
-                tourActive
+              onClick={handleToggleMotion}
+              className={`inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-3 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+                motionPaused
                   ? isDarkUi
-                    ? 'bg-white text-[#0F172A]'
-                    : 'bg-[#0F172A] text-white'
+                    ? 'bg-white text-[#0F172A] shadow-sm'
+                    : 'bg-[#0F172A] text-white shadow-sm'
                   : isDarkUi
-                    ? 'text-slate-200 hover:bg-white/10'
-                    : 'text-slate-700 hover:bg-slate-900/[0.06]'
+                    ? 'text-slate-200 hover:bg-white/12'
+                    : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
               }`}
             >
-              {tourActive ? <Square className="w-3.5 h-3.5 shrink-0" /> : <Route className="w-3.5 h-3.5 shrink-0" />}
-              <span>{tourActive ? 'Stop Tour' : 'Tour'}</span>
+              {motionPaused ? <Play className="w-3 h-3 shrink-0" /> : <Pause className="w-3 h-3 shrink-0" />}
+              <span>{motionPaused ? 'Resume' : 'Pause'}</span>
             </button>
+            <button
+              type="button"
+              onClick={handleToggleLiteGfx}
+              className={`inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-3 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+                liteGraphics
+                  ? isDarkUi
+                    ? 'bg-white text-[#0F172A] shadow-sm'
+                    : 'bg-[#0F172A] text-white shadow-sm'
+                  : isDarkUi
+                    ? 'text-slate-200 hover:bg-white/12'
+                    : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
+              }`}
+            >
+              <Gauge className="w-3 h-3 shrink-0" />
+              <span>{liteGraphics ? 'Fast Mode' : 'Full FX'}</span>
+            </button>
+            <span
+              aria-hidden="true"
+              className={`mx-0.5 h-4 w-px shrink-0 ${isDarkUi ? 'bg-white/15' : 'bg-slate-900/12'}`}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                handleSelectCamera('overview');
+                setViewsMenuOpen(false);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 h-9 lg:h-8 px-3 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+                isDarkUi
+                  ? 'text-slate-200 hover:bg-white/12 hover:text-white'
+                  : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
+              }`}
+            >
+              <RotateCcw className="w-3 h-3 shrink-0" />
+              <span>Reset Camera</span>
+            </button>
+          </div>
+        )}
+
+        {/* Mobile Secondary Controls Popover (Air Show, Lighting, Audio) */}
+        {moreMenuOpen && (
+          <div
+            className={`md:hidden pointer-events-auto rounded-2xl backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
+              isDarkUi
+                ? 'bg-[rgba(15,23,42,0.84)] border-white/15 text-slate-100'
+                : 'bg-[rgba(255,255,255,0.86)] border-[rgba(255,255,255,0.65)] text-slate-900'
+            }`}
+          >
 
             <button
               type="button"
@@ -883,6 +720,60 @@ export function App() {
           </div>
         )}
 
+        {/* Dedicated Standalone First-Person Pill Row directly above the Bottom Dock */}
+        <div
+          role="group"
+          aria-label="First-person views"
+          className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_8px_24px_rgba(15,23,42,0.14)] px-1 py-1 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
+            isDarkUi
+              ? 'bg-[rgba(15,23,42,0.68)] border-white/15 text-slate-100 shadow-[0_8px_24px_rgba(2,6,23,0.38)]'
+              : 'bg-[rgba(255,255,255,0.70)] border-[rgba(255,255,255,0.5)] text-slate-800'
+          }`}
+        >
+          {(['jetPilot', 'heloPilot', 'carrierCaptain'] as const).map((fpvId) => {
+            const active = activeFpvMode === fpvId;
+            return (
+              <button
+                key={fpvId}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setViewsMenuOpen(false);
+                  setMoreMenuOpen(false);
+                  setActiveTabId(null);
+                  handleSelectCamera(active ? 'overview' : fpvId);
+                }}
+                className={`inline-flex items-center justify-center h-8 lg:h-7 px-2.5 sm:px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+                  active
+                    ? isDarkUi
+                      ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                      : 'bg-[#0F172A] text-white shadow-sm'
+                    : isDarkUi
+                      ? 'text-slate-200 hover:bg-white/12 hover:text-white'
+                      : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
+                }`}
+              >
+                {CAMERA_PRESETS[fpvId].label}
+              </button>
+            );
+          })}
+          {activeFpvMode !== 'none' && (
+            <button
+              type="button"
+              onClick={() => handleSelectCamera('overview')}
+              aria-label="Exit first-person view"
+              title="Exit cabin view"
+              className={`inline-flex items-center justify-center h-8 w-8 lg:h-7 lg:w-7 rounded-full shrink-0 active:scale-95 transition-all duration-150 ${
+                isDarkUi
+                  ? 'bg-white/12 text-slate-100 hover:bg-white/22'
+                  : 'bg-slate-900/[0.08] text-slate-700 hover:bg-slate-900/[0.15]'
+              }`}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
         {/* Single Refined Frosted-Glass Pill — Zero Clipping on Every Viewport */}
         <nav
           aria-label="Fleet controls"
@@ -903,9 +794,9 @@ export function App() {
             }}
             title="Overview (1)"
             aria-label="Overview camera"
-            aria-pressed={cameraPreset === 'overview' && !viewsMenuOpen}
+            aria-pressed={cameraPreset === 'overview' && !viewsMenuOpen && activeFpvMode === 'none'}
             className={`inline-flex items-center justify-center gap-1.5 h-10 w-10 md:w-auto md:px-3 lg:h-9 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
-              cameraPreset === 'overview' && !viewsMenuOpen && !tourActive
+              cameraPreset === 'overview' && !viewsMenuOpen && activeFpvMode === 'none'
                 ? isDarkUi
                   ? 'bg-white text-[#0F172A] shadow-sm'
                   : 'bg-[#0F172A] text-white shadow-sm'
@@ -945,10 +836,11 @@ export function App() {
               setViewsMenuOpen((v) => !v);
             }}
             aria-expanded={viewsMenuOpen}
+            aria-pressed={activeFpvMode !== 'none'}
             aria-label="Camera views"
             title="Switch camera view"
-            className={`inline-flex items-center justify-center gap-1 h-10 px-2.5 md:px-3 lg:h-9 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
-              viewsMenuOpen || (cameraPreset !== 'overview' && !tourActive)
+            className={`inline-flex items-center justify-center gap-1.5 h-10 px-2.5 md:px-3 lg:h-9 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
+              viewsMenuOpen || activeFpvMode !== 'none' || cameraPreset !== 'overview'
                 ? isDarkUi
                   ? 'bg-white text-[#0F172A] shadow-sm'
                   : 'bg-[#0F172A] text-white shadow-sm'
@@ -957,36 +849,14 @@ export function App() {
                   : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
             }`}
           >
-            <Camera className="w-4 h-4 md:hidden shrink-0" />
-            <span className="hidden md:inline">
+            <Camera className={`w-4 h-4 shrink-0 ${activeFpvMode !== 'none' ? 'hidden md:hidden' : 'md:hidden'}`} />
+            {activeFpvMode !== 'none' && (
+              <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+            )}
+            <span className={activeFpvMode !== 'none' ? 'inline' : 'hidden md:inline'}>
               {cameraPreset === 'overview' ? 'Views' : CAMERA_PRESETS[cameraPreset].label}
             </span>
             <ChevronUp className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${viewsMenuOpen ? '' : 'rotate-180'}`} />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setViewsMenuOpen(false);
-              setMoreMenuOpen(false);
-              setActiveTabId(null);
-              setTourActive((v) => !v);
-            }}
-            aria-pressed={tourActive}
-            aria-label={tourActive ? 'Stop guided camera tour' : 'Start guided camera tour'}
-            title={tourActive ? 'Stop Tour' : 'Guided Camera Tour'}
-            className={`hidden md:inline-flex items-center justify-center gap-1.5 h-10 lg:h-9 px-2.5 rounded-full text-[11.5px] font-semibold whitespace-nowrap shrink-0 active:scale-95 transition-all duration-150 ${
-              tourActive
-                ? isDarkUi
-                  ? 'bg-white text-[#0F172A] shadow-sm'
-                  : 'bg-[#0F172A] text-white shadow-sm'
-                : isDarkUi
-                  ? 'text-slate-200 hover:bg-white/10 hover:text-white'
-                  : 'text-slate-700 hover:bg-slate-900/[0.06] hover:text-slate-950'
-            }`}
-          >
-            {tourActive ? <Square className="w-3 h-3 shrink-0" /> : <Route className="w-3.5 h-3.5 shrink-0" />}
-            <span>{tourActive ? 'Stop' : 'Tour'}</span>
           </button>
 
           {/* Subtle Vertical Divider — Navigation | Environment */}
@@ -1003,7 +873,7 @@ export function App() {
               setMoreMenuOpen((v) => !v);
             }}
             aria-expanded={moreMenuOpen}
-            aria-label="More controls: Tour, Air Show, Lighting, and Audio"
+            aria-label="More controls: Air Show, Lighting, and Audio"
             title="More controls"
             className={`md:hidden relative inline-flex items-center justify-center h-10 w-10 rounded-full shrink-0 active:scale-95 transition-all duration-150 ${
               moreMenuOpen
@@ -1016,7 +886,7 @@ export function App() {
             }`}
           >
             <MoreHorizontal className="w-4 h-4" />
-            {!moreMenuOpen && (tourActive || audioEnabled || timeOfDay !== 'day') && (
+            {!moreMenuOpen && (audioEnabled || timeOfDay !== 'day') && (
               <span
                 aria-hidden="true"
                 className={`absolute top-2 right-2 w-1.5 h-1.5 rounded-full ${

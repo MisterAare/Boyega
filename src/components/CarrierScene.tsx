@@ -24,7 +24,6 @@ import {
   SUBMARINE_POS,
   SUPPLY_SHIP_POS,
   TimeOfDay,
-  TOUR_STOPS,
 } from '../data/fleetData';
 import {
   buildAircraftCarrier,
@@ -119,9 +118,6 @@ interface CarrierSceneProps {
   motionPaused?: boolean;
   liteGraphics?: boolean;
   timeOfDay?: TimeOfDay;
-  tourActive?: boolean;
-  onTourStopChange?: (idx: number | null) => void;
-  onTourCancel?: () => void;
   onAirShowChange?: (active: boolean) => void;
   onTabClick: (tabId: FleetTabId) => void;
   onLaunchStateChange: (state: FleetLaunchState | null) => void;
@@ -183,6 +179,8 @@ const _fpvForward = new THREE.Vector3();
 const _fpvRight = new THREE.Vector3();
 const _lastOrbitTarget = new THREE.Vector3();
 const _lastOrbitPos = new THREE.Vector3();
+const _launchBlendStartPos = new THREE.Vector3();
+const _launchBlendStartQuat = new THREE.Quaternion();
 const _showPos = new THREE.Vector3();
 const _showDir = new THREE.Vector3();
 const _showScale = new THREE.Vector3();
@@ -222,9 +220,6 @@ export function CarrierScene({
   motionPaused = false,
   liteGraphics = false,
   timeOfDay = 'day',
-  tourActive = false,
-  onTourStopChange,
-  onTourCancel,
   onAirShowChange,
   onTabClick,
   onLaunchStateChange,
@@ -239,8 +234,6 @@ export function CarrierScene({
   const onTabClickRef = useRef(onTabClick);
   const onLaunchStateRef = useRef(onLaunchStateChange);
   const onOpenTabReadyRef = useRef(onOpenTabReady);
-  const onTourStopChangeRef = useRef(onTourStopChange);
-  const onTourCancelRef = useRef(onTourCancel);
   const onAirShowChangeRef = useRef(onAirShowChange);
   const audioRef = useRef(audioEnabled);
   const showLabelsRef = useRef(showLabels);
@@ -249,7 +242,6 @@ export function CarrierScene({
   const motionPausedRef = useRef(motionPaused);
   const liteGraphicsRef = useRef(liteGraphics);
   const timeOfDayRef = useRef<TimeOfDay>(timeOfDay);
-  const tourActiveRef = useRef(tourActive);
   const fpvTelemetryRef = useRef(telemetryRef);
   const fpvModeRef = useRef<FpvMode>('none');
   const airShowActiveRef = useRef(false);
@@ -257,8 +249,6 @@ export function CarrierScene({
   onTabClickRef.current = onTabClick;
   onLaunchStateRef.current = onLaunchStateChange;
   onOpenTabReadyRef.current = onOpenTabReady;
-  onTourStopChangeRef.current = onTourStopChange;
-  onTourCancelRef.current = onTourCancel;
   onAirShowChangeRef.current = onAirShowChange;
   audioRef.current = audioEnabled;
   showLabelsRef.current = showLabels;
@@ -267,7 +257,6 @@ export function CarrierScene({
   motionPausedRef.current = motionPaused;
   liteGraphicsRef.current = liteGraphics;
   timeOfDayRef.current = timeOfDay;
-  tourActiveRef.current = tourActive;
   fpvTelemetryRef.current = telemetryRef;
 
   const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean, focusOnly?: boolean) => void) | null>(null);
@@ -275,7 +264,6 @@ export function CarrierScene({
   const stopAirShowRef = useRef<(() => void) | null>(null);
   const triggerCameraRef = useRef<((preset: CameraPresetId) => void) | null>(null);
   const applyTimeOfDayRef = useRef<((mode: TimeOfDay) => void) | null>(null);
-  const triggerTourRef = useRef<((active: boolean) => void) | null>(null);
 
   useEffect(() => {
     if (!launchRequest) return;
@@ -299,10 +287,6 @@ export function CarrierScene({
   useEffect(() => {
     applyTimeOfDayRef.current?.(timeOfDay);
   }, [timeOfDay]);
-
-  useEffect(() => {
-    triggerTourRef.current?.(tourActive);
-  }, [tourActive]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -476,20 +460,12 @@ export function CarrierScene({
     controls.update();
 
     let camTransitionActive = false;
-    let tourIdx = 0;
-    let tourPauseTimer = 0;
-    let tourState: 'idle' | 'flying' | 'holding' = 'idle';
     let airShowShakeAmp = 0;
     let prevShakeX = 0;
     let prevShakeY = 0;
     controls.addEventListener('start', () => {
       camTransitionActive = false;
       airShowShakeAmp = 0;
-      if (tourState !== 'idle') {
-        tourState = 'idle';
-        onTourStopChangeRef.current?.(null);
-        onTourCancelRef.current?.();
-      }
     });
 
     // Upgrade Three.js PCF shadow map chunk to denser 9-tap soft PCSS Vogel-disk filtering
@@ -1145,9 +1121,10 @@ export function CarrierScene({
     const patrolBoat2 = buildPatrolBoat(wakeTex);
     fleetRoot.add(patrolBoat2);
 
-    // Shared World-Space Steam / Missile Smoke / Rotor Wash Puff Pool
+    // Shared World-Space Steam / Missile Smoke / Rotor Wash Puff Pool (capped tight on mobile)
     const puffPool: PuffParticle[] = [];
-    for (let i = 0; i < 36; i++) {
+    const maxPuffs = isMobile ? 22 : 36;
+    for (let i = 0; i < maxPuffs; i++) {
       const mat = new THREE.SpriteMaterial({
         map: steamTex,
         transparent: true,
@@ -1427,19 +1404,45 @@ export function CarrierScene({
     const applyFpvFov = (mode: FpvMode, a: number) => {
       camera.near = mode === 'none' ? 0.5 : 0.12;
       if (mode === 'jetPilot') camera.fov = a < 0.75 ? 68 : 58;
-      else if (mode === 'heloPilot') camera.fov = a < 0.75 ? 66 : 58;
+      else if (mode === 'heloPilot') camera.fov = a < 0.75 ? 64 : 56;
       else if (mode === 'carrierCaptain') camera.fov = a < 0.75 ? 64 : 50;
       else applyOrbitFov(a);
-      const cabinScaleX = a < 0.65 ? 0.54 : a < 0.85 ? 0.72 : a < 1.1 ? 0.86 : 1.0;
+      const cabinScaleX =
+        mode === 'heloPilot'
+          ? a < 0.65 ? 0.56 : a < 0.85 ? 0.74 : a < 1.1 ? 0.88 : 1.0
+          : a < 0.65 ? 0.54 : a < 0.85 ? 0.72 : a < 1.1 ? 0.86 : 1.0;
       cockpitCabins.root.scale.set(cabinScaleX, 1.0, 1.0);
       camera.updateProjectionMatrix();
     };
+    let jetLaunchActive = false;
+    let jetLaunchElapsed = 0;
+    let jetLaunchAudioPlayed = false;
+    let jetLaunchSteamTimer = 0;
+    let jetLaunchBlendCaptured = false;
+    let heloEntryTimer = 0;
+    let bridgeEntryTimer = 0;
+
+    const setCat1LaneJetsVisible = (visible: boolean) => {
+      for (let i = 0; i < tabRuntimes.length; i++) {
+        const rt = tabRuntimes[i];
+        if ((rt.spec.id === 'summary' || rt.spec.id === 'data-analyst') && rt.jetRig && !rt.launching) {
+          rt.jetRig.group.visible = visible;
+        }
+      }
+    };
+
     const exitFpvIfActive = () => {
       if (fpvModeRef.current === 'none') return;
       fpvModeRef.current = 'none';
+      jetLaunchActive = false;
+      jetLaunchElapsed = 0;
+      jetLaunchBlendCaptured = false;
+      heloEntryTimer = 0;
+      bridgeEntryTimer = 0;
       cockpitCabins.setActiveMode('none');
       capJet.group.visible = true;
       patrolHelo.group.visible = true;
+      setCat1LaneJetsVisible(true);
       const tel = fpvTelemetryRef.current?.current;
       if (tel) tel.hud.mode = 'none';
       controls.enabled = true;
@@ -1462,14 +1465,30 @@ export function CarrierScene({
           savedOrbitValid = true;
         }
         camTransitionActive = false;
-        if (tourState !== 'idle') {
-          tourState = 'idle';
-          onTourStopChangeRef.current?.(null);
-        }
         fpvModeRef.current = preset;
         cockpitCabins.setActiveMode(preset);
         capJet.group.visible = preset !== 'jetPilot';
         patrolHelo.group.visible = preset !== 'heloPilot';
+        setCat1LaneJetsVisible(preset !== 'jetPilot');
+        if (preset === 'jetPilot') {
+          jetLaunchActive = true;
+          jetLaunchElapsed = 0;
+          jetLaunchAudioPlayed = false;
+          jetLaunchSteamTimer = 0;
+          jetLaunchBlendCaptured = false;
+          heloEntryTimer = 0;
+          bridgeEntryTimer = 0;
+        } else if (preset === 'heloPilot') {
+          jetLaunchActive = false;
+          jetLaunchBlendCaptured = false;
+          heloEntryTimer = 3.0;
+          bridgeEntryTimer = 0;
+        } else {
+          jetLaunchActive = false;
+          jetLaunchBlendCaptured = false;
+          heloEntryTimer = 0;
+          bridgeEntryTimer = 1.65;
+        }
         const tel = fpvTelemetryRef.current?.current;
         if (tel) tel.hud.mode = preset;
         controls.enabled = false;
@@ -1584,22 +1603,6 @@ export function CarrierScene({
     applyTimeOfDayRef.current = applyTimeOfDay;
     applyTimeOfDay(timeOfDayRef.current);
 
-    triggerTourRef.current = (active: boolean) => {
-      if (!active) {
-        tourState = 'idle';
-        onTourStopChangeRef.current?.(null);
-        return;
-      }
-      tourIdx = 0;
-      tourPauseTimer = 0;
-      tourState = 'flying';
-      const stop = TOUR_STOPS[tourIdx];
-      const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
-      const p = computeResponsivePreset(stop.preset, a);
-      focusCamera(...p.pos, ...p.target);
-      onTourStopChangeRef.current?.(tourIdx);
-    };
-
     const launchTimers: number[] = [];
 
     const emitState = (rt: ActiveTabRuntime, phase: FleetLaunchState['phase']) => {
@@ -1621,10 +1624,6 @@ export function CarrierScene({
       const target = tabRuntimes.find((r) => r.spec.id === tabId);
       if (!target) return;
       exitFpvIfActive();
-      if (tourState !== 'idle') {
-        tourState = 'idle';
-        onTourStopChangeRef.current?.(null);
-      }
       const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
       const pull = a < 0.75 ? 1.48 : 1.0;
 
@@ -1855,7 +1854,7 @@ export function CarrierScene({
         return;
       }
       const rawDt = clock.getDelta();
-      const camDt = Math.min(rawDt, 0.033);
+      const camDt = Math.min(Math.max(rawDt, 0), 0.033);
       const anyActiveLaunch = tabRuntimes.some((r) => r.launching) || airShowState.active;
       const dt = motionPausedRef.current && !anyActiveLaunch ? 0 : camDt;
       elapsed += dt;
@@ -2811,21 +2810,6 @@ export function CarrierScene({
         (p.sprite.material as THREE.SpriteMaterial).opacity = (1 - frac) * p.baseOpacity;
       }
 
-      // Guided Camera Tour progression (pauses 2.8s at each stop, loops cleanly or stops on drag)
-      if (tourState === 'holding') {
-        tourPauseTimer += camDt;
-        if (tourPauseTimer >= 2.8) {
-          tourPauseTimer = 0;
-          tourIdx = (tourIdx + 1) % TOUR_STOPS.length;
-          tourState = 'flying';
-          const nextStop = TOUR_STOPS[tourIdx];
-          const a = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
-          const p = computeResponsivePreset(nextStop.preset, a);
-          focusCamera(...p.pos, ...p.target);
-          onTourStopChangeRef.current?.(tourIdx);
-        }
-      }
-
       if (camTransitionActive) {
         const lerpRate = motionPausedRef.current ? 12.0 : 4.2;
         const goalPosZ = _camGoalPos.z + fleetZ;
@@ -2849,10 +2833,6 @@ export function CarrierScene({
           controls.target.distanceTo(_worldPos) < 0.25
         ) {
           camTransitionActive = false;
-          if (tourState === 'flying') {
-            tourState = 'holding';
-            tourPauseTimer = 0;
-          }
         }
       }
 
@@ -3310,33 +3290,190 @@ export function CarrierScene({
 
       // First-Person Camera Attachment (zero allocations, pooled vectors) or OrbitControls
       const activeFpv = fpvModeRef.current;
+      let launchHudOverride = false;
+      let launchHdg = 0;
+      let launchPitch = 0;
+      let launchRoll = 0;
+      let launchSpd = 0;
+      let launchAlt = 65;
+
       if (activeFpv === 'jetPilot') {
-        _fpvPos.set(0, 1.38, -1.78);
-        _fpvLook.set(0, 1.24, -40.0);
-        capJet.group.localToWorld(_fpvPos);
-        capJet.group.localToWorld(_fpvLook);
-        _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
-        camera.position.copy(_fpvPos);
-        camera.up.copy(_fpvUp);
-        camera.lookAt(_fpvLook);
+        if (jetLaunchActive) {
+          jetLaunchElapsed += camDt;
+          const lt = jetLaunchElapsed;
+
+          if (lt < 1.2) {
+            // Phase 1: Crisp 1.2s hold-back spool on Catapult 1 looking down an unobstructed deck
+            if (!jetLaunchAudioPlayed && lt >= 0.15) {
+              jetLaunchAudioPlayed = true;
+              playJetLaunchAudio(audioRef.current);
+            }
+            const spool = Math.min(1, lt / 1.2);
+            const vib = spool * spool * 0.014;
+            _fpvPos.set(-3.2 + (Math.random() - 0.5) * vib, DECK_TOP_Y + 1.56 + (Math.random() - 0.5) * vib, -10.5);
+            _fpvLook.set(-2.2, DECK_TOP_Y + 1.4, -52.0);
+            carrier.group.localToWorld(_fpvPos);
+            carrier.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+
+            launchHudOverride = true;
+            launchHdg = (360 + (carrierYaw * 180) / Math.PI) % 360;
+            launchPitch = 1.5;
+            launchRoll = 0;
+            launchSpd = spool * 28;
+            launchAlt = 65;
+
+            // Emit white catapult steam wisps drifting along both sides of the track
+            jetLaunchSteamTimer += camDt;
+            if (jetLaunchSteamTimer >= 0.12) {
+              jetLaunchSteamTimer = 0;
+              _showSmokePos.set(-3.2 + (Math.random() > 0.5 ? 2.0 : -2.0), DECK_TOP_Y + 0.5, -18 - Math.random() * 10);
+              carrier.group.localToWorld(_showSmokePos);
+              spawnWorldPuff(_showSmokePos.x, _showSmokePos.y, _showSmokePos.z, 0, 1.3, 1.8, 2.1, 0.85, 2.8, 0.44, 0xf8fafc);
+            }
+          } else if (lt < 2.55) {
+            // Phase 2: Fast, punchy catapult acceleration straight down Cat 1 (28 -> 170 kts)
+            const cp = (lt - 1.2) / 1.35;
+            const eased = Math.pow(cp, 1.85);
+            const lz = THREE.MathUtils.lerp(-10.5, -34.5, eased);
+            const bowRot = cp > 0.72 ? THREE.MathUtils.smoothstep((cp - 0.72) / 0.28, 0, 1) : 0;
+            const vib = 0.02 * (1 - cp * 0.45);
+            _fpvPos.set(-3.2 + (Math.random() - 0.5) * vib, DECK_TOP_Y + 1.56 + (Math.random() - 0.5) * vib + bowRot * 0.35, lz);
+            _fpvLook.set(-2.6, DECK_TOP_Y + 1.55 + bowRot * 7.5, lz - 42.0);
+            carrier.group.localToWorld(_fpvPos);
+            carrier.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+
+            launchHudOverride = true;
+            launchHdg = (360 + (carrierYaw * 180) / Math.PI) % 360;
+            launchPitch = 2 + bowRot * 12;
+            launchRoll = Math.sin(lt * 22) * 1.1;
+            launchSpd = THREE.MathUtils.lerp(28, 170, cp);
+            launchAlt = 65 + Math.round(bowRot * 38);
+
+            jetLaunchSteamTimer += camDt;
+            if (jetLaunchSteamTimer >= 0.07) {
+              jetLaunchSteamTimer = 0;
+              _showSmokePos.set(-3.2 + (Math.random() - 0.5) * 1.6, DECK_TOP_Y + 0.42, lz - 2.6);
+              carrier.group.localToWorld(_showSmokePos);
+              spawnWorldPuff(_showSmokePos.x, _showSmokePos.y, _showSmokePos.z, 0, 1.3, 3.0, 2.2, 0.72, 3.0, 0.48, 0xf8fafc);
+            }
+          } else if (lt < 7.2) {
+            // Phase 3: Clean bow-liftoff pitch + graceful banked clearing turn around forward axis (zero horizon snap)
+            const p = (lt - 2.55) / 4.65;
+            const bankIn = THREE.MathUtils.smoothstep(Math.min(Math.max((p - 0.14) / 0.36, 0), 1), 0, 1);
+            const bankOut = THREE.MathUtils.smoothstep(Math.min(Math.max((p - 0.72) / 0.28, 0), 1), 0, 1);
+            const bankRamp = bankIn * (1 - bankOut * 0.45);
+            const turnRamp = THREE.MathUtils.smoothstep(Math.min(Math.max((p - 0.16) / 0.68, 0), 1), 0, 1);
+
+            const lx = -3.2 + Math.pow(p, 1.45) * 30;
+            const ly = DECK_TOP_Y + 1.91 + Math.pow(p, 1.1) * 29.0;
+            const lz = -34.5 - Math.sin(p * Math.PI * 0.62) * 56;
+            const lookX = lx - 15 * turnRamp;
+            const lookY = ly + THREE.MathUtils.lerp(16, -6.5, turnRamp);
+            const lookZ = lz - 36 + turnRamp * 26;
+
+            _fpvPos.set(lx, ly, lz);
+            _fpvLook.set(lookX, lookY, lookZ);
+            carrier.group.localToWorld(_fpvPos);
+            carrier.group.localToWorld(_fpvLook);
+            // Roll cleanly around the live forward flight vector so the horizon never snaps!
+            _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
+            _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+            _qBank.setFromAxisAngle(_fpvForward, bankRamp * 0.52);
+            _fpvUp.applyQuaternion(_qBank);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+
+            launchHudOverride = true;
+            launchHdg = (360 + (carrierYaw * 180) / Math.PI - turnRamp * 46) % 360;
+            launchPitch = THREE.MathUtils.lerp(20, 5, turnRamp);
+            launchRoll = -bankRamp * 30;
+            launchSpd = THREE.MathUtils.lerp(170, 345, p);
+            launchAlt = Math.round(ly * 115);
+          } else if (lt < 9.0) {
+            // Phase 4: True position lerp + quaternion slerp directly into orbiting capJet (zero horizon snap!)
+            if (!jetLaunchBlendCaptured) {
+              jetLaunchBlendCaptured = true;
+              _launchBlendStartPos.copy(camera.position);
+              _launchBlendStartQuat.copy(camera.quaternion);
+            }
+            const blend = THREE.MathUtils.smoothstep((lt - 7.2) / 1.8, 0, 1);
+            _fpvPos.set(0, 1.38, -1.78);
+            _fpvLook.set(0, 1.24, -40.0);
+            capJet.group.localToWorld(_fpvPos);
+            capJet.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.lerpVectors(_launchBlendStartPos, _fpvPos, blend);
+            camera.quaternion.slerpQuaternions(_launchBlendStartQuat, _qCamGoal, blend);
+          } else {
+            jetLaunchActive = false;
+            jetLaunchBlendCaptured = false;
+            _fpvPos.set(0, 1.38, -1.78);
+            _fpvLook.set(0, 1.24, -40.0);
+            capJet.group.localToWorld(_fpvPos);
+            capJet.group.localToWorld(_fpvLook);
+            _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
+            _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+            _qCamGoal.setFromRotationMatrix(_matCamLook);
+            camera.position.copy(_fpvPos);
+            camera.quaternion.copy(_qCamGoal);
+          }
+        } else {
+          _fpvPos.set(0, 1.38, -1.78);
+          _fpvLook.set(0, 1.24, -40.0);
+          capJet.group.localToWorld(_fpvPos);
+          capJet.group.localToWorld(_fpvLook);
+          _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
+          _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+          _qCamGoal.setFromRotationMatrix(_matCamLook);
+          camera.position.copy(_fpvPos);
+          camera.quaternion.copy(_qCamGoal);
+        }
       } else if (activeFpv === 'heloPilot') {
-        _fpvPos.set(0, 0.94, -2.25);
-        _fpvLook.set(-5.5, -3.8, -28.0);
+        if (heloEntryTimer > 0) heloEntryTimer = Math.max(0, heloEntryTimer - camDt);
+        const hApproach = THREE.MathUtils.smoothstep(heloEntryTimer / 3.0, 0, 1);
+        // Right-of-center observer framing with smooth hover-to-approach swoop into patrolHelo
+        _fpvPos.set(0.28 + hApproach * 7.5, 0.96 + hApproach * 4.2, -2.18 + hApproach * 12.0);
+        _fpvLook.set(-5.8 + hApproach * 2.5, -3.6 + hApproach * 0.6, -28.0);
         patrolHelo.group.localToWorld(_fpvPos);
         patrolHelo.group.localToWorld(_fpvLook);
+        _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
         _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
+        _qBank.setFromAxisAngle(_fpvForward, Math.sin(hApproach * Math.PI) * 0.14);
+        _fpvUp.applyQuaternion(_qBank);
+        _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+        _qCamGoal.setFromRotationMatrix(_matCamLook);
         camera.position.copy(_fpvPos);
-        camera.up.copy(_fpvUp);
-        camera.lookAt(_fpvLook);
+        camera.quaternion.copy(_qCamGoal);
       } else if (activeFpv === 'carrierCaptain') {
-        _fpvPos.set(4.95, 10.15, 7.05);
-        _fpvLook.set(-2.2, 3.8, -24.0);
+        if (bridgeEntryTimer > 0) bridgeEntryTimer = Math.max(0, bridgeEntryTimer - camDt);
+        const bCue = THREE.MathUtils.smoothstep(bridgeEntryTimer / 1.65, 0, 1);
+        // Subtle ocean swell roll + brief step-onto-wing settle looking across angled deck & bow wake
+        _fpvPos.set(4.95 + bCue * 0.28, 10.15 + bCue * 0.18, 7.05 + bCue * 0.85);
+        _fpvLook.set(-2.2, 3.8 + bCue * 0.35, -24.0);
         carrier.group.localToWorld(_fpvPos);
         carrier.group.localToWorld(_fpvLook);
+        _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
         _fpvUp.set(0, 1, 0).applyQuaternion(carrier.group.quaternion);
+        _qBank.setFromAxisAngle(_fpvForward, Math.sin(elapsed * 0.55) * 0.012);
+        _fpvUp.applyQuaternion(_qBank);
+        _matCamLook.lookAt(_fpvPos, _fpvLook, _fpvUp);
+        _qCamGoal.setFromRotationMatrix(_matCamLook);
         camera.position.copy(_fpvPos);
-        camera.up.copy(_fpvUp);
-        camera.lookAt(_fpvLook);
+        camera.quaternion.copy(_qCamGoal);
       } else {
         controls.update();
         // Hard waterline & target guardrails so users never clip underwater
@@ -3383,27 +3520,45 @@ export function CarrierScene({
         const h = tel.hud;
         h.mode = activeFpv;
         if (activeFpv === 'jetPilot') {
-          _fpvForward.set(0, 0, -1).applyQuaternion(capJet.group.quaternion).normalize();
-          _fpvRight.set(1, 0, 0).applyQuaternion(capJet.group.quaternion);
-          _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
-          h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
-          h.pitchDeg = THREE.MathUtils.clamp((Math.asin(THREE.MathUtils.clamp(_fpvForward.y, -1, 1)) * 180) / Math.PI, -45, 45);
-          h.rollDeg = THREE.MathUtils.clamp((Math.atan2(_fpvRight.y, _fpvUp.y) * 180) / Math.PI, -65, 65);
-          h.airspeedKts = 365 + Math.sin(elapsed * 0.5) * 18 + Math.abs(capBank) * 42;
-          h.altitudeFt = Math.round(capSafeY * 145);
+          if (launchHudOverride) {
+            h.headingDeg = launchHdg;
+            h.pitchDeg = launchPitch;
+            h.rollDeg = launchRoll;
+            h.airspeedKts = launchSpd;
+            h.altitudeFt = launchAlt;
+          } else {
+            _fpvForward.set(0, 0, -1).applyQuaternion(capJet.group.quaternion).normalize();
+            _fpvRight.set(1, 0, 0).applyQuaternion(capJet.group.quaternion);
+            _fpvUp.set(0, 1, 0).applyQuaternion(capJet.group.quaternion);
+            h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
+            h.pitchDeg = THREE.MathUtils.clamp((Math.asin(THREE.MathUtils.clamp(_fpvForward.y, -1, 1)) * 180) / Math.PI, -45, 45);
+            h.rollDeg = THREE.MathUtils.clamp((Math.atan2(_fpvRight.y, _fpvUp.y) * 180) / Math.PI, -65, 65);
+            h.airspeedKts = 365 + Math.sin(elapsed * 0.5) * 18 + Math.abs(capBank) * 42;
+            h.altitudeFt = Math.round(capSafeY * 145);
+          }
         } else if (activeFpv === 'heloPilot') {
           _fpvForward.set(0, 0, -1).applyQuaternion(patrolHelo.group.quaternion).normalize();
+          _fpvRight.set(1, 0, 0).applyQuaternion(patrolHelo.group.quaternion);
+          _fpvUp.set(0, 1, 0).applyQuaternion(patrolHelo.group.quaternion);
           h.headingDeg = ((Math.atan2(_fpvForward.x, -_fpvForward.z) * 180) / Math.PI + 360) % 360;
-          h.radarAltFt = Math.round(hy * 14);
-          h.airspeedKts = 92 + Math.cos(elapsed * 0.7) * 6;
-          h.torquePct = Math.round(74 + Math.sin(elapsed * 1.4) * 5);
+          h.pitchDeg = THREE.MathUtils.clamp((Math.asin(THREE.MathUtils.clamp(_fpvForward.y, -1, 1)) * 180) / Math.PI - (heloEntryTimer / 3.0) * 6, -30, 30);
+          h.rollDeg = THREE.MathUtils.clamp((Math.atan2(_fpvRight.y, _fpvUp.y) * 180) / Math.PI + Math.sin((heloEntryTimer / 3.0) * Math.PI) * 10, -45, 45);
+          h.radarAltFt = Math.round(hy * 14 + (heloEntryTimer / 3.0) * 58);
+          h.airspeedKts = 92 + Math.cos(elapsed * 0.7) * 6 - (heloEntryTimer / 3.0) * 24;
+          h.torquePct = Math.round(74 + Math.sin(elapsed * 1.4) * 5 + (heloEntryTimer / 3.0) * 10);
         } else if (activeFpv === 'carrierCaptain') {
           h.fleetSpeedKts = 22.4 + Math.sin(elapsed * 0.28) * 0.6;
           h.fleetCourseDeg = (360 + (carrierYaw * 180) / Math.PI) % 360;
           h.windOverDeckKts = 28.5 + Math.sin(elapsed * 0.45) * 1.8;
         }
         // Update active physical 3D cabin hardware kinematics + throttled 12 Hz CanvasTexture screens
-        cockpitCabins.update(activeFpv, h, elapsed, camDt);
+        const entryPulse =
+          activeFpv === 'heloPilot'
+            ? THREE.MathUtils.smoothstep(heloEntryTimer / 3.0, 0, 1)
+            : activeFpv === 'carrierCaptain'
+              ? THREE.MathUtils.smoothstep(bridgeEntryTimer / 1.65, 0, 1)
+              : 0;
+        cockpitCabins.update(activeFpv, h, elapsed, camDt, entryPulse);
       }
 
       if (composer && useComposer && !liteGraphicsRef.current) {

@@ -92,12 +92,13 @@ export function RadarMinimap({
       if (!ctx) return;
 
       if (advanceSweep) {
-        sweepAngleRef.current = (sweepAngleRef.current + dt * 1.45) % (Math.PI * 2);
+        const TWO_PI = Math.PI * 2;
+        sweepAngleRef.current = (((sweepAngleRef.current + dt * 1.45) % TWO_PI) + TWO_PI) % TWO_PI;
       }
       const sweep = sweepAngleRef.current;
       const cx = targetPx / 2;
       const cy = targetPx / 2;
-      const outerR = targetPx * 0.45;
+      const outerR = Math.max(1, targetPx * 0.45);
       const isNight = timeOfDayRef.current === 'night';
       const isDusk = timeOfDayRef.current === 'dusk';
 
@@ -216,10 +217,11 @@ export function RadarMinimap({
         const { px, py } = worldToRadar(c.x, c.z, heading, cx, cy, outerR);
         plotted.push({ contact: c, px: px / dpr, py: py / dpr });
 
-        // Compute phosphor ping boost based on angular distance behind sweep arm
-        const contactAng = (Math.atan2(px - cx, -(py - cy)) + Math.PI * 2) % (Math.PI * 2);
-        const behind = (sweep - contactAng + Math.PI * 2) % (Math.PI * 2);
-        const pingBoost = behind < 0.9 ? 1 - behind / 0.9 : 0;
+        // Compute phosphor ping boost based on angular distance behind sweep arm (strict positive modulo)
+        const TWO_PI = Math.PI * 2;
+        const contactAng = ((Math.atan2(px - cx, -(py - cy)) % TWO_PI) + TWO_PI) % TWO_PI;
+        const behind = (((sweep - contactAng) % TWO_PI) + TWO_PI) % TWO_PI;
+        const pingBoost = behind < 0.9 ? Math.max(0, Math.min(1, 1 - behind / 0.9)) : 0;
 
         const isSelected =
           (c.tabId !== undefined && curTab === c.tabId) ||
@@ -231,13 +233,13 @@ export function RadarMinimap({
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.25 * dpr;
           ctx.beginPath();
-          ctx.arc(px, py, (c.kind === 'carrier' ? 7.5 : 6.2) * dpr, 0, Math.PI * 2);
+          ctx.arc(px, py, Math.max(0.5, (c.kind === 'carrier' ? 7.5 : 6.2) * dpr), 0, TWO_PI);
           ctx.stroke();
         } else if (pingBoost > 0.15) {
           ctx.strokeStyle = `rgba(110, 231, 183, ${(pingBoost * 0.55).toFixed(2)})`;
           ctx.lineWidth = 0.9 * dpr;
           ctx.beginPath();
-          ctx.arc(px, py, (4.2 + (1 - pingBoost) * 3.5) * dpr, 0, Math.PI * 2);
+          ctx.arc(px, py, Math.max(0.5, (4.2 + (1 - pingBoost) * 3.5) * dpr), 0, TWO_PI);
           ctx.stroke();
         }
 
@@ -301,19 +303,28 @@ export function RadarMinimap({
       }
     };
 
-    const tick = (now: number) => {
-      const dt = Math.min((now - lastTs) / 1000, 0.05);
-      lastTs = now;
-      const dCanvas = desktopCanvasRef.current;
-      const mCanvas = mobileCanvasRef.current;
-      const hasDesktop = dCanvas && dCanvas.offsetParent !== null;
-      const hasMobile = mCanvas && mCanvas.offsetParent !== null;
+    let drawAccum = 0.075; // draw immediately on frame 1
+    let stepAccum = 0;
 
-      if (hasDesktop) {
-        drawScope(dCanvas, 162, dt, true);
-      }
-      if (hasMobile) {
-        drawScope(mCanvas, 148, dt, !hasDesktop);
+    const tick = (now: number) => {
+      const dt = Math.max(0, Math.min((now - lastTs) / 1000, 0.05));
+      lastTs = now;
+      drawAccum += dt;
+      stepAccum += dt;
+      if (drawAccum >= 0.075) {
+        const dCanvas = desktopCanvasRef.current;
+        const mCanvas = mobileCanvasRef.current;
+        const hasDesktop = dCanvas && dCanvas.offsetParent !== null;
+        const hasMobile = mCanvas && mCanvas.offsetParent !== null;
+
+        if (hasDesktop) {
+          drawScope(dCanvas, 162, stepAccum, true);
+        }
+        if (hasMobile) {
+          drawScope(mCanvas, 148, stepAccum, !hasDesktop);
+        }
+        drawAccum = 0;
+        stepAccum = 0;
       }
       rafId = requestAnimationFrame(tick);
     };

@@ -1374,11 +1374,11 @@ export function buildAircraftCarrier(
     catapultIndex?: number;
   }[] = [
     // Yellow — Aircraft directors/shooters guiding jets with illuminated wands
-    { x: -1.05, z: -23.6, yaw: -1.35, hex: 0xfacc15, wands: true, catapultIndex: 0 },
+    { x: -0.1, z: -23.6, yaw: -1.35, hex: 0xfacc15, wands: true, catapultIndex: 0 },
     { x: 4.35, z: -21.8, yaw: -1.35, hex: 0xfacc15, wands: true, catapultIndex: 1 },
-    { x: -3.15, z: -9.8, yaw: -0.95, hex: 0xfacc15, wands: true, catapultIndex: 2 },
+    { x: -8.1, z: -10.8, yaw: -0.95, hex: 0xfacc15, wands: true, catapultIndex: 2 },
     // Green — Catapult, arresting-gear & maintenance crews crouched checking gear/hookups
-    { x: -1.45, z: -20.5, yaw: -1.1, hex: 0x22c55e, crouched: true },
+    { x: -0.15, z: -20.5, yaw: -1.1, hex: 0x22c55e, crouched: true },
     { x: -3.85, z: -6.9, yaw: -0.9, hex: 0x22c55e, crouched: true },
     { x: 5.05, z: 5.1, yaw: -0.5, hex: 0x22c55e },
     // Blue — Plane handlers & chock/chain crews securing parked Growler & Hawkeye
