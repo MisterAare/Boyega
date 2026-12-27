@@ -98,7 +98,9 @@ import {
   type QualityTier,
 } from '../carrier/atmosphereAndTerrain';
 import {
+  playFlarePopAudio,
   playHelicopterAudio,
+  playJetFlybyAudio,
   playJetLaunchAudio,
   playMissileLaunchAudio,
 } from '../utils/navalAudio';
@@ -109,15 +111,18 @@ interface CarrierSceneProps {
   cameraRequestNonce: number;
   launchRequest: { tabId: FleetTabId; nonce: number; focusOnly?: boolean } | null;
   airShowNonce: number;
+  stopAirShowNonce?: number;
   activeTabId: FleetTabId | null;
   audioEnabled: boolean;
   showLabels?: boolean;
+  suppressPins?: boolean;
   motionPaused?: boolean;
   liteGraphics?: boolean;
   timeOfDay?: TimeOfDay;
   tourActive?: boolean;
   onTourStopChange?: (idx: number | null) => void;
   onTourCancel?: () => void;
+  onAirShowChange?: (active: boolean) => void;
   onTabClick: (tabId: FleetTabId) => void;
   onLaunchStateChange: (state: FleetLaunchState | null) => void;
   onOpenTabReady: (tabId: FleetTabId) => void;
@@ -178,6 +183,15 @@ const _fpvForward = new THREE.Vector3();
 const _fpvRight = new THREE.Vector3();
 const _lastOrbitTarget = new THREE.Vector3();
 const _lastOrbitPos = new THREE.Vector3();
+const _showPos = new THREE.Vector3();
+const _showDir = new THREE.Vector3();
+const _showScale = new THREE.Vector3();
+const _showQuat = new THREE.Quaternion();
+const _showMat = new THREE.Matrix4();
+const _showColor = new THREE.Color();
+const _showSmokePos = new THREE.Vector3();
+const _showScaleZero = new THREE.Vector3(0, 0, 0);
+const _showHiddenMat = new THREE.Matrix4().compose(_showPos.set(0, -999, 0), _showQuat, _showScaleZero);
 
 function computeResponsivePreset(
   preset: CameraPresetId,
@@ -200,15 +214,18 @@ export function CarrierScene({
   cameraRequestNonce,
   launchRequest,
   airShowNonce,
+  stopAirShowNonce = 0,
   activeTabId,
   audioEnabled,
   showLabels = true,
+  suppressPins = false,
   motionPaused = false,
   liteGraphics = false,
   timeOfDay = 'day',
   tourActive = false,
   onTourStopChange,
   onTourCancel,
+  onAirShowChange,
   onTabClick,
   onLaunchStateChange,
   onOpenTabReady,
@@ -224,8 +241,10 @@ export function CarrierScene({
   const onOpenTabReadyRef = useRef(onOpenTabReady);
   const onTourStopChangeRef = useRef(onTourStopChange);
   const onTourCancelRef = useRef(onTourCancel);
+  const onAirShowChangeRef = useRef(onAirShowChange);
   const audioRef = useRef(audioEnabled);
   const showLabelsRef = useRef(showLabels);
+  const suppressPinsRef = useRef(suppressPins);
   const activeTabRef = useRef(activeTabId);
   const motionPausedRef = useRef(motionPaused);
   const liteGraphicsRef = useRef(liteGraphics);
@@ -233,14 +252,17 @@ export function CarrierScene({
   const tourActiveRef = useRef(tourActive);
   const fpvTelemetryRef = useRef(telemetryRef);
   const fpvModeRef = useRef<FpvMode>('none');
+  const airShowActiveRef = useRef(false);
 
   onTabClickRef.current = onTabClick;
   onLaunchStateRef.current = onLaunchStateChange;
   onOpenTabReadyRef.current = onOpenTabReady;
   onTourStopChangeRef.current = onTourStopChange;
   onTourCancelRef.current = onTourCancel;
+  onAirShowChangeRef.current = onAirShowChange;
   audioRef.current = audioEnabled;
   showLabelsRef.current = showLabels;
+  suppressPinsRef.current = suppressPins;
   activeTabRef.current = activeTabId;
   motionPausedRef.current = motionPaused;
   liteGraphicsRef.current = liteGraphics;
@@ -250,6 +272,7 @@ export function CarrierScene({
 
   const triggerLaunchRef = useRef<((tabId: FleetTabId, airShowOnly?: boolean, focusOnly?: boolean) => void) | null>(null);
   const triggerAirShowRef = useRef<(() => void) | null>(null);
+  const stopAirShowRef = useRef<(() => void) | null>(null);
   const triggerCameraRef = useRef<((preset: CameraPresetId) => void) | null>(null);
   const applyTimeOfDayRef = useRef<((mode: TimeOfDay) => void) | null>(null);
   const triggerTourRef = useRef<((active: boolean) => void) | null>(null);
@@ -263,6 +286,11 @@ export function CarrierScene({
     if (airShowNonce === 0) return;
     triggerAirShowRef.current?.();
   }, [airShowNonce]);
+
+  useEffect(() => {
+    if (stopAirShowNonce === 0) return;
+    stopAirShowRef.current?.();
+  }, [stopAirShowNonce]);
 
   useEffect(() => {
     triggerCameraRef.current?.(cameraPreset);
@@ -451,8 +479,12 @@ export function CarrierScene({
     let tourIdx = 0;
     let tourPauseTimer = 0;
     let tourState: 'idle' | 'flying' | 'holding' = 'idle';
+    let airShowShakeAmp = 0;
+    let prevShakeX = 0;
+    let prevShakeY = 0;
     controls.addEventListener('start', () => {
       camTransitionActive = false;
+      airShowShakeAmp = 0;
       if (tourState !== 'idle') {
         tourState = 'idle';
         onTourStopChangeRef.current?.(null);
@@ -1163,6 +1195,183 @@ export function CarrierScene({
       p.vel.set(vx + (Math.random() - 0.5) * 0.9, vy + Math.random() * 0.5, vz + (Math.random() - 0.5) * 0.9);
     };
 
+    // Dedicated Air Show Formation Jets (hidden when inactive -> zero draw calls outside 18s show!)
+    const AIR_SHOW_DURATION = 18.0;
+    const airShowAccents = [0xef4444, 0xf8fafc, 0x2563eb, 0x0ea5e9];
+    const airShowJets: FighterJetRig[] = airShowAccents.map((accent) => {
+      const jet = buildFighterJet(accent, false, jetLiveryTex, jetBumpTex);
+      jet.group.scale.setScalar(JET_SCALE * 1.08);
+      jet.gearGroup.visible = false;
+      jet.chockGroup.visible = false;
+      jet.afterburners.visible = true;
+      jet.vaporCone.visible = false;
+      jet.vaporL.visible = true;
+      jet.vaporR.visible = true;
+      jet.group.visible = false;
+      fleetRoot.add(jet.group);
+      return jet;
+    });
+
+    // Pooled Tri-Color Air Show Smoke Ribbon InstancedMesh (1 single draw call, zero GC!)
+    const SHOW_SMOKE_COUNT = 128;
+    const showSmokeGeo = new THREE.IcosahedronGeometry(0.56, 0);
+    const showSmokeMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    const showSmokeMesh = new THREE.InstancedMesh(showSmokeGeo, showSmokeMat, SHOW_SMOKE_COUNT);
+    showSmokeMesh.frustumCulled = false;
+    showSmokeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const showSmokePool: {
+      active: boolean;
+      age: number;
+      life: number;
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+      baseScale: number;
+      growRate: number;
+    }[] = [];
+    _showColor.setHex(0xffffff);
+    for (let i = 0; i < SHOW_SMOKE_COUNT; i++) {
+      showSmokeMesh.setMatrixAt(i, _showHiddenMat);
+      showSmokeMesh.setColorAt(i, _showColor);
+      showSmokePool.push({
+        active: false,
+        age: 0,
+        life: 1,
+        x: 0,
+        y: -999,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        baseScale: 0.6,
+        growRate: 2.0,
+      });
+    }
+    showSmokeMesh.instanceMatrix.needsUpdate = true;
+    if (showSmokeMesh.instanceColor) showSmokeMesh.instanceColor.needsUpdate = true;
+    fleetRoot.add(showSmokeMesh);
+    let showSmokeCursor = 0;
+    let showSmokeActiveCount = 0;
+    const spawnShowSmoke = (
+      x: number,
+      y: number,
+      z: number,
+      vx: number,
+      vy: number,
+      vz: number,
+      baseScale: number,
+      life: number,
+      growRate: number,
+      colorHex: number,
+    ) => {
+      const idx = showSmokeCursor;
+      showSmokeCursor = (showSmokeCursor + 1) % SHOW_SMOKE_COUNT;
+      const p = showSmokePool[idx];
+      if (!p.active) showSmokeActiveCount++;
+      p.active = true;
+      p.age = 0;
+      p.life = life;
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.vx = vx;
+      p.vy = vy;
+      p.vz = vz;
+      p.baseScale = baseScale;
+      p.growRate = growRate;
+      _showColor.setHex(colorHex);
+      showSmokeMesh.setColorAt(idx, _showColor);
+      if (showSmokeMesh.instanceColor) showSmokeMesh.instanceColor.needsUpdate = true;
+    };
+
+    // Pooled Golden Countermeasure Flares InstancedMesh (1 draw call)
+    const SHOW_FLARE_COUNT = 16;
+    const showFlareGeo = new THREE.SphereGeometry(0.32, 8, 6);
+    const showFlareMat = new THREE.MeshBasicMaterial({
+      color: 0xffd27d,
+      toneMapped: false,
+    });
+    const showFlareMesh = new THREE.InstancedMesh(showFlareGeo, showFlareMat, SHOW_FLARE_COUNT);
+    showFlareMesh.frustumCulled = false;
+    showFlareMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const showFlarePool: {
+      active: boolean;
+      age: number;
+      life: number;
+      x: number;
+      y: number;
+      z: number;
+      vx: number;
+      vy: number;
+      vz: number;
+    }[] = [];
+    for (let i = 0; i < SHOW_FLARE_COUNT; i++) {
+      showFlareMesh.setMatrixAt(i, _showHiddenMat);
+      showFlarePool.push({ active: false, age: 0, life: 1, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0 });
+    }
+    showFlareMesh.instanceMatrix.needsUpdate = true;
+    fleetRoot.add(showFlareMesh);
+    let showFlareCursor = 0;
+    let showFlareActiveCount = 0;
+    const spawnShowFlare = (x: number, y: number, z: number, vx: number, vy: number, vz: number, life = 2.2) => {
+      const idx = showFlareCursor;
+      showFlareCursor = (showFlareCursor + 1) % SHOW_FLARE_COUNT;
+      const f = showFlarePool[idx];
+      if (!f.active) showFlareActiveCount++;
+      f.active = true;
+      f.age = 0;
+      f.life = life;
+      f.x = x;
+      f.y = y;
+      f.z = z;
+      f.vx = vx;
+      f.vy = vy;
+      f.vz = vz;
+    };
+
+    // Pooled VLS Amber Hatch Flash Spheres (4 escorts)
+    const vlsFlashIds: FleetTabId[] = ['tech-core', 'market-intel', 'skills', 'ml-projects'];
+    const vlsFlashGeo = new THREE.SphereGeometry(0.95, 10, 8);
+    const vlsFlashMat = new THREE.MeshBasicMaterial({
+      color: 0xffa63a,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const vlsFlashMesh = new THREE.InstancedMesh(vlsFlashGeo, vlsFlashMat, 4);
+    vlsFlashMesh.frustumCulled = false;
+    vlsFlashMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const vlsFlashAges = [-1, -1, -1, -1];
+    for (let i = 0; i < 4; i++) vlsFlashMesh.setMatrixAt(i, _showHiddenMat);
+    vlsFlashMesh.instanceMatrix.needsUpdate = true;
+    fleetRoot.add(vlsFlashMesh);
+
+    const airShowState = {
+      active: false,
+      elapsed: 0,
+      w1Launched: false,
+      w1SteamTimer: 0,
+      w1ShakeDone: false,
+      w2Audio: false,
+      w2SmokeTimer: 0,
+      w3MissilesFired: [false, false, false, false],
+      w3FlaresFired: 0,
+      w3FlareTimer: 0,
+      w4Audio: false,
+      w4SmokeTimer: 0,
+      w4ShakeDone: false,
+    };
+
     // Fast Layer-1 Raycasting for clicking/tapping 3D jets, missiles, and helicopters
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
@@ -1501,6 +1710,23 @@ export function CarrierScene({
       startSingleLaunch(tabId, airShowOnly, focusOnly);
     };
 
+    const finishAirShow = () => {
+      if (!airShowState.active && !airShowActiveRef.current) return;
+      airShowState.active = false;
+      airShowActiveRef.current = false;
+      airShowShakeAmp = 0;
+      for (const jet of airShowJets) {
+        jet.group.visible = false;
+        jet.vaporCone.visible = false;
+      }
+      for (let i = 0; i < 4; i++) {
+        vlsFlashAges[i] = -1;
+        vlsFlashMesh.setMatrixAt(i, _showHiddenMat);
+      }
+      vlsFlashMesh.instanceMatrix.needsUpdate = true;
+      onAirShowChangeRef.current?.(false);
+    };
+
     triggerAirShowRef.current = () => {
       launchTimers.forEach((id) => window.clearTimeout(id));
       launchTimers.length = 0;
@@ -1508,14 +1734,35 @@ export function CarrierScene({
       const p = computeResponsivePreset('overview', a);
       focusCamera(...p.pos, ...p.target);
 
-      // Staggered strike-group showcase: 1 Carrier Jet + 1 Destroyer Missile + 1 Supply Helicopter!
-      const demoIds: FleetTabId[] = ['summary', 'tech-core', 'education'];
-      demoIds.forEach((id, idx) => {
-        const tid = window.setTimeout(() => {
-          startSingleLaunch(id, true);
-        }, idx * 750);
-        launchTimers.push(tid);
-      });
+      // Reset choreographed 18-second 4-wave sequence cleanly
+      airShowState.active = true;
+      airShowState.elapsed = 0;
+      airShowState.w1Launched = false;
+      airShowState.w1SteamTimer = 0;
+      airShowState.w1ShakeDone = false;
+      airShowState.w2Audio = false;
+      airShowState.w2SmokeTimer = 0;
+      airShowState.w3MissilesFired[0] = false;
+      airShowState.w3MissilesFired[1] = false;
+      airShowState.w3MissilesFired[2] = false;
+      airShowState.w3MissilesFired[3] = false;
+      airShowState.w3FlaresFired = 0;
+      airShowState.w3FlareTimer = 0;
+      airShowState.w4Audio = false;
+      airShowState.w4SmokeTimer = 0;
+      airShowState.w4ShakeDone = false;
+      for (const jet of airShowJets) {
+        jet.group.visible = false;
+        jet.vaporCone.visible = false;
+      }
+      airShowActiveRef.current = true;
+      onAirShowChangeRef.current?.(true);
+    };
+
+    stopAirShowRef.current = () => {
+      launchTimers.forEach((id) => window.clearTimeout(id));
+      launchTimers.length = 0;
+      finishAirShow();
     };
 
     const onResize = () => {
@@ -1609,7 +1856,7 @@ export function CarrierScene({
       }
       const rawDt = clock.getDelta();
       const camDt = Math.min(rawDt, 0.033);
-      const anyActiveLaunch = tabRuntimes.some((r) => r.launching);
+      const anyActiveLaunch = tabRuntimes.some((r) => r.launching) || airShowState.active;
       const dt = motionPausedRef.current && !anyActiveLaunch ? 0 : camDt;
       elapsed += dt;
       puffTimer += dt;
@@ -2728,6 +2975,339 @@ export function CarrierScene({
         if (allSettled) entryDone = true;
       }
 
+      // ── Choreographed 18-Second 4-Wave Naval Air Show (Zero-GC Pooled VFX) ──
+      if (airShowState.active && dt > 0) {
+        airShowState.elapsed += dt;
+        const st = airShowState.elapsed;
+
+        // Wave 1 (0–4s): Carrier Catapult Launch + steam burst + bow-clear micro-shake
+        if (!airShowState.w1Launched) {
+          airShowState.w1Launched = true;
+          startSingleLaunch('summary', true);
+        }
+        if (st >= 0.25 && st <= 2.35) {
+          airShowState.w1SteamTimer += dt;
+          if (airShowState.w1SteamTimer >= 0.085) {
+            airShowState.w1SteamTimer = 0;
+            const catProg = THREE.MathUtils.clamp((st - 0.25) / 2.1, 0, 1);
+            const steamZ = THREE.MathUtils.lerp(-22.5, -31.2, catProg);
+            _showSmokePos.set(-3.2 + (Math.random() - 0.5) * 0.7, DECK_TOP_Y + 0.38, steamZ);
+            carrier.group.localToWorld(_showSmokePos);
+            spawnWorldPuff(
+              _showSmokePos.x,
+              _showSmokePos.y,
+              _showSmokePos.z,
+              (Math.random() - 0.5) * 1.4,
+              1.6,
+              1.9,
+              2.6 + catProg * 0.6,
+              1.05,
+              3.9,
+              0.68,
+              0xf8fafc,
+            );
+          }
+        }
+        if (!airShowState.w1ShakeDone && st >= 1.85) {
+          airShowState.w1ShakeDone = true;
+          airShowShakeAmp = Math.max(airShowShakeAmp, 0.22);
+        }
+
+        // Wave 2 (4–9s): 4-Jet Missing Man / Delta Formation Break with tri-color pooled smoke ribbons
+        if (st >= 4.0 && st < 9.0) {
+          if (!airShowState.w2Audio) {
+            airShowState.w2Audio = true;
+            playJetFlybyAudio(audioRef.current, 2.9);
+          }
+          const p = (st - 4.0) / 5.0; // 0..1 across wave 2
+          const leadZ = THREE.MathUtils.lerp(76, -122, p);
+          const leadY = 14.5 + Math.max(0, (p - 0.55) * 24);
+          const leadX = Math.max(0, (p - 0.6) * -18);
+          const offsets: [number, number, number][] = [
+            [0, 0, 0],          // #0 Lead (Red)
+            [-4.6, -0.35, 3.8], // #1 Port Wing (White)
+            [4.6, -0.35, 3.8],  // #2 Stbd Wing (Blue)
+            [0, 0.2, 7.6],      // #3 Slot / Missing Man
+          ];
+          const colors = [0xef4444, 0xf8fafc, 0x2563eb, 0xf8fafc];
+          const breakT = THREE.MathUtils.clamp((st - 6.35) / 2.2, 0, 1);
+          const emitRibbon = (airShowState.w2SmokeTimer + dt) >= 0.042;
+          if (emitRibbon) airShowState.w2SmokeTimer = 0;
+          else airShowState.w2SmokeTimer += dt;
+
+          for (let j = 0; j < 4; j++) {
+            const jet = airShowJets[j];
+            jet.group.visible = true;
+            const [ox, oy, oz] = offsets[j];
+            let jx = leadX + ox;
+            let jy = leadY + oy;
+            let jz = leadZ + oz;
+            let pitch = p > 0.55 ? (p - 0.55) * 0.42 : 0;
+            let bank = p > 0.55 ? (j === 2 ? -0.45 : j === 1 ? 0.35 : -0.18) : 0;
+
+            if (j === 3 && breakT > 0) {
+              // Dramatic high-G vertical Missing Man pull-up!
+              jy += Math.pow(breakT, 1.55) * 52;
+              jz += breakT * 26;
+              pitch = Math.min(1.26, breakT * 1.65);
+              bank = breakT * 0.25;
+              const coneOp = breakT > 0.12 && breakT < 0.72 ? Math.sin(((breakT - 0.12) / 0.6) * Math.PI) * 0.58 : 0;
+              jet.vaporCone.visible = coneOp > 0.02;
+              (jet.vaporCone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = coneOp;
+            } else {
+              jet.vaporCone.visible = false;
+              if (p > 0.55) {
+                const spread = (p - 0.55) * 2.2;
+                if (j === 1) jx -= spread * 6.5;
+                if (j === 2) jx += spread * 6.5;
+              }
+            }
+
+            jet.group.position.set(jx, jy, jz);
+            _showDir.set(j === 1 && p > 0.55 ? -0.25 : j === 2 && p > 0.55 ? 0.25 : -0.05, Math.sin(pitch), -Math.cos(pitch)).normalize();
+            _lookTarget.copy(jet.group.position).add(_showDir);
+            _matLook.lookAt(jet.group.position, _lookTarget, _upAxis);
+            _qLook.setFromRotationMatrix(_matLook);
+            _qBank.setFromAxisAngle(_zAxis, bank);
+            jet.group.quaternion.copy(_qLook).multiply(_qBank);
+            jet.afterburners.visible = true;
+            jet.shockMat.uniforms.uTime.value = elapsed + j * 0.19;
+            jet.shockMat.uniforms.uThrottle.value = j === 3 && breakT > 0 ? 1.35 : 0.96;
+
+            if (emitRibbon && jz < 64 && jz > -108) {
+              spawnShowSmoke(
+                jx,
+                jy,
+                jz + (j === 3 && breakT > 0.4 ? 0.8 : 2.1),
+                (Math.random() - 0.5) * 0.6,
+                0.28 + (Math.random() - 0.5) * 0.25,
+                1.6,
+                j === 3 && breakT > 0 ? 0.72 : 0.66,
+                2.55,
+                2.6,
+                colors[j],
+              );
+            }
+          }
+        }
+
+        // Wave 3 (9–14s): Staggered Escort VLS Missile Salvo + Amber Hatch Flashes + Golden Flare Pop
+        if (st >= 9.0 && st < 14.0) {
+          // Hide formation wingmen; keep lead jet sweeping high across sky for flares
+          airShowJets[1].group.visible = false;
+          airShowJets[2].group.visible = false;
+          airShowJets[3].group.visible = false;
+
+          const vlsTimes = [9.1, 9.55, 10.0, 10.45];
+          for (let i = 0; i < 4; i++) {
+            if (!airShowState.w3MissilesFired[i] && st >= vlsTimes[i]) {
+              airShowState.w3MissilesFired[i] = true;
+              startSingleLaunch(vlsFlashIds[i], true);
+              vlsFlashAges[i] = 0;
+            }
+          }
+
+          // Lead jet sweeping high port-to-starboard dropping golden countermeasure flares
+          const fp = THREE.MathUtils.clamp((st - 9.6) / 4.2, 0, 1);
+          const jet0 = airShowJets[0];
+          jet0.group.visible = st >= 9.6;
+          const fx = THREE.MathUtils.lerp(-48, 42, fp);
+          const fy = 22 + Math.sin(fp * Math.PI) * 5.0;
+          const fz = THREE.MathUtils.lerp(-18, -32, fp);
+          jet0.group.position.set(fx, fy, fz);
+          _showDir.set(1.0, Math.cos(fp * Math.PI) * 0.16, -0.15).normalize();
+          _lookTarget.copy(jet0.group.position).add(_showDir);
+          _matLook.lookAt(jet0.group.position, _lookTarget, _upAxis);
+          _qLook.setFromRotationMatrix(_matLook);
+          _qBank.setFromAxisAngle(_zAxis, 0.22);
+          jet0.group.quaternion.copy(_qLook).multiply(_qBank);
+          jet0.afterburners.visible = true;
+          jet0.vaporCone.visible = false;
+          jet0.shockMat.uniforms.uTime.value = elapsed;
+          jet0.shockMat.uniforms.uThrottle.value = 1.05;
+
+          if (st >= 10.5 && st <= 12.8 && airShowState.w3FlaresFired < 12) {
+            airShowState.w3FlareTimer += dt;
+            if (airShowState.w3FlareTimer >= 0.16) {
+              airShowState.w3FlareTimer = 0;
+              airShowState.w3FlaresFired++;
+              const side = airShowState.w3FlaresFired % 2 === 0 ? 1 : -1;
+              spawnShowFlare(
+                fx,
+                fy - 0.35,
+                fz + 0.6,
+                side * (2.5 + Math.random() * 2.2) - 1.5,
+                -1.8 - Math.random() * 1.4,
+                (Math.random() - 0.5) * 3.0,
+                2.4,
+              );
+              if (airShowState.w3FlaresFired === 1 || airShowState.w3FlaresFired === 6) {
+                playFlarePopAudio(audioRef.current);
+              }
+            }
+          }
+        }
+
+        // Wave 4 (14–18s): Fast Banked Starboard Low Pass with Supersonic Vapor Cone & Reset
+        if (st >= 14.0 && st < AIR_SHOW_DURATION) {
+          if (!airShowState.w4Audio) {
+            airShowState.w4Audio = true;
+            playJetFlybyAudio(audioRef.current, 2.5);
+          }
+          const lp = (st - 14.0) / 4.0;
+          const jet0 = airShowJets[0];
+          jet0.group.visible = true;
+          airShowJets[1].group.visible = false;
+          airShowJets[2].group.visible = false;
+          airShowJets[3].group.visible = false;
+
+          const px = 17.5 + Math.sin(lp * Math.PI) * -2.2 + Math.max(0, (lp - 0.65) * 20);
+          const pz = THREE.MathUtils.lerp(66, -126, Math.min(1, lp * 1.08));
+          const climb = Math.max(0, (lp - 0.60) / 0.40);
+          const py = 7.4 - Math.sin(Math.min(lp / 0.6, 1) * Math.PI) * 0.9 + Math.pow(climb, 1.5) * 34;
+          const pitch = climb > 0 ? Math.min(0.88, climb * 1.15) : -0.02;
+          const bank = -0.68 + climb * 0.55;
+
+          jet0.group.position.set(px, py, pz);
+          _showDir.set(climb * 0.35, Math.sin(pitch), -Math.cos(pitch)).normalize();
+          _lookTarget.copy(jet0.group.position).add(_showDir);
+          _matLook.lookAt(jet0.group.position, _lookTarget, _upAxis);
+          _qLook.setFromRotationMatrix(_matLook);
+          _qBank.setFromAxisAngle(_zAxis, bank);
+          jet0.group.quaternion.copy(_qLook).multiply(_qBank);
+          jet0.afterburners.visible = true;
+          jet0.shockMat.uniforms.uTime.value = elapsed;
+          jet0.shockMat.uniforms.uThrottle.value = 1.38;
+
+          const coneFlash = lp > 0.24 && lp < 0.62 ? Math.sin(((lp - 0.24) / 0.38) * Math.PI) * 0.78 : 0;
+          jet0.vaporCone.visible = coneFlash > 0.02;
+          (jet0.vaporCone.material as THREE.ShaderMaterial).uniforms.uOpacity.value = coneFlash;
+
+          if (!airShowState.w4ShakeDone && lp >= 0.34) {
+            airShowState.w4ShakeDone = true;
+            airShowShakeAmp = Math.max(airShowShakeAmp, 0.24);
+          }
+
+          airShowState.w4SmokeTimer += dt;
+          if (airShowState.w4SmokeTimer >= 0.048 && pz < 58 && pz > -104) {
+            airShowState.w4SmokeTimer = 0;
+            spawnShowSmoke(px, py, pz + 2.0, 0.3, 0.2, 1.8, 0.55, 1.65, 2.4, 0xf8fafc);
+          }
+        }
+
+        if (st >= AIR_SHOW_DURATION) {
+          finishAirShow();
+        }
+      }
+
+      // Update Pooled Tri-Color Smoke Ribbon InstancedMesh (only when puffs active -> zero idle work!)
+      if (showSmokeActiveCount > 0 && dt > 0) {
+        for (let i = 0; i < SHOW_SMOKE_COUNT; i++) {
+          const p = showSmokePool[i];
+          if (!p.active) continue;
+          p.age += dt;
+          if (p.age >= p.life) {
+            p.active = false;
+            showSmokeActiveCount--;
+            showSmokeMesh.setMatrixAt(i, _showHiddenMat);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          const lf = p.age / p.life;
+          // Billow smoothly up then taper cleanly down to zero radius (no pop!)
+          const env = lf < 0.22 ? lf / 0.22 : Math.pow(1 - (lf - 0.22) / 0.78, 1.15);
+          const sc = (p.baseScale + lf * p.growRate) * env;
+          _showPos.set(p.x, p.y, p.z);
+          _showScale.set(sc, sc * 0.86, sc * 1.18);
+          _showQuat.identity();
+          _showMat.compose(_showPos, _showQuat, _showScale);
+          showSmokeMesh.setMatrixAt(i, _showMat);
+        }
+        showSmokeMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // Update Pooled Golden Countermeasure Flares InstancedMesh
+      if (showFlareActiveCount > 0 && dt > 0) {
+        for (let i = 0; i < SHOW_FLARE_COUNT; i++) {
+          const f = showFlarePool[i];
+          if (!f.active) continue;
+          f.age += dt;
+          if (f.age >= f.life || f.y < 1.2) {
+            f.active = false;
+            showFlareActiveCount--;
+            showFlareMesh.setMatrixAt(i, _showHiddenMat);
+            continue;
+          }
+          f.vy -= 5.2 * dt; // Gravity drop
+          f.vx *= 1 - Math.min(0.9, dt * 1.1);
+          f.vz *= 1 - Math.min(0.9, dt * 1.1);
+          f.x += f.vx * dt;
+          f.y += f.vy * dt;
+          f.z += f.vz * dt;
+          const lf = f.age / f.life;
+          const sc = (1 - lf * 0.72) * (0.9 + Math.sin(elapsed * 42 + i) * 0.2);
+          _showPos.set(f.x, f.y, f.z);
+          _showScale.setScalar(Math.max(0.01, sc));
+          _showQuat.identity();
+          _showMat.compose(_showPos, _showQuat, _showScale);
+          showFlareMesh.setMatrixAt(i, _showMat);
+
+          // Tiny glowing smoke trail spark behind each falling flare (world-space)
+          if (canEmitPuff && Math.random() < 0.65) {
+            particles.emit(
+              f.x,
+              f.y,
+              fleetZ + f.z,
+              (Math.random() - 0.5) * 0.5,
+              0.4,
+              0.8,
+              1.6,
+              0.9,
+              1.0,
+              0.82,
+              0.48,
+            );
+          }
+        }
+        showFlareMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // Update Pooled VLS Amber Hatch Flash Spheres
+      let vlsDirty = false;
+      for (let i = 0; i < 4; i++) {
+        if (vlsFlashAges[i] < 0) continue;
+        vlsDirty = true;
+        vlsFlashAges[i] += dt;
+        const age = vlsFlashAges[i];
+        if (age >= 0.75) {
+          vlsFlashAges[i] = -1;
+          vlsFlashMesh.setMatrixAt(i, _showHiddenMat);
+          continue;
+        }
+        const rt = tabRuntimes.find((r) => r.spec.id === vlsFlashIds[i]);
+        if (!rt) continue;
+        const lf = age / 0.75;
+        const flashScale = Math.sin(Math.min(lf * 2.2, 1) * Math.PI * 0.5) * (1 - lf) * 2.9;
+        rt.anchorObj.getWorldPosition(_showPos);
+        _showPos.z -= fleetZ; // convert back to fleetRoot local space
+        _showPos.y += 0.55;
+        _showScale.setScalar(Math.max(0.01, flashScale));
+        _showQuat.identity();
+        _showMat.compose(_showPos, _showQuat, _showScale);
+        vlsFlashMesh.setMatrixAt(i, _showMat);
+      }
+      if (vlsDirty) vlsFlashMesh.instanceMatrix.needsUpdate = true;
+
+      // Remove prior frame's micro-shake offset before OrbitControls reads camera position
+      if (prevShakeX !== 0 || prevShakeY !== 0) {
+        camera.position.x -= prevShakeX;
+        camera.position.y -= prevShakeY;
+        prevShakeX = 0;
+        prevShakeY = 0;
+      }
+
       // First-Person Camera Attachment (zero allocations, pooled vectors) or OrbitControls
       const activeFpv = fpvModeRef.current;
       if (activeFpv === 'jetPilot') {
@@ -2762,6 +3342,16 @@ export function CarrierScene({
         // Hard waterline & target guardrails so users never clip underwater
         if (controls.target.y < 0.5) controls.target.y = 0.5;
         if (camera.position.y < 2.4) camera.position.y = 2.4;
+        // Brief decaying camera micro-shake during Air Show bow-clear & low-pass moments
+        if (airShowShakeAmp > 0.004) {
+          prevShakeX = (Math.random() - 0.5) * airShowShakeAmp * 2;
+          prevShakeY = (Math.random() - 0.5) * airShowShakeAmp * 1.6;
+          camera.position.x += prevShakeX;
+          camera.position.y += prevShakeY;
+          airShowShakeAmp = Math.max(0, airShowShakeAmp - camDt * 0.42);
+        } else {
+          airShowShakeAmp = 0;
+        }
       }
 
       // Write live PPI radar contacts & HUD telemetry in-place (zero React setState, zero GC)
@@ -2829,16 +3419,18 @@ export function CarrierScene({
       const cw = container.clientWidth || window.innerWidth;
       const ch = container.clientHeight || window.innerHeight;
       const isNarrow = cw < 1024;
-      const padX = isNarrow ? 52 : 64;
-      const minY = isNarrow ? 74 : 78;
-      const maxY = isNarrow ? ch - 108 : ch - 94;
-      const gapX = isNarrow ? 80 : 94;
-      const gapY = isNarrow ? 24 : 26;
+      const isPhone = cw < 768;
+      const padX = isPhone ? 48 : isNarrow ? 56 : 64;
+      const minY = isPhone ? 116 : isNarrow ? 76 : 78;
+      const maxY = isPhone ? ch - 114 : isNarrow ? ch - 108 : ch - 94;
+      const gapX = isPhone ? 86 : isNarrow ? 88 : 102;
+      const gapY = isPhone ? 27 : isNarrow ? 26 : 28;
       const placed: { x: number; y: number }[] = [];
 
-      const hideMobilePinsForSheet = cw < 768 && activeTabRef.current !== null;
+      const popoverOpen = suppressPinsRef.current;
+      const hideMobilePinsForOverlay = isPhone && (activeTabRef.current !== null || popoverOpen);
       const hidePinsForCockpit = activeFpv === 'jetPilot' || activeFpv === 'heloPilot';
-      if (!showLabelsRef.current || hideMobilePinsForSheet || hidePinsForCockpit) {
+      if (!showLabelsRef.current || hideMobilePinsForOverlay || hidePinsForCockpit || airShowActiveRef.current) {
         for (const rt of tabRuntimes) {
           const prev = labelCache.get(rt.spec.id);
           if (!prev || prev.op !== '0') {
@@ -2896,12 +3488,19 @@ export function CarrierScene({
           sx = Math.max(padX, Math.min(cw - padX, sx));
           sy = Math.max(minY, Math.min(maxY, sy));
 
-          // Repulse vertically so pins never overlap each other
+          // Bidirectional fan repulsion so pins spread around each vessel/zone instead of piling in upper sky
           for (let pass = 0; pass < 4; pass++) {
             for (const p of placed) {
               if (Math.abs(sx - p.x) < gapX && Math.abs(sy - p.y) < gapY) {
-                sy = p.y - (gapY + 3);
-                if (sy < minY) sy = p.y + (gapY + 3);
+                if (isPhone && sy < ch * 0.44) {
+                  sy = p.y + (gapY + 3);
+                  if (sy > maxY) sy = p.y - (gapY + 3);
+                } else {
+                  sy = p.y - (gapY + 3);
+                  if (sy < minY) sy = p.y + (gapY + 3);
+                }
+                const dirX = sx < p.x ? -1 : 1;
+                sx = Math.max(padX, Math.min(cw - padX, sx + dirX * (isPhone ? 12 : 8)));
               }
             }
           }
@@ -2912,16 +3511,17 @@ export function CarrierScene({
           const ry = Math.round(sy * 2) / 2;
           const isSelected = activeTabRef.current === rt.spec.id || rt.launching;
           const anyFocused = activeTabRef.current !== null;
-          const op = isSelected ? '1' : anyFocused ? '0.42' : '0.92';
+          const op = popoverOpen ? '0.26' : isSelected ? '1' : anyFocused ? '0.42' : '0.92';
+          const pe = popoverOpen ? 'none' : 'auto';
           const zi = isSelected ? '12' : '5';
 
           if (!prev || Math.abs(prev.x - rx) >= 0.5 || Math.abs(prev.y - ry) >= 0.5) {
             el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
           }
           if (!prev || prev.op !== op) el.style.opacity = op;
-          if (!prev || prev.pe !== 'auto') el.style.pointerEvents = 'auto';
+          if (!prev || prev.pe !== pe) el.style.pointerEvents = pe;
           if (!prev || prev.z !== zi) el.style.zIndex = zi;
-          labelCache.set(rt.spec.id, { x: rx, y: ry, op, z: zi, pe: 'auto' });
+          labelCache.set(rt.spec.id, { x: rx, y: ry, op, z: zi, pe });
         }
       }
 
@@ -2976,6 +3576,9 @@ export function CarrierScene({
       Object.values(wakeRibbons).forEach((wr) => wr.dispose());
       (coastalIsland.userData.erodedDispose as (() => void) | undefined)?.();
       particles.dispose();
+      showSmokeMesh.dispose();
+      showFlareMesh.dispose();
+      vlsFlashMesh.dispose();
       cockpitCabins.dispose();
       composer?.dispose();
       scene.traverse((obj) => {
@@ -3045,7 +3648,7 @@ export function CarrierScene({
                 opacity: 0,
                 willChange: 'transform',
               }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full max-md:backdrop-blur-none md:backdrop-blur-md border text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-colors cursor-pointer select-none whitespace-nowrap ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full max-md:backdrop-blur-none md:backdrop-blur-md border text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-[opacity,background-color,box-shadow] duration-300 cursor-pointer select-none whitespace-nowrap ${
                 isDarkSky
                   ? 'max-md:bg-slate-950/90 md:bg-slate-950/78 hover:bg-slate-900/92 text-slate-100'
                   : 'max-md:bg-white/94 md:bg-white/78 hover:bg-white/95 text-slate-900'

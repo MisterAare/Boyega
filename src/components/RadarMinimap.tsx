@@ -13,6 +13,7 @@ interface RadarMinimapProps {
   activePreset: CameraPresetId;
   activeTabId: FleetTabId | null;
   timeOfDay: TimeOfDay;
+  airShowActive?: boolean;
   onSelectVessel: (preset: CameraPresetId, tabId?: FleetTabId) => void;
 }
 
@@ -49,6 +50,7 @@ export function RadarMinimap({
   activePreset,
   activeTabId,
   timeOfDay,
+  airShowActive = false,
   onSelectVessel,
 }: RadarMinimapProps) {
   const [desktopExpanded, setDesktopExpanded] = useState(true);
@@ -368,7 +370,15 @@ export function RadarMinimap({
           >
             <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
               <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] font-bold tracking-widest uppercase text-emerald-300">
-                <Radar className="w-3 h-3 text-emerald-400" />
+                <span className="relative inline-flex items-center justify-center">
+                  <Radar className="w-3 h-3 text-emerald-400" />
+                  {airShowActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)] animate-pulse"
+                    />
+                  )}
+                </span>
                 PPI Radar
               </span>
               <button
@@ -405,14 +415,28 @@ export function RadarMinimap({
           <button
             type="button"
             onClick={() => setDesktopExpanded(true)}
-            aria-label="Expand tactical radar"
-            title="Show PPI Radar"
-            className={`w-11 h-11 rounded-full backdrop-blur-md border shadow-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
-              isDark
-                ? 'bg-slate-950/78 border-emerald-400/35 text-emerald-300 hover:bg-slate-900/90'
-                : 'bg-slate-950/72 border-white/40 text-emerald-300 hover:bg-slate-900/88'
+            aria-label={airShowActive ? 'Expand tactical radar (Air Show active)' : 'Expand tactical radar'}
+            title={airShowActive ? 'Show PPI Radar — Air Show active' : 'Show PPI Radar'}
+            className={`relative w-11 h-11 rounded-full backdrop-blur-md border shadow-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+              airShowActive
+                ? 'bg-slate-950/84 border-amber-400/60 text-amber-300 hover:bg-slate-900/92'
+                : isDark
+                  ? 'bg-slate-950/78 border-emerald-400/35 text-emerald-300 hover:bg-slate-900/90'
+                  : 'bg-slate-950/72 border-white/40 text-emerald-300 hover:bg-slate-900/88'
             }`}
           >
+            {airShowActive && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-1 rounded-full border border-amber-400/70 animate-ping"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
+                />
+              </>
+            )}
             <Radar className="w-4 h-4" />
           </button>
         )}
@@ -424,17 +448,41 @@ export function RadarMinimap({
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
-            aria-label="Open tactical radar"
-            title="Fleet Radar"
-            className="w-11 h-11 rounded-full border border-emerald-400/35 bg-slate-950/82 text-emerald-300 shadow-lg flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+            aria-label={airShowActive ? 'Open tactical radar (Air Show active)' : 'Open tactical radar'}
+            title={airShowActive ? 'Fleet Radar — Air Show active' : 'Fleet Radar'}
+            className={`relative w-11 h-11 rounded-full border shadow-lg flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+              airShowActive
+                ? 'border-amber-400/65 bg-slate-950/88 text-amber-300'
+                : 'border-emerald-400/35 bg-slate-950/82 text-emerald-300'
+            }`}
           >
+            {airShowActive && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-1 rounded-full border border-amber-400/75 animate-ping"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
+                />
+              </>
+            )}
             <Radar className="w-4 h-4" />
           </button>
         ) : (
           <div className="w-[160px] rounded-2xl border border-emerald-400/30 bg-slate-950/88 p-1.5 shadow-2xl text-slate-100">
             <div className="flex items-center justify-between px-1 pb-1">
               <span className="inline-flex items-center gap-1 font-mono text-[9px] font-bold tracking-wider uppercase text-emerald-300">
-                <Radar className="w-3 h-3" />
+                <span className="relative inline-flex items-center justify-center">
+                  <Radar className="w-3 h-3" />
+                  {airShowActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)] animate-pulse"
+                    />
+                  )}
+                </span>
                 Radar
               </span>
               <button

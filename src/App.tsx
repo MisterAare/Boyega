@@ -88,6 +88,8 @@ export function App() {
     focusOnly?: boolean;
   } | null>(null);
   const [airShowNonce, setAirShowNonce] = useState(0);
+  const [stopAirShowNonce, setStopAirShowNonce] = useState(0);
+  const [airShowActive, setAirShowActive] = useState(false);
   const [launchState, setLaunchState] = useState<FleetLaunchState | null>(null);
   const [activeTabId, setActiveTabId] = useState<FleetTabId | null>(null);
   const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
@@ -213,12 +215,21 @@ export function App() {
   );
 
   const handleTriggerDemo = useCallback(() => {
+    setMoreMenuOpen(false);
+    setViewsMenuOpen(false);
+    setTourActive(false);
+    setTourStopIdx(null);
     setActiveTabId(null);
     setCameraPreset('overview');
     setMotionPaused(false);
+    setAirShowActive(true);
     setAirShowNonce((n) => n + 1);
-    showToast('Strike Group demo: Jet, Missile & Helo launched');
-  }, [showToast]);
+  }, []);
+
+  const handleStopAirShow = useCallback(() => {
+    setStopAirShowNonce((n) => n + 1);
+    setAirShowActive(false);
+  }, []);
 
   const handleToggleMotion = useCallback(() => {
     setMotionPaused((prev) => {
@@ -455,15 +466,18 @@ export function App() {
         cameraRequestNonce={cameraNonce}
         launchRequest={launchRequest}
         airShowNonce={airShowNonce}
+        stopAirShowNonce={stopAirShowNonce}
         activeTabId={activeTabId}
         audioEnabled={audioEnabled}
         showLabels={showLabels}
+        suppressPins={moreMenuOpen || viewsMenuOpen || indexOpen || commandOpen || resumeOpen || contactOpen}
         motionPaused={motionPaused}
         liteGraphics={liteGraphics}
         timeOfDay={timeOfDay}
         tourActive={tourActive}
         onTourStopChange={setTourStopIdx}
         onTourCancel={handleTourCancel}
+        onAirShowChange={setAirShowActive}
         onTabClick={triggerTabLaunch}
         onLaunchStateChange={setLaunchState}
         onOpenTabReady={handleOpenTabReady}
@@ -581,8 +595,8 @@ export function App() {
         </div>
       )}
 
-      {/* Live Launch Callout Banner */}
-      {launchState && launchState.phase !== 'parked' && !activeTabId && (
+      {/* Live Launch Callout Banner (suppressed during unobstructed Air Show cinema stage) */}
+      {launchState && launchState.phase !== 'parked' && !activeTabId && !airShowActive && (
         <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
           <div className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3.5 py-2 shadow-lg transition-colors ${glassSurface}`}>
             <span
@@ -613,7 +627,7 @@ export function App() {
       )}
 
       {/* Auto-Dismissing First-Time Gesture Hint Pill */}
-      {!activeTabId && !tourActive && !indexOpen && !commandOpen && !resumeOpen && !contactOpen && (
+      {!activeTabId && !tourActive && !airShowActive && !indexOpen && !commandOpen && !resumeOpen && !contactOpen && (
         <div
           aria-hidden={!showGestureHint}
           className={`no-print pointer-events-none fixed bottom-[76px] lg:bottom-[68px] left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 ${
@@ -632,10 +646,29 @@ export function App() {
         </div>
       )}
 
+      {/* Minimal Floating Stop Air Show Pill (replaces dock clutter during 18s show) */}
+      {airShowActive && (
+        <div className="no-print pointer-events-none fixed bottom-0 pb-[max(1rem,env(safe-area-inset-bottom))] lg:bottom-5 lg:pb-0 left-1/2 -translate-x-1/2 z-30 flex justify-center">
+          <button
+            type="button"
+            onClick={handleStopAirShow}
+            aria-label="Stop Air Show"
+            className={`pointer-events-auto inline-flex items-center gap-2 h-10 px-4 rounded-full backdrop-blur-md border text-[12px] font-semibold tracking-tight shadow-[0_12px_32px_rgba(15,23,42,0.28)] active:scale-95 transition-all duration-150 cursor-pointer whitespace-nowrap ${
+              isDarkUi
+                ? 'bg-slate-950/78 border-white/20 text-white hover:bg-slate-900/90'
+                : 'bg-slate-900/82 border-white/30 text-white hover:bg-slate-900/95'
+            }`}
+          >
+            <Square className="w-3 h-3 fill-current shrink-0 text-amber-400" />
+            <span>Stop Air Show</span>
+          </button>
+        </div>
+      )}
+
       {/* Cohesive Adaptive Frosted-Glass Bottom Dock — Zero horizontal overflow on mobile */}
       <div
         className={`no-print pointer-events-none fixed bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:bottom-4 lg:pb-0 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 max-w-[calc(100vw-24px)] ${
-          activeTabId ? 'hidden lg:flex' : 'flex'
+          airShowActive ? 'hidden' : activeTabId ? 'hidden lg:flex' : 'flex'
         }`}
       >
         {/* Camera Views Popover */}
@@ -1058,6 +1091,7 @@ export function App() {
         activePreset={cameraPreset}
         activeTabId={activeTabId}
         timeOfDay={timeOfDay}
+        airShowActive={airShowActive}
         onSelectVessel={handleRadarSelect}
       />
 

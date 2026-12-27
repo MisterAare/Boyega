@@ -134,3 +134,70 @@ export function playHelicopterAudio(enabled: boolean): void {
   lfo.stop(now + duration);
   noise.stop(now + duration);
 }
+
+/** Synthesize rising/falling Doppler bandpass jet roar for low-altitude Air Show flyovers */
+export function playJetFlybyAudio(enabled: boolean, duration = 2.6): void {
+  if (!enabled) return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duration), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.value = 1.25;
+  filter.frequency.setValueAtTime(980, now);
+  filter.frequency.exponentialRampToValueAtTime(1450, now + duration * 0.34);
+  filter.frequency.exponentialRampToValueAtTime(220, now + duration);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.14, now + duration * 0.36);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + duration);
+}
+
+/** Synthesize brief muted pop cue for countermeasure flare release */
+export function playFlarePopAudio(enabled: boolean): void {
+  if (!enabled) return;
+  const ctx = ensureCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const duration = 0.22;
+  const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duration), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(540, now);
+  filter.frequency.exponentialRampToValueAtTime(180, now + duration);
+  filter.Q.value = 1.6;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.09, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + duration);
+}
+
