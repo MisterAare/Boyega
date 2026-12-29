@@ -402,10 +402,10 @@ export function App() {
   const isDarkUi = timeOfDay !== 'day';
   const glassSurface =
     timeOfDay === 'night'
-      ? 'max-md:bg-slate-950/92 md:bg-slate-950/78 border-sky-400/25 text-slate-100'
+      ? 'bg-slate-950/90 border-sky-400/28 text-slate-100'
       : timeOfDay === 'dusk'
-        ? 'max-md:bg-slate-900/90 md:bg-slate-900/72 border-amber-200/25 text-slate-100'
-        : 'max-md:bg-white/95 md:bg-white/90 border-white/75 text-slate-900';
+        ? 'bg-slate-900/90 border-amber-200/28 text-slate-100'
+        : 'bg-white/94 border-white/80 text-slate-900';
   const glassBtnHover = isDarkUi ? 'hover:bg-slate-900/92' : 'hover:bg-white';
   const mutedText = isDarkUi ? 'text-slate-300' : 'text-slate-500';
   const handleBrandReset = useCallback(() => {
@@ -468,7 +468,7 @@ export function App() {
           onClick={handleBrandReset}
           aria-label="Reset camera to Overview and close open panels"
           title="Return to default Overview"
-          className={`pointer-events-auto text-left rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-2.5 sm:px-3 h-9 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[40vw] sm:max-w-[48vw] lg:max-w-none transition-colors cursor-pointer ${glassSurface} ${glassBtnHover}`}
+          className={`pointer-events-auto text-left rounded-xl border px-2.5 sm:px-3 h-9 md:h-auto md:min-h-[44px] lg:min-h-0 lg:px-3.5 lg:py-2 flex flex-col justify-center shadow-md min-w-0 max-w-[40vw] sm:max-w-[48vw] lg:max-w-none transition-colors cursor-pointer ${glassSurface} ${glassBtnHover}`}
         >
           <h1 className="font-display text-xs sm:text-sm lg:text-[15px] font-semibold truncate leading-tight">
             <span className="sm:hidden">Aare Adegboyega</span>
@@ -485,7 +485,7 @@ export function App() {
             onClick={() => setIndexOpen(true)}
             aria-label="Open quick portfolio directory"
             title="All 12 Sections (G)"
-            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-semibold shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl border text-xs font-semibold shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
           >
             <LayoutGrid className={`w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0 ${isDarkUi ? 'text-sky-400' : 'text-[#0284C7]'}`} />
             <span className="hidden lg:inline">Index</span>
@@ -500,7 +500,7 @@ export function App() {
             type="button"
             onClick={() => setCommandOpen(true)}
             aria-label="Search portfolio"
-            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-medium shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3 rounded-xl border text-xs font-medium shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
           >
             <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
             <span className={`hidden lg:inline font-mono text-[11px] ${mutedText}`}>⌘K</span>
@@ -510,7 +510,7 @@ export function App() {
             type="button"
             onClick={() => setResumeOpen(true)}
             aria-label="View CV"
-            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-semibold shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
+            className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 md:h-11 md:w-11 lg:h-9 lg:w-auto lg:px-3.5 rounded-xl border text-xs font-semibold shadow-md transition-colors ${glassSurface} ${glassBtnHover}`}
           >
             <FileText className={`w-4 h-4 lg:w-3.5 lg:h-3.5 ${isDarkUi ? 'text-sky-400' : 'text-[#0284C7]'}`} />
             <span className="hidden lg:inline">CV</span>
@@ -531,7 +531,7 @@ export function App() {
       {/* Live Launch Callout Banner (suppressed during unobstructed Air Show cinema stage) */}
       {launchState && launchState.phase !== 'parked' && !activeTabId && !airShowActive && (
         <div className="no-print pointer-events-none absolute top-[58px] lg:top-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-1.25rem)] max-w-sm flex justify-center">
-          <div className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border px-3.5 py-2 shadow-lg transition-colors ${glassSurface}`}>
+          <div className={`pointer-events-auto inline-flex items-center gap-2.5 rounded-xl border px-3.5 py-2 shadow-lg transition-colors ${glassSurface}`}>
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: launchState.accentHex }}
@@ -568,7 +568,7 @@ export function App() {
           }`}
         >
           <div
-            className={`px-3 py-1 rounded-full max-md:backdrop-blur-none md:backdrop-blur-md border text-[10.5px] font-medium whitespace-nowrap shadow-sm ${
+            className={`px-3 py-1 rounded-full border text-[10.5px] font-medium whitespace-nowrap shadow-sm ${
               isDarkUi
                 ? 'max-md:bg-slate-950/85 md:bg-slate-950/68 border-white/15 text-slate-100'
                 : 'max-md:bg-slate-900/82 md:bg-slate-900/60 border-white/25 text-white'
@@ -586,7 +586,7 @@ export function App() {
             type="button"
             onClick={handleStopAirShow}
             aria-label="Stop Air Show"
-            className={`pointer-events-auto inline-flex items-center gap-2 h-10 px-4 rounded-full backdrop-blur-md border text-[12px] font-semibold tracking-tight shadow-[0_12px_32px_rgba(15,23,42,0.28)] active:scale-95 transition-all duration-150 cursor-pointer whitespace-nowrap ${
+            className={`pointer-events-auto inline-flex items-center gap-2 h-10 px-4 rounded-full border text-[12px] font-semibold tracking-tight shadow-[0_12px_32px_rgba(15,23,42,0.28)] active:scale-95 transition-all duration-150 cursor-pointer whitespace-nowrap ${
               isDarkUi
                 ? 'bg-slate-950/78 border-white/20 text-white hover:bg-slate-900/90'
                 : 'bg-slate-900/82 border-white/30 text-white hover:bg-slate-900/95'
@@ -609,7 +609,7 @@ export function App() {
         {/* Compact Utility Strip Popover (Pause, FX, Reset Camera) */}
         {viewsMenuOpen && (
           <div
-            className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
+            className={`pointer-events-auto rounded-full border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
               isDarkUi
                 ? 'bg-[rgba(15,23,42,0.84)] border-white/15 text-slate-100'
                 : 'bg-[rgba(255,255,255,0.86)] border-[rgba(255,255,255,0.65)] text-slate-900'
@@ -672,7 +672,7 @@ export function App() {
         {/* Mobile Secondary Controls Popover (Air Show, Lighting, Audio) */}
         {moreMenuOpen && (
           <div
-            className={`md:hidden pointer-events-auto rounded-2xl backdrop-blur-md border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
+            className={`md:hidden pointer-events-auto rounded-2xl border shadow-[0_14px_38px_rgba(15,23,42,0.18)] p-1.5 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
               isDarkUi
                 ? 'bg-[rgba(15,23,42,0.84)] border-white/15 text-slate-100'
                 : 'bg-[rgba(255,255,255,0.86)] border-[rgba(255,255,255,0.65)] text-slate-900'
@@ -741,10 +741,10 @@ export function App() {
         <div
           role="group"
           aria-label="First-person views"
-          className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_8px_24px_rgba(15,23,42,0.14)] px-1 py-1 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
+          className={`pointer-events-auto rounded-full border shadow-[0_8px_24px_rgba(15,23,42,0.16)] px-1 py-1 flex items-center gap-1 max-w-[calc(100vw-24px)] transition-colors ${
             isDarkUi
-              ? 'bg-[rgba(15,23,42,0.68)] border-white/15 text-slate-100 shadow-[0_8px_24px_rgba(2,6,23,0.38)]'
-              : 'bg-[rgba(255,255,255,0.70)] border-[rgba(255,255,255,0.5)] text-slate-800'
+              ? 'bg-[rgba(15,23,42,0.88)] border-white/18 text-slate-100 shadow-[0_8px_24px_rgba(2,6,23,0.42)]'
+              : 'bg-[rgba(255,255,255,0.92)] border-[rgba(255,255,255,0.75)] text-slate-800'
           }`}
         >
           {(['jetPilot', 'heloPilot', 'carrierCaptain'] as const).map((fpvId) => {
@@ -794,10 +794,10 @@ export function App() {
         {/* Single Refined Frosted-Glass Pill — Zero Clipping on Every Viewport */}
         <nav
           aria-label="Fleet controls"
-          className={`pointer-events-auto rounded-full backdrop-blur-md border shadow-[0_10px_30px_rgba(15,23,42,0.14)] px-1 sm:px-1.5 py-1 flex items-center gap-0.5 sm:gap-1 max-w-full overflow-hidden transition-colors ${
+          className={`pointer-events-auto rounded-full border shadow-[0_10px_30px_rgba(15,23,42,0.16)] px-1 sm:px-1.5 py-1 flex items-center gap-0.5 sm:gap-1 max-w-full overflow-hidden transition-colors ${
             isDarkUi
-              ? 'bg-[rgba(15,23,42,0.72)] border-white/15 text-slate-100 shadow-[0_10px_30px_rgba(2,6,23,0.42)]'
-              : 'bg-[rgba(255,255,255,0.72)] border-[rgba(255,255,255,0.45)] text-slate-800'
+              ? 'bg-[rgba(15,23,42,0.90)] border-white/18 text-slate-100 shadow-[0_10px_30px_rgba(2,6,23,0.46)]'
+              : 'bg-[rgba(255,255,255,0.93)] border-[rgba(255,255,255,0.75)] text-slate-800'
           }`}
         >
           {/* Navigation Group */}
@@ -1040,7 +1040,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl max-md:backdrop-blur-none md:backdrop-blur-md border text-xs font-medium shadow-lg whitespace-nowrap transition-colors ${glassSurface}`}
+          className={`no-print fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-xl border text-xs font-medium shadow-lg whitespace-nowrap transition-colors ${glassSurface}`}
         >
           {toast}
         </div>

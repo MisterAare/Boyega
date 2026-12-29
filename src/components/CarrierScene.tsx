@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {
   AMBIENT_PARKED_JETS,
   CAMERA_PRESETS,
@@ -88,7 +83,6 @@ import {
   buildCoastalIslandWithFractalTrees,
   createFleetParticleSystem,
   createWorldWakeRibbon,
-  enablePcssSoftShadows,
   type WorldWakeRibbon,
 } from '../carrier/carrierEffects';
 import {
@@ -332,7 +326,7 @@ export function CarrierScene({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
-    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2);
+    const basePixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.5);
     renderer.setPixelRatio(basePixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -476,21 +470,16 @@ export function CarrierScene({
       airShowShakeAmp = 0;
     });
 
-    // Upgrade Three.js PCF shadow map chunk to denser 9-tap soft PCSS Vogel-disk filtering
-    if (!isSoftwareGl) {
-      enablePcssSoftShadows();
-    }
-
-    // Natural Full-Frame DSLR Daylight 3-Point Rig + Ultra-Sharp Soft PCSS Shadow Frustum
+    // Built-in hardware-accelerated PCF shadow map (skips heavy 9-tap PCSS shader stall)
     const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e4a6e, 0.88);
     scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff6e8, 1.95);
     sun.position.set(48, 68, 28);
     sun.castShadow = !isSoftwareGl;
-    const shadowSize = isMobile ? 1024 : 2048;
+    const shadowSize = isMobile ? 512 : 1024;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
-    sun.shadow.radius = 2.4;
+    sun.shadow.radius = 2.0;
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 220;
     sun.shadow.camera.left = -82;
@@ -527,39 +516,7 @@ export function CarrierScene({
 
     const useHighFx = !isSoftwareGl && !isMobile;
 
-    // Post-Processing Composer: Half-res GTAO + Restrained HDR Bloom (disabled on mobile & auto-bypassed if FPS drops)
-    let composer: EffectComposer | null = null;
-    let gtaoPass: GTAOPass | null = null;
-    let bloomPass: UnrealBloomPass | null = null;
-    let useComposer = useHighFx && !liteGraphicsRef.current;
-    if (useHighFx) {
-      composer = new EffectComposer(renderer);
-      composer.setSize(width, height);
-      composer.addPass(new RenderPass(scene, camera));
-
-      const hw = Math.max(1, Math.floor(width / 2));
-      const hh = Math.max(1, Math.floor(height / 2));
-      gtaoPass = new GTAOPass(scene, camera, hw, hh);
-      gtaoPass.output = GTAOPass.OUTPUT.Default;
-      gtaoPass.blendIntensity = 0.34;
-      gtaoPass.updateGtaoMaterial({
-        radius: 2.6,
-        distanceExponent: 2.0,
-        thickness: 1.8,
-        scale: 1.0,
-        samples: 8,
-      });
-      composer.addPass(gtaoPass);
-
-      bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(hw, hh),
-        0.045, // strictly restrained glow for hot HDR rocket flames & nav beacons only
-        0.20,
-        2.2, // creamy highlight roll-off: daylight hulls, white superstructures & foam NEVER blow out
-      );
-      composer.addPass(bloomPass);
-      composer.addPass(new OutputPass());
-    }
+    // Direct WebGL single-pass rendering (skips expensive EffectComposer + GTAO + UnrealBloom passes)
 
     const sunDirVec = new THREE.Vector3(48, 68, 28).normalize();
     let autoQualityCap: QualityTier = isSoftwareGl ? 'low' : useHighFx ? 'high' : 'med';
@@ -600,7 +557,7 @@ export function CarrierScene({
     scene.add(particles.points);
 
     // 4-Wave Trochoidal Gerstner Ocean + Jacobian Breaking Crest Foam + Beer-Lambert Depth Absorption
-    const oceanSegs = useHighFx ? 72 : 36;
+    const oceanSegs = useHighFx ? 48 : 30;
     const oceanGeo = new THREE.PlaneGeometry(540, 540, oceanSegs, oceanSegs);
     oceanGeo.rotateX(-Math.PI / 2);
     const { material: oceanMat, uniforms: oceanUniforms } = createGerstnerOceanMaterial(
@@ -1918,13 +1875,6 @@ export function CarrierScene({
       camera.aspect = a;
       applyFpvFov(fpvModeRef.current, a);
       renderer.setSize(w, h);
-      if (composer) {
-        composer.setSize(w, h);
-        const hw = Math.max(1, Math.floor(w / 2));
-        const hh = Math.max(1, Math.floor(h / 2));
-        gtaoPass?.setSize(hw, hh);
-        bloomPass?.setSize(hw, hh);
-      }
       renderer.shadowMap.needsUpdate = true;
     };
     window.addEventListener('resize', onResize);
@@ -2013,20 +1963,20 @@ export function CarrierScene({
       if (canEmitPuff) puffTimer = 0;
       frameCount++;
 
-      // Adaptive FPS Governor: step High -> Med -> Low if average FPS stays below ~45 for ~2 seconds
-      if (!isSoftwareGl && frameCount > 30 && autoQualityCap !== 'low') {
+      // Adaptive FPS Governor: step High -> Med -> Low promptly if frame time exceeds ~22ms
+      if (!isSoftwareGl && frameCount > 24 && autoQualityCap !== 'low') {
         if (rawDt > 0.022) {
           slowTime += Math.min(rawDt, 0.1);
-          if (slowTime >= 2.0) {
+          if (slowTime >= 1.2) {
             slowTime = 0;
             if (autoQualityCap === 'high') {
               autoQualityCap = 'med';
-              useComposer = false;
-              renderer.setPixelRatio(Math.min(1.25, basePixelRatio));
+              renderer.setPixelRatio(Math.min(1.2, basePixelRatio));
             } else {
               autoQualityCap = 'low';
-              useComposer = false;
               renderer.setPixelRatio(Math.min(1.0, basePixelRatio));
+              crepuscularRays.setQuality('low');
+              oceanClipmaps.setQuality('low');
             }
             renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
           }
@@ -2035,8 +1985,8 @@ export function CarrierScene({
         }
       }
 
-      // Throttled Shadow Map refresh (every 4th animated frame -> 75% less GPU shadow cost; also refreshed on timeOfDay change)
-      if (!isSoftwareGl && (frameCount === 1 || (dt > 0 && frameCount % 4 === 0))) {
+      // Throttled Shadow Map refresh (every 10th animated frame -> 90% less GPU shadow cost; immediate on timeOfDay/launch)
+      if (!isSoftwareGl && (frameCount === 1 || (dt > 0 && frameCount % 10 === 0))) {
         renderer.shadowMap.needsUpdate = true;
       }
 
@@ -3979,11 +3929,7 @@ export function CarrierScene({
         cockpitCabins.update(activeFpv, h, elapsed, camDt, entryPulse);
       }
 
-      if (composer && useComposer && !liteGraphicsRef.current) {
-        composer.render();
-      } else {
-        renderer.render(scene, camera);
-      }
+      renderer.render(scene, camera);
       if (frameCount === 1) {
         setCanvasVisible(true);
       }
@@ -4164,7 +4110,6 @@ export function CarrierScene({
       vlsFlashMesh.dispose();
       cockpitCabins.dispose();
       for (const p of heloWashPool) (p.sprite.material as THREE.SpriteMaterial).dispose();
-      composer?.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.geometry.dispose();
@@ -4238,10 +4183,10 @@ export function CarrierScene({
                 opacity: 0,
                 willChange: 'transform',
               }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full max-md:backdrop-blur-none md:backdrop-blur-md border text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-[opacity,background-color,box-shadow] duration-300 cursor-pointer select-none whitespace-nowrap ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1 px-2 py-[3px] lg:py-1 rounded-full border text-[9.5px] lg:text-[10.5px] font-semibold tracking-tight shadow-sm hover:shadow-md transition-[opacity,background-color,box-shadow] duration-300 cursor-pointer select-none whitespace-nowrap ${
                 isDarkSky
-                  ? 'max-md:bg-slate-950/90 md:bg-slate-950/78 hover:bg-slate-900/92 text-slate-100'
-                  : 'max-md:bg-white/94 md:bg-white/78 hover:bg-white/95 text-slate-900'
+                  ? 'bg-slate-950/88 hover:bg-slate-900/95 text-slate-100'
+                  : 'bg-white/92 hover:bg-white text-slate-900'
               }`}
             >
               <span

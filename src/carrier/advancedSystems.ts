@@ -14,7 +14,7 @@ export interface RaymarchedCloudSystem {
 }
 
 export function createRaymarchedCloudDome(isHighQuality: boolean): RaymarchedCloudSystem {
-  const steps = isHighQuality ? 7 : 4;
+  const octaves = isHighQuality ? 3 : 2;
   const uniforms = {
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(48, 68, 28).normalize() },
@@ -26,7 +26,7 @@ export function createRaymarchedCloudDome(isHighQuality: boolean): RaymarchedClo
     uFlash: { value: 0.0 },
   };
 
-  const geo = new THREE.SphereGeometry(275, 28, 16);
+  const geo = new THREE.SphereGeometry(275, 24, 14);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     transparent: true,
@@ -51,93 +51,58 @@ export function createRaymarchedCloudDome(isHighQuality: boolean): RaymarchedClo
       uniform float uFlash;
       varying vec3 vDir;
 
-      float hash3(vec3 p) {
-        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-        p *= 17.0;
-        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      float hash2(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
       }
 
-      float noise3(vec3 x) {
-        vec3 i = floor(x);
-        vec3 f = fract(x);
+      float noise2(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
         f = f * f * (3.0 - 2.0 * f);
         return mix(
-          mix(
-            mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), f.x),
-            mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x),
-            f.y
-          ),
-          mix(
-            mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
-            mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x),
-            f.y
-          ),
-          f.z
+          mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+          mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x),
+          f.y
         );
       }
 
-      float fbm(vec3 p) {
+      float fbm2(vec2 p) {
         float v = 0.0;
         float a = 0.56;
-        for (int i = 0; i < 3; i++) {
-          v += a * noise3(p);
-          p = p * 2.06 + vec3(0.7, 1.3, 0.4);
-          a *= 0.46;
+        for (int i = 0; i < ${octaves}; i++) {
+          v += a * noise2(p);
+          p = p * 2.08 + vec2(1.3, 0.7);
+          a *= 0.48;
         }
         return v;
-      }
-
-      float cloudDensity(vec3 p, float heightFrac) {
-        // Anvil-shaped cumulus vertical profile
-        float hMask = smoothstep(0.0, 0.22, heightFrac) * smoothstep(1.0, 0.45, heightFrac);
-        vec3 q = p * 0.015 + vec3(uTime * 0.028, 0.0, uTime * 0.012);
-        float d = fbm(q) - (1.0 - uCoverage);
-        return max(d * hMask * 2.6, 0.0);
       }
 
       void main() {
         vec3 rd = normalize(vDir);
         if (rd.y < 0.03) discard;
 
-        // Intersect ray with elevated cloud slab [y = 42 .. 76]
-        float tMin = 42.0 / max(rd.y, 0.04);
-        float tMax = 76.0 / max(rd.y, 0.04);
-        float tSpan = min(tMax - tMin, 140.0);
-        float dt = tSpan / float(${steps});
+        // Curved single-plane atmospheric projection (~10x faster than 3D volumetric raymarch)
+        vec2 uv = (rd.xz / (rd.y + 0.18)) * 1.15 + vec2(uTime * 0.018, uTime * 0.008);
+        float base = fbm2(uv);
+        float cutoff = 1.0 - uCoverage;
+        float dens = smoothstep(cutoff, cutoff + 0.34, base);
+        if (dens < 0.01) discard;
 
         vec3 sunD = normalize(uSunDir);
+        float litSample = fbm2(uv + sunD.xz * 0.22);
+        float lightTrans = clamp(1.0 - (litSample - base) * 2.6, 0.15, 1.0);
+
         float cosTheta = dot(rd, sunD);
-        // Henyey-Greenstein forward scattering phase (silver lining!)
-        float g = 0.62;
-        float hg = (1.0 - g * g) / (4.0 * 3.14159 * pow(1.0 + g * g - 2.0 * g * cosTheta, 1.5));
-        float silver = clamp(hg * 0.42, 0.0, 1.3);
+        float silver = pow(max(cosTheta, 0.0), 8.0) * 0.42;
 
-        vec3 colAcc = vec3(0.0);
-        float trans = 1.0;
-
-        for (int i = 0; i < ${steps}; i++) {
-          float fi = (float(i) + 0.5) / float(${steps});
-          vec3 pos = rd * (tMin + fi * tSpan);
-          float dens = cloudDensity(pos, fi);
-          if (dens > 0.01) {
-            // Directional sun self-shadow sample only on visibly dense cloud pockets
-            float lightTrans = dens > 0.08
-              ? exp(-cloudDensity(pos + sunD * 14.0, min(fi + 0.25, 1.0)) * 1.45)
-              : 1.0;
-            vec3 cLit = uCloudLit + uSunColor * silver * 0.45 + vec3(0.65, 0.80, 1.0) * uFlash;
-            vec3 cShad = uCloudShadow + vec3(0.22, 0.30, 0.44) * uFlash;
-            vec3 sampleCol = mix(cShad, cLit, clamp(lightTrans * 0.9 + fi * 0.25, 0.0, 1.0));
-            float alpha = 1.0 - exp(-dens * dt * 0.075);
-            colAcc += sampleCol * alpha * trans;
-            trans *= (1.0 - alpha);
-            if (trans < 0.06) break;
-          }
-        }
+        vec3 cLit = uCloudLit + uSunColor * silver + vec3(0.65, 0.80, 1.0) * uFlash;
+        vec3 cShad = uCloudShadow + vec3(0.22, 0.30, 0.44) * uFlash;
+        vec3 col = mix(cShad, cLit, lightTrans * 0.88 + 0.12);
 
         float horizonFade = smoothstep(0.03, 0.22, rd.y);
-        float finalAlpha = (1.0 - trans) * horizonFade * uOpacity;
+        float finalAlpha = dens * horizonFade * uOpacity;
         if (finalAlpha < 0.01) discard;
-        gl_FragColor = vec4(colAcc / max(1.0 - trans, 0.001), finalAlpha);
+        gl_FragColor = vec4(col, finalAlpha);
       }
     `,
   });

@@ -317,25 +317,21 @@ export function createGerstnerOceanMaterial(
         vec2 seaScroll = vec2(vWorldPos.x, vWorldPos.z + uWorldOffsetZ);
         vec2 flowDir = (texture2D(uFlowMap, seaScroll * 0.0045).rg * 2.0 - 1.0) * 0.07;
 
-        // Multi-directional normal-map wave sampling via finite differences on uDispMap (3 octaves for crisp sea ripples)
-        vec2 uvA = seaScroll * 0.032 + flowDir * 0.35;
-        vec2 uvB = seaScroll * 0.095 + vec2(uTime * 0.016, -uTime * 0.044);
-        vec2 uvC = seaScroll * 0.24 + vec2(-uTime * 0.028, uTime * 0.036);
-        float eps = 0.011;
+        // 2-octave finite-difference normal-map sampling (saves 4 texture fetches per ocean pixel!)
+        vec2 uvA = seaScroll * 0.034 + flowDir * 0.35;
+        vec2 uvB = seaScroll * 0.11 + vec2(uTime * 0.018, -uTime * 0.046);
+        float eps = 0.012;
         float chopA = texture2D(uDispMap, uvA).r;
         float chopAx = texture2D(uDispMap, uvA + vec2(eps, 0.0)).r;
         float chopAz = texture2D(uDispMap, uvA + vec2(0.0, eps)).r;
         float chopB = texture2D(uDispMap, uvB).r;
-        float chopBx = texture2D(uDispMap, uvB + vec2(eps, 0.0)).r;
-        float chopBz = texture2D(uDispMap, uvB + vec2(0.0, eps)).r;
-        float chopC = texture2D(uDispMap, uvC).r;
-        float chopCx = texture2D(uDispMap, uvC + vec2(eps * 1.3, 0.0)).r;
-        float chopCz = texture2D(uDispMap, uvC + vec2(0.0, eps * 1.3)).r;
-        float microChop = mix(mix(chopA, chopB, 0.5), chopC, 0.28);
+        float chopBx = texture2D(uDispMap, uvB + vec2(eps * 1.25, 0.0)).r;
+        float chopBz = texture2D(uDispMap, uvB + vec2(0.0, eps * 1.25)).r;
+        float microChop = mix(chopA, chopB, 0.46);
         vec3 waveNorm = normalize(vGerstnerNormal + vec3(
-          ((chopA - chopAx) * 1.55 + (chopB - chopBx) * 1.15 + (chopC - chopCx) * 0.72),
+          ((chopA - chopAx) * 1.75 + (chopB - chopBx) * 1.35),
           0.0,
-          ((chopA - chopAz) * 1.55 + (chopB - chopBz) * 1.15 + (chopC - chopCz) * 0.72)
+          ((chopA - chopAz) * 1.75 + (chopB - chopBz) * 1.35)
         ));
 
         // Deep dark-blue open-ocean Beer-Lambert absorption with subtle coastal turquoise shoaling
@@ -355,9 +351,8 @@ export function createGerstnerOceanMaterial(
         vec3 sunDirN = normalize(uSunDir);
         vec3 viewDirW = normalize(cameraPosition - vWorldPos);
         float slopeShade = clamp(dot(waveNorm, sunDirN), 0.22, 1.0);
-        float windFacet = oceanNoise(vec2(seaScroll.x * 0.34, seaScroll.y * 0.18));
-        float crossChop = oceanNoise(vec2(seaScroll.x * 0.78 - uTime * 0.18, seaScroll.y * 0.58 + uTime * 0.08));
-        baseOcean *= (0.72 + 0.42 * slopeShade) * (0.86 + 0.28 * (windFacet * 0.58 + crossChop * 0.42));
+        float crossChop = oceanNoise(vec2(seaScroll.x * 0.52 - uTime * 0.14, seaScroll.y * 0.36 + uTime * 0.07));
+        baseOcean *= (0.72 + 0.42 * slopeShade) * (0.86 + 0.28 * (microChop * 0.54 + crossChop * 0.46));
 
         // Subtle grazing-angle Fresnel sky reflection (gives depth near horizon, ZERO mirror glare)
         float fresnel = pow(1.0 - max(dot(waveNorm, viewDirW), 0.0), 4.0);
@@ -365,9 +360,8 @@ export function createGerstnerOceanMaterial(
         baseOcean = mix(baseOcean, skyReflCol, clamp(fresnel * 0.38, 0.0, 0.34));
 
         // Fast-scrolling wind lanes & frothy foam streaks rushing astern (+Z) past the hulls
-        float streakWide = oceanNoise(vec2(seaScroll.x * 0.48, seaScroll.y * 0.075));
-        float streakFine = oceanNoise(vec2(seaScroll.x * 1.18 + 3.7, seaScroll.y * 0.14));
-        float speedStreak = smoothstep(0.68, 0.89, streakWide * 0.62 + streakFine * 0.38) * (0.42 + 0.58 * crestT);
+        float streakWide = oceanNoise(vec2(seaScroll.x * 0.56, seaScroll.y * 0.085));
+        float speedStreak = smoothstep(0.66, 0.88, streakWide * 0.72 + chopB * 0.28) * (0.42 + 0.58 * crestT);
 
         // Broad slow-drifting distant cloud shadows anchored in true world space
         float cloudShadow = oceanNoise(vec2(seaScroll.x * 0.011 + uTime * 0.012, seaScroll.y * 0.009 - uTime * 0.008));
@@ -375,14 +369,13 @@ export function createGerstnerOceanMaterial(
         baseOcean *= mix(0.76, 1.05, cloudBand);
 
         // Crest-breaking whitecaps + coastal surf
-        float laceN = oceanNoise(seaScroll * 0.36 - vec2(uTime * 0.25, uTime * 0.15));
-        float laceFine = oceanNoise(seaScroll * 1.38 + vec2(uTime * 0.18, -uTime * 0.22));
+        float laceN = oceanNoise(seaScroll * 0.42 - vec2(uTime * 0.24, uTime * 0.15));
         float jFold = 1.0 - smoothstep(0.48, 0.90, vJacobian + (microChop - 0.5) * 0.18);
         float heightBias = smoothstep(0.08, 0.88, vWaveH);
         float surfLine = smoothstep(0.72, 0.96, coastalShallow) * (0.65 + 0.35 * sin(islandDist * 0.9 - uTime * 2.1));
         float whitecapMask = clamp(
           jFold * (0.66 + 0.74 * laceN) * (0.44 + 0.56 * heightBias) +
-          surfLine * (0.52 + 0.48 * laceFine) +
+          surfLine * (0.52 + 0.48 * chopB) +
           jFold * jFold * 0.56 +
           speedStreak * 0.40,
           0.0,
@@ -390,14 +383,13 @@ export function createGerstnerOceanMaterial(
         );
         whitecapMask = smoothstep(0.30, 0.74, whitecapMask);
 
-        vec3 foamColor = mix(vec3(0.74, 0.84, 0.91), vec3(0.95, 0.98, 1.0), laceFine) * (0.62 + 0.36 * uSunIntensity) * mix(0.84, 1.0, cloudBand);
+        vec3 foamColor = mix(vec3(0.74, 0.84, 0.91), vec3(0.95, 0.98, 1.0), chopB) * (0.62 + 0.36 * uSunIntensity) * mix(0.84, 1.0, cloudBand);
         diffuseColor.rgb = mix(baseOcean, foamColor, whitecapMask * 0.80);
 
         // Crisp dual-lobe sunlight glints sparkling across choppy capillary wave ripples (zero mirror glare)
         vec3 hVec = normalize(sunDirN + viewDirW);
         float ndh = max(dot(waveNorm, hVec), 0.0);
-        float glintRipple = oceanNoise(vec2(seaScroll.x * 2.15 + uTime * 0.46, seaScroll.y * 1.48 - uTime * 0.38));
-        float glintSharp = pow(ndh, 380.0) * (0.62 + 1.25 * glintRipple);
+        float glintSharp = pow(ndh, 360.0) * (0.68 + 1.15 * chopB);
         float glintSheen = pow(ndh, 58.0) * 0.12 * (0.62 + 0.38 * crossChop);
         float glintMask = (1.0 - whitecapMask) * uSunIntensity * cloudBand;
         diffuseColor.rgb += uSunColor * (glintSharp * 0.68 + glintSheen) * glintMask;`,

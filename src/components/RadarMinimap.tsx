@@ -373,10 +373,10 @@ export function RadarMinimap({
       <div className="no-print hidden md:flex flex-col items-start gap-1.5 fixed left-4 top-1/2 -translate-y-1/2 z-20 pointer-events-auto">
         {desktopExpanded ? (
           <div
-            className={`rounded-2xl backdrop-blur-md border p-2 shadow-[0_12px_32px_rgba(2,12,24,0.34)] transition-colors ${
+            className={`rounded-2xl border p-2 shadow-[0_12px_32px_rgba(2,12,24,0.34)] transition-colors ${
               isDark
-                ? 'bg-slate-950/76 border-emerald-400/25 text-slate-100'
-                : 'bg-slate-950/64 border-white/35 text-slate-100'
+                ? 'bg-slate-950/88 border-emerald-400/28 text-slate-100'
+                : 'bg-slate-950/80 border-white/35 text-slate-100'
             }`}
           >
             <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
@@ -428,12 +428,12 @@ export function RadarMinimap({
             onClick={() => setDesktopExpanded(true)}
             aria-label={airShowActive ? 'Expand tactical radar (Air Show active)' : 'Expand tactical radar'}
             title={airShowActive ? 'Show PPI Radar — Air Show active' : 'Show PPI Radar'}
-            className={`relative w-11 h-11 rounded-full backdrop-blur-md border shadow-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+            className={`relative w-11 h-11 rounded-full border shadow-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
               airShowActive
-                ? 'bg-slate-950/84 border-amber-400/60 text-amber-300 hover:bg-slate-900/92'
+                ? 'bg-slate-950/90 border-amber-400/60 text-amber-300 hover:bg-slate-900'
                 : isDark
-                  ? 'bg-slate-950/78 border-emerald-400/35 text-emerald-300 hover:bg-slate-900/90'
-                  : 'bg-slate-950/72 border-white/40 text-emerald-300 hover:bg-slate-900/88'
+                  ? 'bg-slate-950/88 border-emerald-400/35 text-emerald-300 hover:bg-slate-900'
+                  : 'bg-slate-950/82 border-white/40 text-emerald-300 hover:bg-slate-900'
             }`}
           >
             {airShowActive && (
