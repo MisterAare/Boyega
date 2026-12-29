@@ -1758,87 +1758,92 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
     bridgeCabin.add(boss);
   }
 
-  // ── Sleek Raised Bridge-Wing Side Ledges (trimmed port/stbd coaming — ZERO flat black dead-zone slab!) ──
-  const sideSillGeo = new THREE.BoxGeometry(0.18, 0.048, 1.62);
-  const sideCapGeo = new THREE.BoxGeometry(0.20, 0.014, 1.64);
-  const sideApronGeo = new THREE.BoxGeometry(0.045, 0.075, 1.62);
+  // ── Sleek Enclosed Bridge-Wing Side Ledges & Continuous Side Bulkheads (ZERO floating planks / rail gaps!) ──
+  const sideSillGeo = new THREE.BoxGeometry(0.20, 0.048, 1.78);
+  const sideCapGeo = new THREE.BoxGeometry(0.22, 0.016, 1.80);
+  const sideBulkheadGeo = new THREE.BoxGeometry(0.08, 0.48, 1.78);
   for (const sign of [-1, 1]) {
     const sill = new THREE.Mesh(sideSillGeo, bridgeSteelMat);
-    sill.position.set(sign * 1.18, -0.214, -0.20);
+    sill.position.set(sign * 1.22, -0.214, -0.18);
     const cap = new THREE.Mesh(sideCapGeo, bridgeTrimMat);
-    cap.position.set(sign * 1.18, -0.186, -0.20);
-    const apron = new THREE.Mesh(sideApronGeo, bridgeSteelMat);
-    apron.position.set(sign * 1.24, -0.268, -0.20);
-    apron.rotation.z = sign * 0.22; // sleek outward bevel instead of flat vertical slab
-    bridgeCabin.add(sill, cap, apron);
+    cap.position.set(sign * 1.22, -0.186, -0.18);
+    // Solid continuous lower side bulkhead anchored straight down to floor slab (y = -0.66)
+    const bulkhead = new THREE.Mesh(sideBulkheadGeo, bridgeSteelMat);
+    bulkhead.position.set(sign * 1.28, -0.43, -0.18);
+    bridgeCabin.add(sill, cap, bulkhead);
 
-    // Side red grab rail bracket-seated FLUSH into sill cap
-    const sRail = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.44, 6), bridgeGrabRedMat);
+    // Side red grab rail seated on solid flanged stanchions embedded into sill cap (zero gap!)
+    const sRail = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.54, 6), bridgeGrabRedMat);
     sRail.rotation.x = Math.PI / 2;
-    sRail.position.set(sign * 1.095, -0.150, -0.22);
+    sRail.position.set(sign * 1.135, -0.148, -0.20);
     bridgeCabin.add(sRail);
-    for (const bz of [-0.82, -0.22, 0.38]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.007, 0.042, 6), darkMetalMat);
-      post.position.set(sign * 1.11, -0.171, bz);
-      post.rotation.z = sign * -0.28;
-      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.008, 8), darkMetalMat);
-      flange.position.set(sign * 1.12, -0.183, bz);
+    for (const bz of [-0.86, -0.22, 0.42]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, 0.046, 6), darkMetalMat);
+      post.position.set(sign * 1.15, -0.171, bz);
+      post.rotation.z = sign * -0.24;
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.012, 8), darkMetalMat);
+      flange.position.set(sign * 1.16, -0.184, bz);
       bridgeCabin.add(post, flange);
     }
 
-    // Brass pelorus / bearing repeater bollard seated FLUSH on widened side ledge cap (y = -0.179)
+    // Brass pelorus / bearing repeater bollard embedded flush into widened side ledge cap (zero floating seam!)
     const grp = new THREE.Group();
-    grp.position.set(sign * 1.175, -0.179, -0.32);
-    const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.014, 12), darkMetalMat);
-    baseFlange.position.y = 0.007;
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.044, 0.105, 12), bridgeSteelMat);
-    ped.position.y = 0.062;
+    grp.position.set(sign * 1.215, -0.188, -0.32);
+    const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.022, 12), darkMetalMat);
+    baseFlange.position.y = 0.008;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.046, 0.110, 12), bridgeSteelMat);
+    ped.position.y = 0.066;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.007, 6, 14), brassMat);
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.120;
+    ring.position.y = 0.124;
     const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.018, 12), matteCarbonMat);
-    dial.position.y = 0.114;
+    dial.position.y = 0.118;
     grp.add(baseFlange, ped, ring, dial);
     bridgeCabin.add(grp);
   }
 
-  // ── Watertight Raised Sloped Forward Console (ZERO triangular seam leaks, clear above pill bar & dock!) ──
-  // Continuous sealed gunmetal under-brow backing skirt running wall-to-wall (-1.26..+1.26)
-  const sealBacking = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.28, 0.12), bridgeSteelMat);
-  sealBacking.position.set(0, -0.215, -1.035);
+  // Solid interior bridge deck floor slab sealing the entire enclosed lower tub (y = -0.66)
+  const floorSlab = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.06, 1.92), bridgeSteelMat);
+  floorSlab.position.set(0, -0.66, -0.16);
+  bridgeCabin.add(floorSlab);
+
+  // ── Watertight Enclosed Sloped Forward Console (ZERO gaps, ZERO floating planks, clear above dock!) ──
+  // Continuous sealed gunmetal front bulkhead wall running floor-to-brow wall-to-wall (-1.34..+1.34)
+  const sealBacking = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.62, 0.14), bridgeSteelMat);
+  sealBacking.position.set(0, -0.36, -1.035);
   bridgeCabin.add(sealBacking);
 
-  // Center & angled wing console bodies overlapping cleanly with solid corner gussets (zero light leaks!)
-  const consoleCenterBody = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.175, 0.26), bridgeSteelMat);
+  // Center & angled wing console bodies overlapping cleanly with solid corner plugs (zero light leaks!)
+  const consoleCenterBody = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.185, 0.26), bridgeSteelMat);
   consoleCenterBody.position.set(-0.01, -0.165, -0.985);
   consoleCenterBody.rotation.x = -0.38;
-  const wingGeo = new THREE.BoxGeometry(0.84, 0.165, 0.26);
+  const wingGeo = new THREE.BoxGeometry(0.88, 0.185, 0.26);
   const portWing = new THREE.Mesh(wingGeo, bridgeSteelMat);
-  portWing.position.set(-0.84, -0.170, -0.915);
+  portWing.position.set(-0.85, -0.172, -0.915);
   portWing.rotation.set(-0.32, 0.24, 0);
   const stbdWing = new THREE.Mesh(wingGeo, bridgeSteelMat);
-  stbdWing.position.set(0.82, -0.170, -0.915);
+  stbdWing.position.set(0.83, -0.172, -0.915);
   stbdWing.rotation.set(-0.32, -0.24, 0);
 
   // Continuous 3-segment mitered glare-shield brow sealing top of console flush into both wing corners
   const browCenter = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.020, 0.09), matteCarbonMat);
   browCenter.position.set(-0.01, -0.052, -0.955);
-  const browWingGeo = new THREE.BoxGeometry(0.86, 0.020, 0.09);
+  const browWingGeo = new THREE.BoxGeometry(0.88, 0.020, 0.09);
   const browPort = new THREE.Mesh(browWingGeo, matteCarbonMat);
-  browPort.position.set(-0.85, -0.064, -0.890);
+  browPort.position.set(-0.86, -0.064, -0.890);
   browPort.rotation.y = 0.24;
   const browStbd = new THREE.Mesh(browWingGeo, matteCarbonMat);
-  browStbd.position.set(0.83, -0.064, -0.890);
+  browStbd.position.set(0.84, -0.064, -0.890);
   browStbd.rotation.y = -0.24;
-  // Tight dark corner plugs behind brow transitions (eliminates starboard triangular gap completely!)
-  const plugGeo = new THREE.BoxGeometry(0.28, 0.18, 0.22);
+  // Solid corner plugs sealing brow transitions completely
+  const plugGeo = new THREE.BoxGeometry(0.30, 0.24, 0.24);
   const portPlug = new THREE.Mesh(plugGeo, bridgeSteelMat);
-  portPlug.position.set(-0.48, -0.145, -0.975);
+  portPlug.position.set(-0.48, -0.165, -0.975);
   const stbdPlug = new THREE.Mesh(plugGeo, bridgeSteelMat);
-  stbdPlug.position.set(0.46, -0.145, -0.975);
+  stbdPlug.position.set(0.46, -0.165, -0.975);
   bridgeCabin.add(consoleCenterBody, portWing, stbdWing, browCenter, browPort, browStbd, portPlug, stbdPlug);
 
-  // 4 UV-cropped angled 1:1 display panes raised cleanly above the pill bar & bottom dock
+  // 4 UV-cropped angled 1:1 display panes (ECDIS / HDG-Attitude / Engine / ARPA) clear above pill bar & dock
   const makeBridgePane = (uIdx: number, px: number, py: number, pz: number, ry: number) => {
     const paneGeo = new THREE.PlaneGeometry(0.172, 0.152);
     const uv = paneGeo.attributes.uv as THREE.BufferAttribute;
@@ -1862,18 +1867,20 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   makeBridgePane(2, 0.098, -0.126, -0.925, -0.05);
   makeBridgePane(3, 0.315, -0.130, -0.900, -0.15);
 
-  // Compact raised waist coaming deck (well above the FPV pill bar & dock!) with flush-bracketed red grab rails
-  const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.052, 0.24), bridgePanelMat);
-  lowerDeck.position.set(0, -0.232, -0.82);
-  lowerDeck.rotation.x = 0.16;
-  const coamingLip = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.016, 0.028), bridgeTrimMat);
-  coamingLip.position.set(0, -0.214, -0.71);
-  bridgeCabin.add(lowerDeck, coamingLip);
+  // Solid grounded lower waist apron connecting console cleanly down into the deck floor (ZERO floating plank!)
+  const lowerDeck = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.44, 0.30), bridgeSteelMat);
+  lowerDeck.position.set(0, -0.44, -0.84);
+  const waistPanel = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.024, 0.26), bridgePanelMat);
+  waistPanel.position.set(0, -0.222, -0.83);
+  waistPanel.rotation.x = 0.06;
+  const coamingLip = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.018, 0.032), bridgeTrimMat);
+  coamingLip.position.set(0, -0.214, -0.695);
+  bridgeCabin.add(lowerDeck, waistPanel, coamingLip);
 
   const bridgeRailGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.30, 6);
-  const fPostGeo = new THREE.CylinderGeometry(0.006, 0.007, 0.036, 6);
-  const fFlangeGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.008, 8);
-  for (const [rx, ry, rz, ryRot] of [[-0.42, -0.188, -0.755, 0.14], [0.56, -0.188, -0.755, -0.14]] as [number, number, number, number][]) {
+  const fPostGeo = new THREE.CylinderGeometry(0.007, 0.008, 0.040, 6);
+  const fFlangeGeo = new THREE.CylinderGeometry(0.014, 0.015, 0.010, 8);
+  for (const [rx, ry, rz, ryRot] of [[-0.42, -0.184, -0.755, 0.14], [0.56, -0.184, -0.755, -0.14]] as [number, number, number, number][]) {
     const rGrp = new THREE.Group();
     rGrp.position.set(rx, ry, rz);
     rGrp.rotation.y = ryRot;
@@ -1881,21 +1888,21 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
     rRail.rotation.z = Math.PI / 2;
     for (const bx of [-0.115, 0.115]) {
       const post = new THREE.Mesh(fPostGeo, darkMetalMat);
-      post.position.set(bx, -0.018, 0);
+      post.position.set(bx, -0.020, 0);
       const flange = new THREE.Mesh(fFlangeGeo, darkMetalMat);
-      flange.position.set(bx, -0.034, 0);
+      flange.position.set(bx, -0.036, 0);
       rGrp.add(post, flange);
     }
     rGrp.add(rRail);
     bridgeCabin.add(rGrp);
   }
 
-  // Commanding Right-Pedestal Naval Engine-Order Telegraph (EOT) Quadrant & Twin T-Bar Throttles (seated flush!)
+  // Commanding Right-Pedestal Naval Engine-Order Telegraph (EOT) Quadrant grounded straight to the floor!
   const eotPedestal = new THREE.Group();
   eotPedestal.position.set(0.39, -0.205, -0.77);
-  eotPedestal.rotation.set(-0.08, -0.18, 0);
-  const eotHousing = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.130, 0.19), bridgeSteelMat);
-  eotHousing.position.set(0, -0.022, 0);
+  eotPedestal.rotation.set(-0.04, -0.18, 0);
+  const eotHousing = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.48, 0.19), bridgeSteelMat);
+  eotHousing.position.set(0, -0.196, 0);
   const eotTopPlate = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.012, 0.165), darkMetalMat);
   eotTopPlate.position.set(0, 0.044, 0);
   const eotGlowStrip = new THREE.Mesh(
@@ -1935,9 +1942,9 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   eotPedestal.add(eotLeverGroup);
   bridgeCabin.add(eotPedestal);
 
-  // Compact Ship's Helm wheel seated cleanly on port waist pedestal
-  const helmPed = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.075, 0.09), bridgeSteelMat);
-  helmPed.position.set(-0.48, -0.228, -0.78);
+  // Compact Ship's Helm wheel seated on grounded port pedestal running straight down to the floor
+  const helmPed = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.44, 0.10), bridgeSteelMat);
+  helmPed.position.set(-0.48, -0.415, -0.78);
   const helmGroup = new THREE.Group();
   helmGroup.position.set(-0.48, -0.188, -0.77);
   helmGroup.rotation.set(-0.28, 0.16, 0);
@@ -1950,8 +1957,8 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   // Starboard Brass Compass Binnacle seated FLUSH on a solid console plinth (zero gap!)
   const binnacle = new THREE.Group();
   binnacle.position.set(0.515, -0.074, -0.885);
-  const binPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.056, 12), bridgeSteelMat);
-  binPlinth.position.y = -0.016;
+  const binPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.058, 0.078, 12), bridgeSteelMat);
+  binPlinth.position.y = -0.028;
   const binBase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.040, 0.068, 10), darkMetalMat);
   binBase.position.y = 0.034;
   const binRing = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.007, 6, 16), brassMat);
@@ -1963,17 +1970,17 @@ export function createCockpitCabins(renderer: THREE.WebGLRenderer): CockpitCabin
   bridgeCabin.add(binnacle);
 
   // Starboard & port comms handsets seated flush in cradles on the angled console wings
-  const handsetCradleR = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.094, 0.036), darkMetalMat);
-  handsetCradleR.position.set(0.645, -0.088, -0.865);
+  const handsetCradleR = new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.094, 0.042), darkMetalMat);
+  handsetCradleR.position.set(0.645, -0.088, -0.870);
   handsetCradleR.rotation.y = -0.24;
   const handsetR = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.070, 4, 6), rubberMat);
-  handsetR.position.set(0.641, -0.088, -0.848);
+  handsetR.position.set(0.641, -0.088, -0.850);
   handsetR.rotation.y = -0.24;
-  const handsetCradleL = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.086, 0.034), darkMetalMat);
-  handsetCradleL.position.set(-0.565, -0.118, -0.875);
+  const handsetCradleL = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.086, 0.040), darkMetalMat);
+  handsetCradleL.position.set(-0.565, -0.118, -0.878);
   handsetCradleL.rotation.set(-0.22, 0.24, 0);
   const handsetL = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.064, 4, 6), rubberMat);
-  handsetL.position.set(-0.561, -0.118, -0.858);
+  handsetL.position.set(-0.561, -0.118, -0.860);
   handsetL.rotation.set(-0.22, 0.24, 0);
   bridgeCabin.add(handsetCradleR, handsetR, handsetCradleL, handsetL);
 

@@ -1422,7 +1422,7 @@ export function CarrierScene({
     let bridgeDragging = false;
     let bridgeDragX = 0;
     let bridgeDragY = 0;
-    const BRIDGE_MAX_YAW = 1.65;
+    const BRIDGE_MAX_YAW = 1.42;
     const _bridgeEuler = new THREE.Euler(0, 0, 0, 'YXZ');
     const _qBridgeLook = new THREE.Quaternion();
 
@@ -3817,9 +3817,9 @@ export function CarrierScene({
       } else if (activeFpv === 'carrierCaptain') {
         if (bridgeEntryTimer > 0) bridgeEntryTimer = Math.max(0, bridgeEntryTimer - camDt);
         const bCue = THREE.MathUtils.smoothstep(bridgeEntryTimer / 1.65, 0, 1);
-        // Subtle ocean swell roll + brief step-onto-wing settle looking across angled deck & bow wake
-        _fpvPos.set(4.95 + bCue * 0.28, 10.15 + bCue * 0.18, 7.05 + bCue * 0.85);
-        _fpvLook.set(-2.2, 4.55 + bCue * 0.35, -24.0);
+        // Clear forward, port, and above island bridgeTier, redNav HDR beacon, and yellow knuckle-boom crane
+        _fpvPos.set(3.85, 11.75 + bCue * 0.06, 4.45 - bCue * 0.16);
+        _fpvLook.set(-1.6, 5.4, -26.0);
         carrier.group.localToWorld(_fpvPos);
         carrier.group.localToWorld(_fpvLook);
         _fpvForward.subVectors(_fpvLook, _fpvPos).normalize();
@@ -3976,6 +3976,7 @@ export function CarrierScene({
             const el = labelRefs.current[rt.spec.id];
             if (el) {
               el.style.opacity = '0';
+              el.style.visibility = 'hidden';
               el.style.pointerEvents = 'none';
             }
             labelCache.set(rt.spec.id, { x: -999, y: -999, op: '0', z: '1', pe: 'none' });
@@ -4004,6 +4005,7 @@ export function CarrierScene({
           if (!onScreen || rt.phase === 'airborne' || (rt.spec.action === 'missile' && rt.phase === 'launch')) {
             if (!prev || prev.op !== '0') {
               el.style.opacity = '0';
+              el.style.visibility = 'hidden';
               el.style.pointerEvents = 'none';
               labelCache.set(rt.spec.id, { x: -999, y: -999, op: '0', z: '1', pe: 'none' });
             }
@@ -4057,7 +4059,12 @@ export function CarrierScene({
           if (!prev || Math.abs(prev.x - rx) >= 0.5 || Math.abs(prev.y - ry) >= 0.5) {
             el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -100%)`;
           }
-          if (!prev || prev.op !== op) el.style.opacity = op;
+          if (!prev || prev.op !== op) {
+            el.style.opacity = op;
+            if (prev === undefined || prev.op === '0') {
+              el.style.visibility = 'visible';
+            }
+          }
           if (!prev || prev.pe !== pe) el.style.pointerEvents = pe;
           if (!prev || prev.z !== zi) el.style.zIndex = zi;
           labelCache.set(rt.spec.id, { x: rx, y: ry, op, z: zi, pe });
@@ -4167,8 +4174,14 @@ export function CarrierScene({
         </div>
       )}
 
-      {/* Compact Translucent Glassmorphic Floating Section Pills */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* Compact Translucent Glassmorphic Floating Section Pills (hidden immediately in FPV) */}
+      <div
+        className={
+          cameraPreset === 'jetPilot' || cameraPreset === 'heloPilot' || cameraPreset === 'carrierCaptain'
+            ? 'hidden pointer-events-none'
+            : 'pointer-events-none absolute inset-0 overflow-hidden'
+        }
+      >
         {FLEET_TABS.map((spec) => {
           const isActive = activeTabId === spec.id;
           return (
