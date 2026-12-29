@@ -102,6 +102,10 @@ import {
   playJetFlybyAudio,
   playJetLaunchAudio,
   playMissileLaunchAudio,
+  stopFpvAudio,
+  syncFpvAudioState,
+  updateHeloAudioPhase,
+  updateJetAudioPhase,
 } from '../utils/navalAudio';
 import { createCockpitCabins } from '../carrier/cockpitCabins';
 
@@ -274,6 +278,10 @@ export function CarrierScene({
     if (airShowNonce === 0) return;
     triggerAirShowRef.current?.();
   }, [airShowNonce]);
+
+  useEffect(() => {
+    syncFpvAudioState(fpvModeRef.current, audioEnabled);
+  }, [audioEnabled]);
 
   useEffect(() => {
     if (stopAirShowNonce === 0) return;
@@ -1548,6 +1556,7 @@ export function CarrierScene({
     const exitFpvIfActive = () => {
       if (fpvModeRef.current === 'none') return;
       fpvModeRef.current = 'none';
+      stopFpvAudio();
       jetLaunchActive = false;
       jetLaunchElapsed = 0;
       jetLaunchBlendCaptured = false;
@@ -1629,6 +1638,7 @@ export function CarrierScene({
         if (tel) tel.hud.mode = preset;
         controls.enabled = false;
         applyFpvFov(preset, a);
+        syncFpvAudioState(preset, audioRef.current);
         return;
       }
       exitFpvIfActive();
@@ -1973,13 +1983,17 @@ export function CarrierScene({
       tabHidden = document.hidden;
       if (!tabHidden && !disposed) {
         clock.getDelta(); // Flush huge delta accumulated while backgrounded
+        syncFpvAudioState(fpvModeRef.current, audioRef.current);
         if (!isSoftwareGl && frameId === 0) {
           frameId = requestAnimationFrame(animate);
         }
-      } else if (tabHidden && frameId !== 0) {
-        cancelAnimationFrame(frameId);
-        window.clearTimeout(frameId);
-        frameId = 0;
+      } else if (tabHidden) {
+        stopFpvAudio();
+        if (frameId !== 0) {
+          cancelAnimationFrame(frameId);
+          window.clearTimeout(frameId);
+          frameId = 0;
+        }
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -3935,6 +3949,26 @@ export function CarrierScene({
           h.pitchDeg = (carrier.group.rotation.x * 180) / Math.PI;
           h.rollDeg = (carrier.group.rotation.z * 180) / Math.PI;
         }
+        // Drive continuous FPV turbine/rotor audio phases (no allocations, early-return if muted)
+        if (activeFpv === 'jetPilot') {
+          if (jetLaunchActive) {
+            if (jetLaunchElapsed < 1.2) updateJetAudioPhase('spool', h.airspeedKts);
+            else if (jetLaunchElapsed < 2.55) updateJetAudioPhase('catapult', h.airspeedKts);
+            else if (jetLaunchElapsed < 9.0) updateJetAudioPhase('climb', h.airspeedKts);
+            else updateJetAudioPhase('cruise', h.airspeedKts);
+          } else {
+            updateJetAudioPhase('cruise', h.airspeedKts);
+          }
+        } else if (activeFpv === 'heloPilot') {
+          if (heloTakeoffActive) {
+            if (heloTakeoffElapsed < 1.85) updateHeloAudioPhase('spool', h.rotorNrPct);
+            else if (heloTakeoffElapsed < 3.45) updateHeloAudioPhase('hover', 100);
+            else if (heloTakeoffElapsed < 6.2) updateHeloAudioPhase('depart', 100);
+            else updateHeloAudioPhase('patrol', 100);
+          } else {
+            updateHeloAudioPhase('patrol', 100);
+          }
+        }
         // Update active physical 3D cabin hardware kinematics + throttled ~13.3 Hz CanvasTexture screens
         const entryPulse =
           activeFpv === 'heloPilot'
@@ -4082,6 +4116,7 @@ export function CarrierScene({
 
     return () => {
       disposed = true;
+      stopFpvAudio();
       launchTimers.forEach((id) => window.clearTimeout(id));
       cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);

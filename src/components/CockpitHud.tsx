@@ -1,10 +1,13 @@
-import { useEffect, useRef, type MutableRefObject } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Radio, Volume2, VolumeX, X } from 'lucide-react';
 import type { FleetTelemetry, FpvMode } from '../data/fleetData';
+import { getActiveRadioCaption, type RadioCommsEvent } from '../utils/navalAudio';
 
 interface CockpitHudProps {
   mode: FpvMode;
   telemetryRef: MutableRefObject<FleetTelemetry>;
+  audioEnabled: boolean;
+  onToggleAudio: () => void;
   onExit: () => void;
 }
 
@@ -12,7 +15,7 @@ interface CockpitHudProps {
  * Lightweight collimated HUD glass overlay paired with the physical 3D cockpit/bridge cabins.
  * Zero duplicate 2D frame silhouettes — only crisp optical reticles & flight data updated via rAF refs.
  */
-export function CockpitHud({ mode, telemetryRef, onExit }: CockpitHudProps) {
+export function CockpitHud({ mode, telemetryRef, audioEnabled, onToggleAudio, onExit }: CockpitHudProps) {
   if (mode === 'none') return null;
 
   return (
@@ -21,16 +24,70 @@ export function CockpitHud({ mode, telemetryRef, onExit }: CockpitHudProps) {
       {mode === 'heloPilot' && <HeloFlirReticle telemetryRef={telemetryRef} />}
       {mode === 'carrierCaptain' && <BridgeWingSnapBar />}
 
-      {/* Unobtrusive one-tap exit pill clear of top bar & bottom dock */}
-      <button
-        type="button"
-        onClick={onExit}
-        aria-label="Exit first-person view and return to Overview"
-        className="pointer-events-auto fixed top-[max(56px,calc(env(safe-area-inset-top)+46px))] lg:top-[72px] right-[max(0.75rem,env(safe-area-inset-right))] lg:right-4 z-20 inline-flex items-center gap-1.5 px-3 h-8 rounded-full border border-emerald-400/35 bg-slate-950/76 text-emerald-100 hover:bg-slate-900/92 text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-      >
-        <X className="w-3.5 h-3.5" />
-        <span>Exit View</span>
-      </button>
+      {/* Compact live VHF/UHF radio callsign caption — shown only during an active transmission */}
+      <RadioCommsTicker audioEnabled={audioEnabled} />
+
+      {/* Top-right cockpit action pills clear of top bar & bottom dock */}
+      <div className="pointer-events-auto fixed top-[max(56px,calc(env(safe-area-inset-top)+46px))] lg:top-[72px] right-[max(0.75rem,env(safe-area-inset-right))] lg:right-4 z-20 inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleAudio}
+          aria-pressed={audioEnabled}
+          aria-label={audioEnabled ? 'Mute cockpit audio and radio comms' : 'Enable cockpit audio and radio comms'}
+          title={audioEnabled ? 'Mute radio & engine audio' : 'Enable radio & engine audio'}
+          className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full border text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
+            audioEnabled
+              ? 'border-sky-400/45 bg-slate-950/78 text-sky-200 hover:bg-slate-900/92'
+              : 'border-slate-400/35 bg-slate-950/70 text-slate-300 hover:bg-slate-900/90'
+          }`}
+        >
+          {audioEnabled ? <Volume2 className="w-3.5 h-3.5 text-sky-300" /> : <VolumeX className="w-3.5 h-3.5" />}
+          <span className="hidden sm:inline">{audioEnabled ? 'Radio On' : 'Muted'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onExit}
+          aria-label="Exit first-person view and return to Overview"
+          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full border border-emerald-400/35 bg-slate-950/76 text-emerald-100 hover:bg-slate-900/92 text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+        >
+          <X className="w-3.5 h-3.5" />
+          <span>Exit View</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RadioCommsTicker({ audioEnabled }: { audioEnabled: boolean }) {
+  const [comms, setComms] = useState<RadioCommsEvent | null>(() => getActiveRadioCaption());
+
+  useEffect(() => {
+    const onComms = (e: Event) => {
+      const detail = (e as CustomEvent<RadioCommsEvent>).detail;
+      if (!detail || !detail.active) {
+        setComms(null);
+      } else {
+        setComms(detail);
+      }
+    };
+    window.addEventListener('radio-comms-update', onComms);
+    return () => window.removeEventListener('radio-comms-update', onComms);
+  }, []);
+
+  if (!audioEnabled || !comms || !comms.active) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed top-[max(96px,calc(env(safe-area-inset-top)+86px))] lg:top-[112px] left-1/2 -translate-x-1/2 z-20 max-w-[min(92vw,540px)] px-3 py-1 rounded-full border border-sky-400/35 bg-slate-950/78 text-slate-100 shadow-lg flex items-center gap-2 font-mono text-[10px] sm:text-[10.5px] leading-snug"
+    >
+      <Radio className="w-3 h-3 text-emerald-400 shrink-0 animate-pulse" />
+      <span className="text-sky-300 font-bold tracking-wider shrink-0">
+        {comms.channel} · {comms.callsign}
+      </span>
+      <span className="text-slate-100/95 truncate">{comms.text}</span>
     </div>
   );
 }

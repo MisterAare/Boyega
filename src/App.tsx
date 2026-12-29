@@ -44,6 +44,7 @@ import {
   LaunchPhase,
   TimeOfDay,
 } from './data/fleetData';
+import { syncFpvAudioState } from './utils/navalAudio';
 import { PROFILE } from './data/villageData';
 import { NAVAL_THEME } from './utils/navalTheme';
 
@@ -94,6 +95,7 @@ export function App() {
   const [viewsMenuOpen, setViewsMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(false);
+  const userManuallyMutedRef = useRef(false);
   const [showLabels, setShowLabels] = useState<boolean>(true);
   const [motionPaused, setMotionPaused] = useState<boolean>(() => {
     try {
@@ -249,7 +251,20 @@ export function App() {
     [markVisited],
   );
 
+  const handleToggleAudio = useCallback(() => {
+    setAudioEnabled((prev) => {
+      const next = !prev;
+      userManuallyMutedRef.current = !next;
+      return next;
+    });
+  }, []);
+
   const handleSelectCamera = useCallback((preset: CameraPresetId) => {
+    const isFpv = preset === 'jetPilot' || preset === 'heloPilot' || preset === 'carrierCaptain';
+    if (isFpv && !userManuallyMutedRef.current) {
+      setAudioEnabled(true);
+      syncFpvAudioState(preset, true);
+    }
     setCameraPreset(preset);
     setCameraNonce((n) => n + 1);
   }, []);
@@ -440,6 +455,8 @@ export function App() {
         <CockpitHud
           mode={activeFpvMode}
           telemetryRef={telemetryRef}
+          audioEnabled={audioEnabled}
+          onToggleAudio={handleToggleAudio}
           onExit={() => handleSelectCamera('overview')}
         />
       )}
@@ -701,7 +718,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setAudioEnabled((v) => !v)}
+              onClick={handleToggleAudio}
               aria-pressed={audioEnabled}
               aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
               className={`flex items-center gap-2 px-3 h-10 rounded-xl text-[12px] font-semibold active:scale-95 transition-all duration-150 ${
@@ -919,7 +936,7 @@ export function App() {
 
           <button
             type="button"
-            onClick={() => setAudioEnabled((v) => !v)}
+            onClick={handleToggleAudio}
             aria-pressed={audioEnabled}
             aria-label={audioEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
             title={audioEnabled ? 'Mute audio' : 'Unmute audio'}
