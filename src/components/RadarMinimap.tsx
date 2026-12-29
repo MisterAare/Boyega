@@ -453,18 +453,18 @@ export function RadarMinimap({
         )}
       </div>
 
-      {/* Mobile (<768px) Compact 44px Radar Toggle & Expandable 160px Translucent Scope */}
-      <div className="no-print md:hidden fixed left-3 top-[64px] z-20 pointer-events-auto">
+      {/* Mobile (<768px) Compact Radar Toggle & Expandable 160px Translucent Scope */}
+      <div className="no-print md:hidden fixed left-[max(0.625rem,env(safe-area-inset-left))] top-[max(54px,calc(env(safe-area-inset-top)+46px))] z-20 pointer-events-auto">
         {!mobileOpen ? (
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label={airShowActive ? 'Open tactical radar (Air Show active)' : 'Open tactical radar'}
             title={airShowActive ? 'Fleet Radar — Air Show active' : 'Fleet Radar'}
-            className={`relative w-11 h-11 rounded-full border shadow-lg flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
+            className={`relative w-9 h-9 rounded-full border shadow-lg flex items-center justify-center active:scale-95 transition-transform cursor-pointer ${
               airShowActive
-                ? 'border-amber-400/65 bg-slate-950/88 text-amber-300'
-                : 'border-emerald-400/35 bg-slate-950/82 text-emerald-300'
+                ? 'border-amber-400/65 bg-slate-950/90 text-amber-300'
+                : 'border-emerald-400/35 bg-slate-950/88 text-emerald-300'
             }`}
           >
             {airShowActive && (

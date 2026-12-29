@@ -22,39 +22,45 @@ export function CockpitHud({ mode, telemetryRef, audioEnabled, onToggleAudio, on
     <div className="no-print pointer-events-none fixed inset-0 z-10 overflow-hidden select-none">
       {mode === 'jetPilot' && <JetCollimatedHud telemetryRef={telemetryRef} />}
       {mode === 'heloPilot' && <HeloFlirReticle telemetryRef={telemetryRef} />}
-      {mode === 'carrierCaptain' && <BridgeWingSnapBar />}
 
-      {/* Compact live VHF/UHF radio callsign caption — shown only during an active transmission */}
-      <RadioCommsTicker audioEnabled={audioEnabled} />
+      {/* Unified top control stack: clears header & mobile left radar button with zero overlaps */}
+      <div className="fixed top-[max(56px,calc(env(safe-area-inset-top)+48px))] lg:top-[72px] inset-x-0 z-20 flex flex-col items-center gap-1.5 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(3.5rem,calc(env(safe-area-inset-left)+3.1rem))] md:pl-4 md:pr-4">
+        <div className={`relative w-full flex items-center gap-1.5 ${mode === 'carrierCaptain' ? 'justify-between md:justify-end' : 'justify-end'}`}>
+          {mode === 'carrierCaptain' && <BridgeWingSnapBar />}
 
-      {/* Top-right cockpit action pills clear of top bar & bottom dock */}
-      <div className="pointer-events-auto fixed top-[max(56px,calc(env(safe-area-inset-top)+46px))] lg:top-[72px] right-[max(0.75rem,env(safe-area-inset-right))] lg:right-4 z-20 inline-flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onToggleAudio}
-          aria-pressed={audioEnabled}
-          aria-label={audioEnabled ? 'Mute cockpit audio and radio comms' : 'Enable cockpit audio and radio comms'}
-          title={audioEnabled ? 'Mute radio & engine audio' : 'Enable radio & engine audio'}
-          className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-full border text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
-            audioEnabled
-              ? 'border-sky-400/45 bg-slate-950/78 text-sky-200 hover:bg-slate-900/92'
-              : 'border-slate-400/35 bg-slate-950/70 text-slate-300 hover:bg-slate-900/90'
-          }`}
-        >
-          {audioEnabled ? <Volume2 className="w-3.5 h-3.5 text-sky-300" /> : <VolumeX className="w-3.5 h-3.5" />}
-          <span className="hidden sm:inline">{audioEnabled ? 'Radio On' : 'Muted'}</span>
-        </button>
+          <div className="pointer-events-auto inline-flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleAudio}
+              aria-pressed={audioEnabled}
+              aria-label={audioEnabled ? 'Mute cockpit audio and radio comms' : 'Enable cockpit audio and radio comms'}
+              title={audioEnabled ? 'Mute radio & engine audio' : 'Enable radio & engine audio'}
+              className={`inline-flex items-center justify-center gap-1.5 w-8 sm:w-auto sm:px-2.5 h-8 rounded-full border text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap ${
+                audioEnabled
+                  ? 'border-sky-400/45 bg-slate-950/88 text-sky-200 hover:bg-slate-900'
+                  : 'border-slate-400/35 bg-slate-950/82 text-slate-300 hover:bg-slate-900'
+              }`}
+            >
+              {audioEnabled ? <Volume2 className="w-3.5 h-3.5 text-sky-300" /> : <VolumeX className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{audioEnabled ? 'Radio On' : 'Muted'}</span>
+            </button>
 
-        <button
-          type="button"
-          onClick={onExit}
-          aria-label="Exit first-person view and return to Overview"
-          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-full border border-emerald-400/35 bg-slate-950/76 text-emerald-100 hover:bg-slate-900/92 text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-        >
-          <X className="w-3.5 h-3.5" />
-          <span>Exit View</span>
-        </button>
+            <button
+              type="button"
+              onClick={onExit}
+              aria-label="Exit first-person view and return to Overview"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 h-8 rounded-full border border-emerald-400/35 bg-slate-950/88 text-emerald-100 hover:bg-slate-900 text-[10.5px] sm:text-[11px] font-mono font-semibold shadow-lg active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            >
+              <X className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Exit</span>
+              <span className="hidden sm:inline">Exit View</span>
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Live VHF/UHF radio callsign caption placed cleanly below BOTH the top bar and the mobile radar button */}
+      <RadioCommsTicker audioEnabled={audioEnabled} />
     </div>
   );
 }
@@ -78,16 +84,18 @@ function RadioCommsTicker({ audioEnabled }: { audioEnabled: boolean }) {
   if (!audioEnabled || !comms || !comms.active) return null;
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed top-[max(96px,calc(env(safe-area-inset-top)+86px))] lg:top-[112px] left-1/2 -translate-x-1/2 z-20 max-w-[min(92vw,540px)] px-3 py-1 rounded-full border border-sky-400/35 bg-slate-950/78 text-slate-100 shadow-lg flex items-center gap-2 font-mono text-[10px] sm:text-[10.5px] leading-snug"
-    >
-      <Radio className="w-3 h-3 text-emerald-400 shrink-0 animate-pulse" />
-      <span className="text-sky-300 font-bold tracking-wider shrink-0">
-        {comms.channel} · {comms.callsign}
-      </span>
-      <span className="text-slate-100/95 truncate">{comms.text}</span>
+    <div className="fixed top-[max(104px,calc(env(safe-area-inset-top)+96px))] md:top-[max(98px,calc(env(safe-area-inset-top)+90px))] lg:top-[114px] inset-x-0 z-20 flex justify-center px-3">
+      <div
+        role="status"
+        aria-live="polite"
+        className="max-w-[min(94vw,540px)] px-2.5 sm:px-3 py-1 rounded-full border border-sky-400/35 bg-slate-950/88 text-slate-100 shadow-lg flex items-center gap-1.5 sm:gap-2 font-mono text-[9.5px] sm:text-[10.5px] leading-snug"
+      >
+        <Radio className="w-3 h-3 text-emerald-400 shrink-0 animate-pulse" />
+        <span className="text-sky-300 font-bold tracking-wider shrink-0">
+          {comms.channel} · {comms.callsign}
+        </span>
+        <span className="text-slate-100/95 truncate">{comms.text}</span>
+      </div>
     </div>
   );
 }
@@ -102,7 +110,7 @@ function BridgeWingSnapBar() {
       role="group"
       aria-label="Bridge wing lookout direction"
       title="Drag anywhere to look around or tap a lookout angle"
-      className="pointer-events-auto fixed top-[max(56px,calc(env(safe-area-inset-top)+46px))] lg:top-[72px] left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-0.5 p-0.5 h-8 rounded-full border border-sky-400/30 bg-slate-950/72 text-slate-100 shadow-lg"
+      className="pointer-events-auto md:absolute md:left-1/2 md:-translate-x-1/2 inline-flex items-center gap-0.5 p-0.5 h-8 rounded-full border border-sky-400/30 bg-slate-950/86 text-slate-100 shadow-lg shrink-0"
     >
       {(
         [
@@ -115,7 +123,7 @@ function BridgeWingSnapBar() {
           key={label}
           type="button"
           onClick={() => snapTo(yaw)}
-          className="h-7 px-2.5 rounded-full font-mono text-[10.5px] font-semibold tracking-wide text-sky-100 hover:bg-sky-400/22 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+          className="h-7 px-2 sm:px-2.5 rounded-full font-mono text-[10px] sm:text-[10.5px] font-semibold tracking-wide text-sky-100 hover:bg-sky-400/22 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
         >
           {label}
         </button>

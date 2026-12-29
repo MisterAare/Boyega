@@ -19,29 +19,29 @@ interface RadioLine {
 }
 
 const JET_CRUISE_LINES: RadioLine[] = [
-  { callsign: 'STRIKE CTRL', text: 'Eagle One, Strike Control, angels two zero, picture clean out to eight zero miles.', channel: 'UHF', pitch: 0.9, rate: 1.08 },
-  { callsign: 'EAGLE 1', text: 'Eagle One copies, radar clear, holding starboard orbit over Mother.', channel: 'UHF', pitch: 1.05, rate: 1.1 },
-  { callsign: 'EAGLE 2', text: 'Eagle Two, visual on Lead, tucked in tight off the right wing.', channel: 'UHF', pitch: 1.16, rate: 1.08 },
-  { callsign: 'HAWKEYE 1', text: 'Hawkeye One on station, bogey dope negative, all tracks friendly.', channel: 'UHF', pitch: 0.84, rate: 1.04 },
-  { callsign: 'MOTHER', text: 'Eagle One, Mother holds you bearing zero four zero, state six point two.', channel: 'UHF', pitch: 0.94, rate: 1.06 },
+  { callsign: 'STRIKE CTRL', text: 'Eagle One, Strike Control, angels two zero, picture clean out to eight zero miles.', channel: 'UHF', pitch: 0.84, rate: 1.06 },
+  { callsign: 'EAGLE 1', text: 'Eagle One copies, radar clear, holding starboard orbit over Mother.', channel: 'UHF', pitch: 0.92, rate: 1.08 },
+  { callsign: 'EAGLE 2', text: 'Eagle Two, visual on Lead, tucked in tight off the right wing.', channel: 'UHF', pitch: 0.96, rate: 1.06 },
+  { callsign: 'HAWKEYE 1', text: 'Hawkeye One on station, bogey dope negative, all tracks friendly.', channel: 'UHF', pitch: 0.78, rate: 1.03 },
+  { callsign: 'MOTHER', text: 'Eagle One, Mother holds you bearing zero four zero, state six point two.', channel: 'UHF', pitch: 0.86, rate: 1.05 },
 ];
 
 const HELO_PATROL_LINES: RadioLine[] = [
-  { callsign: 'REDCROWN', text: 'Seahawk Two, Redcrown, contact bearing one one zero, track Sierra four.', channel: 'UHF', pitch: 0.88, rate: 1.06 },
-  { callsign: 'SEAHAWK 2', text: 'Seahawk Two copies, descending to search altitude over the starboard screen.', channel: 'UHF', pitch: 1.08, rate: 1.05 },
-  { callsign: 'BOSS', text: 'Seahawk Two, Air Boss, deck remains green for recovery on your call.', channel: 'UHF', pitch: 0.8, rate: 1.02 },
-  { callsign: 'SEAHAWK 2', text: 'Seahawk Two, ops normal, fuel state three point eight, sector Bravo clear.', channel: 'UHF', pitch: 1.08, rate: 1.04 },
+  { callsign: 'REDCROWN', text: 'Seahawk Two, Redcrown, contact bearing one one zero, track Sierra four.', channel: 'UHF', pitch: 0.82, rate: 1.04 },
+  { callsign: 'SEAHAWK 2', text: 'Seahawk Two copies, descending to search altitude over the starboard screen.', channel: 'UHF', pitch: 0.92, rate: 1.04 },
+  { callsign: 'BOSS', text: 'Seahawk Two, Air Boss, deck remains green for recovery on your call.', channel: 'UHF', pitch: 0.74, rate: 1.0 },
+  { callsign: 'SEAHAWK 2', text: 'Seahawk Two, ops normal, fuel state three point eight, sector Bravo clear.', channel: 'UHF', pitch: 0.9, rate: 1.03 },
 ];
 
 const BRIDGE_CHATTER_LINES: RadioLine[] = [
-  { callsign: 'LOOKOUT 1', text: 'Bridge, Lookout One, surface contact bearing zero four five, range six miles.', channel: 'INTERCOM', pitch: 1.12, rate: 1.06 },
-  { callsign: 'TAO', text: 'Bridge, Tactical Action Officer, Destroyer Vanguard reports all VLS cells green.', channel: 'VHF', pitch: 0.86, rate: 1.02 },
-  { callsign: 'PRI-FLY', text: 'Primary Fly to Bridge, wind over the deck two eight knots, green deck.', channel: 'VHF', pitch: 1.02, rate: 1.08 },
-  { callsign: 'HELM', text: 'Bridge, Helm, steady on course zero zero zero, rudder amidships.', channel: 'INTERCOM', pitch: 0.95, rate: 1.0 },
-  { callsign: 'CRUSADER 2', text: 'Bridge, Crusader Two requests permission to shift station starboard.', channel: 'VHF', pitch: 1.18, rate: 1.04 },
-  { callsign: 'CAPTAIN', text: 'Bridge aye, Crusader Two, you are cleared to maneuver starboard screen. Maintain speed two two knots.', channel: 'VHF', pitch: 0.78, rate: 0.98 },
-  { callsign: 'COMBAT', text: 'Bridge, Combat Information, Seahawk Two steady in patrol orbit, no subsurface threats.', channel: 'INTERCOM', pitch: 0.9, rate: 1.05 },
-  { callsign: 'QUARTERMASTER', text: 'Bridge, Quartermaster, deep water confirmed, all stations stand by.', channel: 'INTERCOM', pitch: 1.0, rate: 1.02 },
+  { callsign: 'LOOKOUT 1', text: 'Bridge, Lookout One, surface contact bearing zero four five, range six miles.', channel: 'INTERCOM', pitch: 0.94, rate: 1.05 },
+  { callsign: 'TAO', text: 'Bridge, Tactical Action Officer, Destroyer Vanguard reports all VLS cells green.', channel: 'VHF', pitch: 0.8, rate: 1.01 },
+  { callsign: 'PRI-FLY', text: 'Primary Fly to Bridge, wind over the deck two eight knots, green deck.', channel: 'VHF', pitch: 0.9, rate: 1.06 },
+  { callsign: 'HELM', text: 'Bridge, Helm, steady on course zero zero zero, rudder amidships.', channel: 'INTERCOM', pitch: 0.86, rate: 1.0 },
+  { callsign: 'CRUSADER 2', text: 'Bridge, Crusader Two requests permission to shift station starboard.', channel: 'VHF', pitch: 0.95, rate: 1.03 },
+  { callsign: 'CAPTAIN', text: 'Bridge aye, Crusader Two, you are cleared to maneuver starboard screen. Maintain speed two two knots.', channel: 'VHF', pitch: 0.72, rate: 0.96 },
+  { callsign: 'COMBAT', text: 'Bridge, Combat Information, Seahawk Two steady in patrol orbit, no subsurface threats.', channel: 'INTERCOM', pitch: 0.82, rate: 1.04 },
+  { callsign: 'QUARTERMASTER', text: 'Bridge, Quartermaster, deep water confirmed, all stations stand by.', channel: 'INTERCOM', pitch: 0.88, rate: 1.01 },
 ];
 
 let audioCtx: AudioContext | null = null;
@@ -413,11 +413,28 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   window.speechSynthesis.onvoiceschanged = loadVoices;
 }
 
-function pickEnglishVoice(offset: number): SpeechSynthesisVoice | null {
+const MALE_VOICE_RE =
+  /\b(male|david|mark|guy|george|richard|eric|andrew|brian|christopher|steffan|ryan|connor|liam|william|james|roger|davis|tony|jason|daniel|alex|aaron|arthur|fred|oliver|gordon|tom|lee|nathan|rishi|evan|reed|rocko|eddy|ralph|grandpa|bruce|junior|thomas|peter|charles|paul|michael|john|matthew)\b/i;
+
+const FEMALE_VOICE_RE =
+  /\b(female|samantha|victoria|karen|moira|tessa|fiona|kate|serena|allison|ava|susan|zira|hazel|aria|jenny|libby|sonia|natasha|neerja|shelley|sandy|flo|kathy|nicky|veena|martha|catherine|emma|michelle|sara|ana|clara|emily|allison|linda|heather|monica|alice|melinda|google us english|google uk english female)\b/i;
+
+function pickMaleEnglishVoice(offset: number): { voice: SpeechSynthesisVoice | null; isKnownMale: boolean } {
   if (!speechReady) loadVoices();
   const en = cachedVoices.filter((v) => v.lang.toLowerCase().startsWith('en'));
-  if (!en.length) return null;
-  return en[offset % en.length];
+  if (!en.length) return { voice: null, isKnownMale: false };
+
+  const confirmedMale = en.filter((v) => MALE_VOICE_RE.test(v.name) && !FEMALE_VOICE_RE.test(v.name));
+  if (confirmedMale.length > 0) {
+    return { voice: confirmedMale[offset % confirmedMale.length], isKnownMale: true };
+  }
+
+  const nonFemale = en.filter((v) => !FEMALE_VOICE_RE.test(v.name));
+  if (nonFemale.length > 0) {
+    return { voice: nonFemale[offset % nonFemale.length], isKnownMale: false };
+  }
+
+  return { voice: en[0], isKnownMale: false };
 }
 
 function cancelSpeech(): void {
@@ -512,9 +529,9 @@ function speakRadioLine(line: RadioLine, voiceSeed = 0, onDone?: () => void): vo
       const utter = new SpeechSynthesisUtterance(line.text);
       utter.lang = 'en-US';
       utter.volume = 0.62;
-      utter.pitch = line.pitch;
+      const { voice: v, isKnownMale } = pickMaleEnglishVoice(voiceSeed);
+      utter.pitch = isKnownMale ? Math.min(0.96, Math.max(0.68, line.pitch)) : Math.min(0.76, Math.max(0.62, line.pitch * 0.78));
       utter.rate = line.rate;
-      const v = pickEnglishVoice(voiceSeed);
       if (v) utter.voice = v;
 
       let settled = false;
@@ -790,7 +807,7 @@ export function syncFpvAudioState(mode: FpvMode, enabled: boolean): void {
           callsign: 'OOD',
           text: 'Captain on the bridge. Course zero zero zero, speed two two knots, all escorts in station.',
           channel: '1MC',
-          pitch: 0.94,
+          pitch: 0.84,
           rate: 1.03,
         },
         0,
@@ -838,7 +855,7 @@ export function updateJetAudioPhase(phase: JetAudioPhase, airspeedKts = 340): vo
           callsign: 'SHOOTER',
           text: 'Eagle One, catapult one armed, tension good, cleared for launch.',
           channel: 'UHF',
-          pitch: 0.88,
+          pitch: 0.8,
           rate: 1.12,
         },
         0,
@@ -849,7 +866,7 @@ export function updateJetAudioPhase(phase: JetAudioPhase, airspeedKts = 340): vo
           callsign: 'EAGLE 1',
           text: 'Eagle One rolling, full afterburner!',
           channel: 'UHF',
-          pitch: 1.06,
+          pitch: 0.92,
           rate: 1.14,
         },
         1,
@@ -860,7 +877,7 @@ export function updateJetAudioPhase(phase: JetAudioPhase, airspeedKts = 340): vo
           callsign: 'DEPARTURE',
           text: 'Eagle One, airborne, positive rate, climb angels two zero.',
           channel: 'UHF',
-          pitch: 0.94,
+          pitch: 0.84,
           rate: 1.08,
         },
         2,
@@ -926,7 +943,7 @@ export function updateHeloAudioPhase(phase: HeloAudioPhase, rotorNrPct = 100): v
           callsign: 'TOWER',
           text: 'Seahawk Two, Tower, rotor turning, green deck, cleared to lift spot four.',
           channel: 'UHF',
-          pitch: 0.92,
+          pitch: 0.82,
           rate: 1.07,
         },
         0,
@@ -937,7 +954,7 @@ export function updateHeloAudioPhase(phase: HeloAudioPhase, rotorNrPct = 100): v
           callsign: 'SEAHAWK 2',
           text: 'Seahawk Two lifting, torque good, rotor green.',
           channel: 'UHF',
-          pitch: 1.08,
+          pitch: 0.92,
           rate: 1.08,
         },
         1,
@@ -948,7 +965,7 @@ export function updateHeloAudioPhase(phase: HeloAudioPhase, rotorNrPct = 100): v
           callsign: 'SEAHAWK 2',
           text: 'Seahawk Two clearing deck edge, departing port toward patrol station.',
           channel: 'UHF',
-          pitch: 1.08,
+          pitch: 0.9,
           rate: 1.06,
         },
         1,
